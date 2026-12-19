@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Aabb, MapData, MaterialKey } from '../game/map';
 import { materialFor, tileSizeFor } from './textures';
+import { buildMapProps } from './map-props';
 
 /** 박스를 월드 좌표 UV로 만든다(크기가 달라도 텍스처 밀도가 같다) */
 function boxGeometry(b: Aabb, tile: number): THREE.BufferGeometry {
@@ -41,8 +42,16 @@ export function buildMapView(map: MapData): THREE.Group {
   }
   for (const [mat, geos] of byMat) {
     const merged = mergeGeometries(geos);
-    if (merged) group.add(new THREE.Mesh(merged, materialFor(mat)));
+    if (merged) {
+      const mesh = new THREE.Mesh(merged, materialFor(mat));
+      mesh.castShadow = mat !== 'asphalt' && mat !== 'floor';
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
   }
+
+  // 비충돌 건축 디테일·환경 소품(들보·파라펫·창문·상자 천 덮개·야자수)
+  group.add(buildMapProps(map));
 
   // 사다리: 판정 부피(데이터)에 맞춰 기둥과 가로대를 그린다
   const rungGeos: THREE.BufferGeometry[] = [];
@@ -79,7 +88,12 @@ export function buildMapView(map: MapData): THREE.Group {
   }
   if (rungGeos.length) {
     const merged = mergeGeometries(rungGeos);
-    if (merged) group.add(new THREE.Mesh(merged, materialFor('metal')));
+    if (merged) {
+      const mesh = new THREE.Mesh(merged, materialFor('metal'));
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
   }
 
   // 폭파 지점 표시: 바닥에 설치 구역 테두리와 큰 글자(판정 구역 데이터로 그린다)
@@ -90,7 +104,7 @@ export function buildMapView(map: MapData): THREE.Group {
       map: siteTexture(site.id, w / d), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
     }));
     plane.rotation.x = -Math.PI / 2;
-    plane.position.set((site.zone.min[0] + site.zone.max[0]) / 2, 0.01, (site.zone.min[2] + site.zone.max[2]) / 2);
+    plane.position.set((site.zone.min[0] + site.zone.max[0]) / 2, 0.015, (site.zone.min[2] + site.zone.max[2]) / 2);
     group.add(plane);
   }
   return group;
