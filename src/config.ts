@@ -2,7 +2,7 @@
 export const GAME_TITLE = 'CRACK SHOOTERS';
 
 /** package.json, package-lock.json의 version과 같이 올린다(docs/HANDOFF.md §3). */
-export const GAME_VERSION = '0.3.2';
+export const GAME_VERSION = '0.3.3';
 
 /** UI 설계 좌표(Galaxy Tab S9 FE+ 16:10 가로, AGENTS.md 규칙 2). */
 export const DESIGN_WIDTH = 1280;

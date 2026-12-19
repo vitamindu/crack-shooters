@@ -47,9 +47,12 @@ export interface WeaponDef {
   scopeZoom: readonly number[];
   /** 줌 중 기본 퍼짐(도) */
   scopedSpread: number;
-  /** 스코프 원 지름(화면 높이 비율, 화면 전용). 원형 스코프가 아니면 0 */
+  /** 스코프 원 지름(화면 높이 비율, 화면 전용). 줌이 없으면 0 */
   scopeSize: number;
-  /** 줌 방식: 'sniper'(원형 스코프 + 십자선) / 'full'(화면 전체 줌 + 빨간 점) */
+  /**
+   * 줌 방식. 'sniper': 원 안만 확대 + 십자선, 두꺼운 테두리로 바깥은 거의 안 보인다.
+   * 'full': 화면 전체 확대 + 스코프 테두리와 빨간 점, 바깥은 살짝 어둡게.
+   */
   scopeStyle: 'sniper' | 'full';
 }
 
@@ -75,14 +78,14 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     damage: 33, pellets: 1, rpm: 600, magSize: 30, reserve: 90, reloadTime: 2.5, reloadPerShell: false,
     rangeMul: 0.98, range: 200, spread: 0.25, spreadPerShot: 0.08, spreadMax: 1.5,
     recoil: { pitchPerShot: 0.55, climbShots: 8, yawSway: 1.2, swayPeriod: 10 },
-    equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.18, scopeSize: 0, scopeStyle: 'full',
+    equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.18, scopeSize: 0.62, scopeStyle: 'full',
   },
   viper: {
     id: 'viper', name: '바이퍼', slot: 'primary', cls: 'rifle', mode: 'auto',
     damage: 38, pellets: 1, rpm: 550, magSize: 25, reserve: 75, reloadTime: 2.4, reloadPerShell: false,
     rangeMul: 0.98, range: 200, spread: 0.2, spreadPerShot: 0.1, spreadMax: 1.8,
     recoil: { pitchPerShot: 0.7, climbShots: 7, yawSway: 1.6, swayPeriod: 8 },
-    equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.14, scopeSize: 0, scopeStyle: 'full',
+    equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.14, scopeSize: 0.62, scopeStyle: 'full',
   },
   buzz: {
     id: 'buzz', name: '버즈', slot: 'primary', cls: 'smg', mode: 'auto',
