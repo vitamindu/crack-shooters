@@ -51,6 +51,17 @@ describe('계정(§J-2)', () => {
     expect(s.friends('alpha')).toEqual([]);
   });
 
+  it('전적: 빈 전적에서 시작해 경기를 더하고 파일에 남는다(§J-5)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cs-acc-'));
+    const s = new AccountStore(dir, Date.now, quiet);
+    await s.signup('alpha', 'secret1', 'Alpha');
+    expect(s.recordOf('alpha').matches).toBe(0);
+    s.addMatch('alpha', { at: 1, mode: 'bomb', map: 'saltyard', result: 'win', kills: 5, deaths: 2, assists: 1, headKills: 2, mvp: true });
+    const again = new AccountStore(dir, Date.now, quiet);
+    expect(again.recordOf('alpha')).toMatchObject({ matches: 1, wins: 1, kills: 5, mvps: 1 });
+    expect(again.recordOf('alpha').recent[0]!.map).toBe('saltyard');
+  });
+
   it('파일에 저장하고 다시 읽는다(토큰은 해시만)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cs-acc-'));
     const s = new AccountStore(dir, Date.now, quiet);

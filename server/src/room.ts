@@ -15,8 +15,9 @@ import { firstBlock } from '../../src/game/ray';
 import type { Team } from '../../src/game/score';
 import { currentWeapon, giveWeapon } from '../../src/game/weapons';
 import { sellableItems } from '../../src/game/economy';
+import { mvpOf } from '../../src/game/stats';
 import {
-  decodeInput, type MatchStartInfo, type NetInput, type ServerMsg, type SnapFighter, type Snapshot,
+  decodeInput, type MatchRecord, type MatchStartInfo, type NetInput, type ServerMsg, type SnapFighter, type Snapshot,
 } from '../../src/net/protocol';
 
 export const NET = {
@@ -81,6 +82,10 @@ export class MatchRoom {
   private readonly players = new Map<string, Player>();
   private ticks = 0;
   private overFor = 0;
+  /** 점수판을 마지막으로 보낸 기록 판(§J-5) */
+  private statsSent = -1;
+  /** 전적을 기록한 사람(한 번만) */
+  private readonly recorded = new Set<string>();
   closed = false;
 
   constructor(
@@ -89,6 +94,8 @@ export class MatchRoom {
     readonly seed: number,
     private readonly send: (key: string, msg: ServerMsg) => void,
     readonly map: MapData = TWINROOF_MAP,
+    /** 한 사람의 경기 결과(경기가 끝나거나 나갈 때, §J-5 J5-4·J5-5) */
+    private readonly onResult: (key: string, r: MatchRecord) => void = () => undefined,
   ) {
     // 팀 'us'가 먼저, 그 안에서는 들어온 순서. id는 1부터
     const ordered = [...members.filter((m) => m.team === 'us'), ...members.filter((m) => m.team === 'them')];
@@ -116,6 +123,7 @@ export class MatchRoom {
       this.send(p.key, { t: 'start', m });
     }
     this.broadcast();
+    this.sendStats();
   }
 
   has(key: string): boolean {
@@ -150,6 +158,29 @@ export class MatchRoom {
     p.connected = false;
     p.queue = [];
     removeFighter(this.st, p.id);
+    // 끝나기 전에 나가면 패배(나간 순간까지의 K/D/A)
+    if (this.st.phase !== 'over') this.record(p, 'loss');
+  }
+
+  private record(p: Player, forced?: MatchRecord['result']): void {
+    if (this.recorded.has(p.key)) return;
+    this.recorded.add(p.key);
+    const st = this.st;
+    const s = st.stats.byId[p.id];
+    const result = forced ?? (st.winner === 'draw' ? 'draw' : st.winner === p.team ? 'win' : 'loss');
+    const mvp = !forced && mvpOf(Object.values(st.stats.byId), st.winner) === p.id;
+    this.onResult(p.key, {
+      at: Date.now(), mode: this.mode, map: this.map.id, result,
+      kills: s?.kills ?? 0, deaths: s?.deaths ?? 0, assists: s?.assists ?? 0, headKills: s?.headKills ?? 0, mvp,
+    });
+  }
+
+  private sendStats(): void {
+    const v = this.st.stats.version;
+    if (v === this.statsSent) return;
+    this.statsSent = v;
+    const s = Object.values(this.st.stats.byId);
+    for (const p of this.players.values()) if (p.connected) this.send(p.key, { t: 'stats', s });
   }
 
   /** 한 틱 */
@@ -174,8 +205,15 @@ export class MatchRoom {
     const events = stepMatch(this.map, this.worlds, this.st, { ...nobody, bombHeld: false }, dt, remote);
     for (const p of this.players.values()) p.events.push(...events);
     this.ticks++;
-    if (this.st.phase === 'over') this.overFor += dt;
-    if (this.ticks % NET.snapEvery === 0) this.broadcast();
+    if (this.st.phase === 'over') {
+      // 경기 끝: 남아 있는 사람 전적 기록
+      if (this.overFor === 0) for (const p of this.players.values()) if (p.connected) this.record(p);
+      this.overFor += dt;
+    }
+    if (this.ticks % NET.snapEvery === 0) {
+      this.broadcast();
+      this.sendStats();
+    }
     if (this.overFor >= NET.closeAfter || ![...this.players.values()].some((p) => p.connected)) this.close();
   }
 

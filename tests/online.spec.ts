@@ -60,8 +60,20 @@ test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 �
   await expect(b.locator('.match-result')).toBeVisible({ timeout: 10_000 });
   await expect(b.locator('.match-result')).toContainText('승리');
   await b.screenshot({ path: 'test-results/online-win.png' });
+  // 결과 화면에 점수판, 나간 사람은 (나감)
+  await expect(b.locator('.match-result .st-team')).toHaveCount(2);
+  await expect(b.locator('.match-result .st-row.left')).toContainText('(나감)');
   // 8초 뒤 로비로 돌아온다
   await expect(b.locator('#online')).toBeVisible({ timeout: 15_000 });
+  // 전적(§J-5): 이긴 b는 승리 1, 친구 a의 전적은 패배 1
+  await b.locator('#online .on-record-btn').tap();
+  await expect(b.locator('#online .pf-row')).toHaveCount(1);
+  await expect(b.locator('#online .pf-row .pf-res')).toHaveText('승리');
+  await b.screenshot({ path: 'test-results/online-record.png' });
+  await b.locator('#online .on-profile').tap();
+  await expect(b.locator('#online .on-profile')).toBeHidden();
+  await b.locator(`#online .on-friend .on-fname`).first().tap();
+  await expect(b.locator('#online .pf-row .pf-res')).toHaveText('패배');
   // 다음 테스트가 느려지지 않게 두 기기를 닫는다
   await a.context().close();
   await b.context().close();

@@ -10,7 +10,9 @@
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isValidNickname, isValidPassword, isValidUsername, type ErrorCode } from '../../src/net/protocol';
+import {
+  addRecord, emptyRecord, isValidNickname, isValidPassword, isValidUsername, type ErrorCode, type MatchRecord, type PlayerRecord,
+} from '../../src/net/protocol';
 
 export class AccountError extends Error {
   constructor(readonly code: ErrorCode) {
@@ -36,6 +38,8 @@ interface StoredUser {
   createdAt: number;
   friends: string[];
   tokens: StoredToken[];
+  /** 온라인 전적(§J-5). 예전 계정에는 없다 */
+  record?: PlayerRecord;
 }
 
 interface StoreFile {
@@ -245,6 +249,19 @@ export class AccountStore {
   }
 
   /** 친구 삭제(양쪽에서). 상대 계정 키를 돌려준다 */
+  /** 전적(없으면 빈 전적) */
+  recordOf(key: string): PlayerRecord {
+    return this.data.users[key]?.record ?? emptyRecord();
+  }
+
+  /** 온라인 경기 한 판을 기록한다 */
+  addMatch(key: string, m: MatchRecord): void {
+    const u = this.data.users[key];
+    if (!u) return;
+    u.record = addRecord(u.record ?? emptyRecord(), m);
+    this.save();
+  }
+
   removeFriend(key: string, nickname: unknown): string {
     const me = this.data.users[key];
     if (!me) throw new AccountError('unauthorized');

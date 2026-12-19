@@ -39,3 +39,13 @@ export const TDM = {
 /** 한 팀 최대 인원(B2). 메뉴에서 1·3·5대로 고른다 */
 export const TEAM_SIZE = 5;
 export const TEAM_SIZES: readonly number[] = [1, 3, 5];
+
+/** 점수판 점수와 MVP(§J-5 J5-2) */
+export const STATS = {
+  killScore: 200,
+  assistScore: 50,
+  /** 준 피해 1당 */
+  damageScore: 1,
+  plantScore: 100,
+  defuseScore: 100,
+} as const;

@@ -12,9 +12,10 @@ import type { DeathCause } from '../game/player';
 import { THROWABLE_ORDER, type ThrowableId } from '../data/throwables';
 import { WEAPONS, type WeaponId, type WeaponSlot } from '../data/weapons';
 import type { MatchInput } from '../game/match';
+import type { FighterStats } from '../game/stats';
 import { SHOP_ITEMS, type ShopItem } from '../data/economy';
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 // ── 계정 규칙(§J-2) ─────────────────────────────────────
 /** 아이디: 3~12자, 영문·숫자·한글·밑줄 */
@@ -273,6 +274,8 @@ export type ClientMsg =
   | { t: 'lobbyShuffle'; rid: number }
   | { t: 'lobbyMode'; rid: number; mode: MatchMode }
   | { t: 'lobbyMap'; rid: number; map: string }
+  /** 전적 보기: 닉네임이 없으면 나, 있으면 친구(§J-5 J5-6) */
+  | { t: 'profile'; rid: number; nickname?: string }
   | { t: 'lobbyStart'; rid: number }
   | { t: 'in'; i: WireInput[] }
   | { t: 'leaveMatch' };
@@ -281,13 +284,71 @@ export type ClientMsg =
 type WithoutRid<T> = T extends { rid: number } ? Omit<T, 'rid'> : never;
 export type ClientRequest = WithoutRid<ClientMsg>;
 
+/** 온라인 경기 한 판의 결과(§J-5 J5-4) */
+export interface MatchRecord {
+  /** 끝난 시각(ms) */
+  at: number;
+  mode: MatchMode;
+  map: string;
+  result: 'win' | 'loss' | 'draw';
+  kills: number;
+  deaths: number;
+  assists: number;
+  headKills: number;
+  mvp: boolean;
+}
+
+/** 계정 전적(§J-5 J5-4) */
+export interface PlayerRecord {
+  matches: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  headKills: number;
+  mvps: number;
+  /** 최근 경기(새것이 앞, 최대 RECENT_MAX) */
+  recent: MatchRecord[];
+}
+
+export const RECENT_MAX = 10;
+
+export function emptyRecord(): PlayerRecord {
+  return { matches: 0, wins: 0, losses: 0, draws: 0, kills: 0, deaths: 0, assists: 0, headKills: 0, mvps: 0, recent: [] };
+}
+
+/** 전적에 한 판을 더한다(새 객체) */
+export function addRecord(r: PlayerRecord, m: MatchRecord): PlayerRecord {
+  return {
+    matches: r.matches + 1,
+    wins: r.wins + (m.result === 'win' ? 1 : 0),
+    losses: r.losses + (m.result === 'loss' ? 1 : 0),
+    draws: r.draws + (m.result === 'draw' ? 1 : 0),
+    kills: r.kills + m.kills,
+    deaths: r.deaths + m.deaths,
+    assists: r.assists + m.assists,
+    headKills: r.headKills + m.headKills,
+    mvps: r.mvps + (m.mvp ? 1 : 0),
+    recent: [m, ...r.recent].slice(0, RECENT_MAX),
+  };
+}
+
+export interface ProfileInfo {
+  nickname: string;
+  record: PlayerRecord;
+}
+
 export type ServerMsg =
   | { t: 'welcome'; v: number }
   | { t: 'session'; token: string | null }
-  | { t: 'res'; rid: number; ok: boolean; err?: ErrorCode; token?: string }
+  | { t: 'res'; rid: number; ok: boolean; err?: ErrorCode; token?: string; profile?: ProfileInfo }
   | { t: 'state'; s: AccountState | null }
   | { t: 'start'; m: MatchStartInfo }
   | { t: 'snap'; s: Snapshot }
+  /** 경기 점수판(바뀔 때만, §J-5). id와 팀은 서버 기준 */
+  | { t: 'stats'; s: FighterStats[] }
   | { t: 'end' };
 
 export type { KillEntry };

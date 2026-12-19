@@ -3,9 +3,10 @@
  * 서버 주소: VITE_SERVER_URL → 로컬 개발이면 ws://localhost:8787 → 배포 서버.
  */
 import {
-  PROTOCOL_VERSION, type AccountState, type ClientMsg, type ClientRequest, type ErrorCode, type MatchStartInfo,
+  PROTOCOL_VERSION, type AccountState, type ClientMsg, type ClientRequest, type ErrorCode, type MatchStartInfo, type ProfileInfo,
   type ServerMsg, type Snapshot, type WireInput,
 } from './protocol';
+import type { FighterStats } from '../game/stats';
 
 /** 배포 서버(Fly.io 도쿄, fly.toml의 app) */
 export const PROD_SERVER = 'wss://crack-shooters-srv.fly.dev';
@@ -21,6 +22,14 @@ export function serverUrl(): string {
   return PROD_SERVER;
 }
 
+/** 요청 응답 */
+export interface ReqResult {
+  ok: boolean;
+  err?: ErrorCode;
+  token?: string;
+  profile?: ProfileInfo;
+}
+
 export type NetStatus = 'idle' | 'connecting' | 'open' | 'closed';
 
 export interface NetHandlers {
@@ -29,6 +38,7 @@ export interface NetHandlers {
   state(s: AccountState | null): void;
   start(m: MatchStartInfo): void;
   snap(s: Snapshot): void;
+  stats(s: FighterStats[]): void;
   end(): void;
   error(code: ErrorCode): void;
 }
@@ -36,7 +46,7 @@ export interface NetHandlers {
 export class NetClient {
   private ws: WebSocket | null = null;
   private rid = 1;
-  private readonly pending = new Map<number, (r: { ok: boolean; err?: ErrorCode; token?: string }) => void>();
+  private readonly pending = new Map<number, (r: ReqResult) => void>();
   private wanted = false;
   private retry = 0;
   private retryTimer = 0;
@@ -132,7 +142,7 @@ export class NetClient {
     return true;
   }
 
-  request(m: ClientRequest): Promise<{ ok: boolean; err?: ErrorCode; token?: string }> {
+  request(m: ClientRequest): Promise<ReqResult> {
     const rid = this.rid++;
     return new Promise((resolve) => {
       if (!this.raw({ ...m, rid } as ClientMsg)) {
@@ -192,6 +202,9 @@ export class NetClient {
         break;
       case 'snap':
         this.h.snap(m.s);
+        break;
+      case 'stats':
+        this.h.stats(m.s);
         break;
       case 'end':
         this.h.end();

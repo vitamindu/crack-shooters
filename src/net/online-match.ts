@@ -23,6 +23,7 @@ import { createWallet } from '../game/economy';
 import type { ShopItem } from '../data/economy';
 import { SHOOTING, type WeaponId } from '../data/weapons';
 import { encodeInput, type MatchStartInfo, type NetInput, type SnapFighter, type Snapshot, type WireInput } from './protocol';
+import type { FighterStats } from '../game/stats';
 
 /** 다른 사람을 몇 초 늦게 그리나(스냅샷 30Hz 기준 3장) */
 export const INTERP_DELAY = 0.1;
@@ -95,6 +96,17 @@ export class NetMatch {
   private id(serverId: number | null): number | null {
     if (serverId === null) return null;
     return this.toLocal.get(serverId) ?? serverId;
+  }
+
+  /** 서버 점수판(§J-5): id와 팀을 이 기기 기준으로 바꿔 넣는다(나는 0) */
+  applyStats(list: readonly FighterStats[]): void {
+    const byId: Record<number, FighterStats> = {};
+    for (const s of list) {
+      const id = this.id(s.id) ?? s.id;
+      byId[id] = { ...s, id, team: this.team(s.team) };
+    }
+    this.st.stats.byId = byId;
+    this.st.stats.version++;
   }
 
   /** 마지막으로 다른 사람을 그린 서버 시각(랙 보상, §J-4) */

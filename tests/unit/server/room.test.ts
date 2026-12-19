@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MatchRoom, NET } from '../../../server/src/room';
-import { encodeInput, type NetInput, type ServerMsg, type Snapshot } from '../../../src/net/protocol';
+import { addRecord, emptyRecord, encodeInput, type MatchRecord, type NetInput, type ServerMsg, type Snapshot } from '../../../src/net/protocol';
 
 function idle(over: Partial<NetInput> = {}): NetInput {
   return {
@@ -12,6 +12,7 @@ function idle(over: Partial<NetInput> = {}): NetInput {
 
 function room(n: number, mode: 'bomb' | 'tdm' = 'bomb') {
   const inbox = new Map<string, ServerMsg[]>();
+  const results: { key: string; r: MatchRecord }[] = [];
   const members = [];
   for (let i = 0; i < n; i++) members.push({ key: `a${i}`, name: `우리${i}`, team: 'us' as const });
   for (let i = 0; i < n; i++) members.push({ key: `b${i}`, name: `상대${i}`, team: 'them' as const });
@@ -19,12 +20,12 @@ function room(n: number, mode: 'bomb' | 'tdm' = 'bomb') {
     const list = inbox.get(key) ?? [];
     list.push(msg);
     inbox.set(key, list);
-  });
+  }, undefined, (key, rec) => results.push({ key, r: rec }));
   r.start();
   const snaps = (key: string): Snapshot[] => (inbox.get(key) ?? []).flatMap((m) => (m.t === 'snap' ? [m.s] : []));
   const last = (key: string): Snapshot => snaps(key).at(-1)!;
   const events = (key: string) => snaps(key).flatMap((s) => s.events);
-  return { r, inbox, snaps, last, events };
+  return { r, inbox, snaps, last, events, results };
 }
 
 describe('서버 경기 방(§J-3)', () => {
@@ -141,5 +142,34 @@ describe('서버 경기 방(§J-3)', () => {
     for (let i = 0; i < NET.tickRate * NET.closeAfter + 2; i++) r.step();
     expect(r.closed).toBe(true);
     expect(inbox.get('b0')!.some((m) => m.t === 'end')).toBe(true);
+  });
+
+  it('점수판: 시작할 때와 바뀔 때 모두에게 기록을 보낸다(§J-5)', () => {
+    const { r, inbox } = room(1);
+    const stats = (key: string) => (inbox.get(key) ?? []).flatMap((m) => (m.t === 'stats' ? [m.s] : []));
+    expect(stats('a0')).toHaveLength(1);
+    expect(stats('a0')[0]!.map((s) => s.name).sort()).toEqual(['상대0', '우리0']);
+    r.leave('b0');
+    for (let i = 0; i < NET.snapEvery * 2; i++) r.step();
+    expect(stats('a0').at(-1)!.find((s) => s.name === '상대0')!.left).toBe(true);
+  });
+
+  it('전적: 나간 사람은 그때 패배, 남은 사람은 경기가 끝날 때 승리(MVP 포함)로 한 번씩 기록', () => {
+    const { r, results } = room(1);
+    r.leave('b0');
+    expect(results).toEqual([{ key: 'b0', r: expect.objectContaining({ result: 'loss', mvp: false, mode: 'bomb', map: 'twinroof' }) }]);
+    for (let i = 0; i < 10; i++) r.step();
+    expect(results).toHaveLength(2);
+    expect(results[1]).toEqual({ key: 'a0', r: expect.objectContaining({ result: 'win', mvp: true }) });
+  });
+
+  it('전적 합치기: 최근 10경기만 남긴다', () => {
+    let rec = emptyRecord();
+    for (let i = 0; i < 12; i++) {
+      rec = addRecord(rec, { at: i, mode: 'tdm', map: 'saltyard', result: i % 2 ? 'win' : 'loss', kills: 2, deaths: 1, assists: 1, headKills: 1, mvp: i === 0 });
+    }
+    expect(rec).toMatchObject({ matches: 12, wins: 6, losses: 6, kills: 24, mvps: 1 });
+    expect(rec.recent).toHaveLength(10);
+    expect(rec.recent[0]!.at).toBe(11);
   });
 });

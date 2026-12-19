@@ -512,11 +512,12 @@ html, body {
   font-family: 'Noto Sans KR', sans-serif;
   pointer-events: auto;
 }
-.mr-title { font-size: 72px; font-weight: 900; }
+.mr-title { font-size: 60px; font-weight: 900; line-height: 1; }
 .match-result.win .mr-title { color: #8fc0ff; }
 .match-result.lose .mr-title { color: #ff8a7a; }
 .mr-sub { font-size: 26px; opacity: 0.9; }
-.mr-buttons { display: flex; gap: 24px; margin-top: 20px; }
+.mr-buttons { display: flex; gap: 24px; margin-top: 8px; }
+.mr-mvp { font-size: 20px; font-weight: 700; color: #ffd76a; min-height: 1em; }
 .mr-btn {
   padding: 16px 34px;
   border-radius: 10px;
@@ -1080,3 +1081,63 @@ html, body {
 .set-split .set-col { gap: 2px; }
 .set-split .set-row { min-height: 46px; }
 .set-split .set-label { width: 190px; }
+
+/* 점수판 표(§J-5 J5-3) */
+.scoreboard { pointer-events: auto; }
+.score-table { display: flex; gap: 18px; font-family: 'Noto Sans KR', sans-serif; }
+.st-team { width: 540px; border-radius: 10px; overflow: hidden; background: rgb(10 14 22 / 70%); }
+.st-team.us { border: 2px solid rgb(80 150 255 / 70%); }
+.st-team.them { border: 2px solid rgb(240 90 80 / 70%); }
+.st-row { display: flex; align-items: center; height: 40px; padding: 0 12px; font-size: 18px; border-top: 1px solid rgb(255 255 255 / 8%); }
+.st-head { height: 34px; font-size: 14px; font-weight: 700; opacity: 0.85; border-top: none; }
+.st-team.us .st-head { background: rgb(40 110 220 / 55%); }
+.st-team.them .st-head { background: rgb(200 50 50 / 55%); }
+.st-row.me { background: rgb(255 255 255 / 16%); font-weight: 700; }
+.st-row.left { opacity: 0.45; }
+.st-name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-num { width: 58px; text-align: right; font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 20px; }
+.st-head .st-num { font-family: 'Noto Sans KR', sans-serif; font-size: 14px; }
+.st-score { width: 70px; color: #ffd76a; }
+.score-panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgb(6 8 12 / 55%);
+  pointer-events: auto;
+  z-index: 30;
+}
+.score-panel.hidden { display: none; }
+.sp-title { font-size: 18px; font-weight: 700; opacity: 0.85; }
+
+/* 전적 창(§J-5 J5-6) */
+#online .on-me-row { display: flex; align-items: center; gap: 10px; }
+#online .on-me-row .on-me { flex: 1; }
+#online .on-record-btn { padding: 6px 14px; font-size: 0.9em; }
+#online .on-fname { cursor: pointer; text-decoration: underline dotted rgb(255 255 255 / 40%); }
+#online .on-profile {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(4 6 10 / 70%);
+  z-index: 10;
+}
+#online .pf-card { width: 760px; max-height: 90%; overflow: auto; padding: 22px 26px; border-radius: 14px; background: #1a2230; border: 2px solid rgb(255 255 255 / 18%); display: flex; flex-direction: column; gap: 12px; }
+#online .pf-name { font-size: 26px; font-weight: 900; }
+#online .pf-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+#online .pf-stat { padding: 10px; border-radius: 10px; background: rgb(255 255 255 / 7%); text-align: center; }
+#online .pf-val { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 24px; }
+#online .pf-lab { font-size: 13px; opacity: 0.7; }
+#online .pf-recent { display: flex; flex-direction: column; gap: 4px; }
+#online .pf-row { display: flex; align-items: center; gap: 14px; padding: 8px 12px; border-radius: 8px; background: rgb(255 255 255 / 5%); border-left: 4px solid #888; }
+#online .pf-row.win { border-left-color: #5a9cff; }
+#online .pf-row.loss { border-left-color: #ff6a5a; }
+#online .pf-date { width: 90px; opacity: 0.7; font-size: 14px; }
+#online .pf-res { width: 64px; font-weight: 700; }
+#online .pf-mode { flex: 1; opacity: 0.85; }
+#online .pf-kda { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 18px; }

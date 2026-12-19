@@ -6,7 +6,7 @@ import { MAP_INFO, type MatchMapId } from '../data/maps/index';
 import type { NetClient, NetStatus } from '../net/client';
 import {
   ERROR_TEXT, LOBBY_MAX, PRESENCE_TEXT, isValidNickname, isValidPassword, isValidUsername,
-  type AccountState, type ClientRequest, type ErrorCode, type LobbyTeam,
+  type AccountState, type ClientRequest, type ErrorCode, type LobbyTeam, type ProfileInfo,
 } from '../net/protocol';
 
 function el<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
@@ -57,6 +57,8 @@ export class OnlineScreen {
   private readonly tabSignup: HTMLDivElement;
   private readonly submit: HTMLDivElement;
   private readonly me: HTMLDivElement;
+  /** 전적 창(§J-5 J5-6) */
+  private readonly profileBox: HTMLDivElement;
   private readonly friendInput: HTMLInputElement;
   private readonly invitesBox: HTMLDivElement;
   private readonly friendsBox: HTMLDivElement;
@@ -119,7 +121,10 @@ export class OnlineScreen {
     // 로그인 뒤: 친구 | 로비
     this.mainBox = el(this.root, 'div', 'on-main');
     const left = el(this.mainBox, 'div', 'on-col on-friends');
-    this.me = el(left, 'div', 'on-me');
+    const meRow = el(left, 'div', 'on-me-row');
+    this.me = el(meRow, 'div', 'on-me');
+    const recBtn = el(meRow, 'div', 'on-btn on-record-btn', '전적');
+    tap(recBtn, () => void this.openProfile());
     el(left, 'div', 'on-h', '친구');
     const add = el(left, 'div', 'on-add');
     this.friendInput = el(add, 'input');
@@ -161,7 +166,61 @@ export class OnlineScreen {
     tap(this.startBtn, () => void this.req({ t: 'lobbyStart' }));
     this.leaveBtn = el(actions, 'div', 'on-btn', '로비 나가기');
     tap(this.leaveBtn, () => void this.req({ t: 'lobbyLeave' }));
+    this.profileBox = el(this.root, 'div', 'on-profile hidden');
+    tap(this.profileBox, () => this.profileBox.classList.add('hidden'));
     this.setSession(false);
+  }
+
+  /** 전적 창 열기: 닉네임이 없으면 나 */
+  private async openProfile(nickname?: string): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    this.error(null);
+    try {
+      const r = await this.net.request(nickname === undefined ? { t: 'profile' } : { t: 'profile', nickname });
+      if (!r.ok || !r.profile) this.showCode(r.err ?? 'bad_request');
+      else this.showProfile(r.profile);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private showProfile(p: ProfileInfo): void {
+    const r = p.record;
+    const box = this.profileBox;
+    box.replaceChildren();
+    const card = el(box, 'div', 'pf-card');
+    el(card, 'div', 'pf-name', `${p.nickname}의 전적`);
+    const rate = r.matches > 0 ? Math.round((r.wins / r.matches) * 100) : 0;
+    const kd = r.deaths > 0 ? (r.kills / r.deaths).toFixed(2) : r.kills.toFixed(2);
+    const hs = r.kills > 0 ? Math.round((r.headKills / r.kills) * 100) : 0;
+    const sum = el(card, 'div', 'pf-sum');
+    const stat = (label: string, value: string): void => {
+      const s = el(sum, 'div', 'pf-stat');
+      el(s, 'div', 'pf-val', value);
+      el(s, 'div', 'pf-lab', label);
+    };
+    stat('경기', String(r.matches));
+    stat('승 · 패 · 무', `${r.wins} · ${r.losses} · ${r.draws}`);
+    stat('승률', `${rate}%`);
+    stat('K/D', kd);
+    stat('킬 · 데스 · 도움', `${r.kills} · ${r.deaths} · ${r.assists}`);
+    stat('머리 킬', `${hs}%`);
+    stat('MVP', String(r.mvps));
+    el(card, 'div', 'on-h', '최근 경기');
+    const list = el(card, 'div', 'pf-recent');
+    if (r.recent.length === 0) el(list, 'div', 'on-note', '아직 온라인 경기가 없습니다.');
+    const RESULT = { win: '승리', loss: '패배', draw: '무승부' } as const;
+    for (const m of r.recent) {
+      const row = el(list, 'div', `pf-row ${m.result}`);
+      const d = new Date(m.at);
+      el(row, 'div', 'pf-date', `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
+      el(row, 'div', 'pf-res', RESULT[m.result]);
+      el(row, 'div', 'pf-mode', `${MODE_NAME[m.mode]} · ${MAP_INFO[m.map as MatchMapId]?.name ?? m.map}`);
+      el(row, 'div', 'pf-kda', `${m.kills} / ${m.deaths} / ${m.assists}${m.mvp ? ' ★' : ''}`);
+    }
+    el(card, 'div', 'on-note', '온라인 경기만 기록됩니다 · 눌러서 닫기');
+    box.classList.remove('hidden');
   }
 
   get visible(): boolean {
@@ -280,7 +339,8 @@ export class OnlineScreen {
       const row = el(this.friendsBox, 'div', 'on-friend');
       row.dataset.nick = f.nickname;
       el(row, 'div', `on-dot ${f.status}`);
-      el(row, 'div', 'on-fname', f.nickname);
+      const fname = el(row, 'div', 'on-fname', f.nickname);
+      tap(fname, () => void this.openProfile(f.nickname));
       el(row, 'div', 'on-fstatus', inLobby.has(f.nickname) ? '같은 로비' : PRESENCE_TEXT[f.status]);
       if (f.status !== 'offline' && !inLobby.has(f.nickname)) {
         const inv = el(row, 'div', 'on-btn on-invite-btn', '초대');

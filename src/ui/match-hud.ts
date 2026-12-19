@@ -4,6 +4,8 @@ import { WEAPONS, type WeaponId } from '../data/weapons';
 import { aliveCount, teamCount, type KillEntry, type MatchState } from '../game/match';
 import type { DeathCause } from '../game/player';
 import { setText } from './dom';
+import type { FighterStats } from '../game/stats';
+import { mvpLine, renderScoreTable } from './score-table';
 
 const FEED_LIFE = 5;
 const FEED_MAX = 5;
@@ -47,12 +49,22 @@ export class MatchHud {
   private result: HTMLDivElement;
   private resultTitle: HTMLDivElement;
   private resultSub: HTMLDivElement;
+  private resultMvp: HTMLDivElement;
+  private resultTable: HTMLDivElement;
+  /** 경기 중 점수판(점수를 누르면 열린다, §J-5 J5-3) */
+  private tablePanel: HTMLDivElement;
+  private tableBody: HTMLDivElement;
+  private tableSource: (() => { list: readonly FighterStats[]; myId: number }) | null = null;
   private retryBtn: HTMLDivElement;
   private menuBtn: HTMLDivElement;
 
   constructor(hud: HTMLElement, onRetry: () => void, onMenu: () => void) {
     this.root = div(hud, 'match-hud hidden');
     const board = div(this.root, 'scoreboard');
+    board.addEventListener('pointerup', (e) => {
+      e.stopPropagation();
+      this.toggleTable();
+    });
     const row = div(board, 'sb-row');
     this.usPips = div(row, 'sb-pips us');
     this.usScore = div(row, 'sb-score us', '0');
@@ -71,6 +83,8 @@ export class MatchHud {
     this.result = div(hud, 'match-result hidden');
     this.resultTitle = div(this.result, 'mr-title');
     this.resultSub = div(this.result, 'mr-sub');
+    this.resultMvp = div(this.result, 'mr-mvp');
+    this.resultTable = div(this.result, 'score-table');
     const btns = div(this.result, 'mr-buttons');
     const retry = div(btns, 'mr-btn', '다시 하기');
     const menu = div(btns, 'mr-btn', '메뉴로');
@@ -84,6 +98,35 @@ export class MatchHud {
       e.stopPropagation();
       onMenu();
     });
+
+    this.tablePanel = div(hud, 'score-panel hidden');
+    div(this.tablePanel, 'sp-title', '점수판 · 눌러서 닫기');
+    this.tableBody = div(this.tablePanel, 'score-table');
+    this.tablePanel.addEventListener('pointerup', (e) => {
+      e.stopPropagation();
+      this.toggleTable(false);
+    });
+  }
+
+  /** 경기 중 점수판이 읽을 기록 */
+  setTableSource(src: () => { list: readonly FighterStats[]; myId: number }): void {
+    this.tableSource = src;
+  }
+
+  get tableOpen(): boolean {
+    return !this.tablePanel.classList.contains('hidden');
+  }
+
+  toggleTable(open = !this.tableOpen): void {
+    this.tablePanel.classList.toggle('hidden', !open);
+    if (open) this.refreshTable();
+  }
+
+  /** 열려 있으면 다시 그린다(킬이 날 때) */
+  refreshTable(): void {
+    if (!this.tableOpen || !this.tableSource) return;
+    const { list, myId } = this.tableSource();
+    renderScoreTable(this.tableBody, list, myId, null);
   }
 
   /** 온라인 경기면 결과 버튼을 '로비로'·'온라인 나가기'로 바꾼다 */
@@ -95,6 +138,7 @@ export class MatchHud {
   setVisible(on: boolean): void {
     this.root.classList.toggle('hidden', !on);
     if (!on) {
+      this.toggleTable(false);
       this.result.classList.add('hidden');
       this.banner.classList.add('hidden');
       for (const f of this.feedItems) f.el.remove();
@@ -169,9 +213,17 @@ export class MatchHud {
     this.progressFill.style.width = `${Math.min(100, frac * 100).toFixed(1)}%`;
   }
 
-  showResult(title: string, sub: string, win: boolean | null): void {
+  showResult(title: string, sub: string, win: boolean | null, stats?: { list: readonly FighterStats[]; myId: number; mvp: number | null }): void {
+    this.toggleTable(false);
     this.resultTitle.textContent = title;
     this.resultSub.textContent = sub;
+    if (stats) {
+      renderScoreTable(this.resultTable, stats.list, stats.myId, stats.mvp);
+      this.resultMvp.textContent = mvpLine(stats.list, stats.mvp, stats.myId);
+    } else {
+      this.resultTable.replaceChildren();
+      this.resultMvp.textContent = '';
+    }
     this.result.className = `match-result ${win === null ? '' : win ? 'win' : 'lose'}`;
   }
 

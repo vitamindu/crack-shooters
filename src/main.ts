@@ -64,6 +64,7 @@ import { ButtonEditor } from './ui/button-editor';
 import { Gyro } from './ui/gyro';
 import { aimOnTarget } from './game/aim-assist';
 import { AIM_ASSIST, GRAPHICS } from './data/settings';
+import { mvpOf } from './game/stats';
 
 
 function el<T extends HTMLElement>(id: string): T {
@@ -180,6 +181,8 @@ const matchHud = new MatchHud(
   () => (net ? endOnline(null) : startSession(lastChoice, lastOptions)),
   () => (net ? leaveOnline() : openMenu()),
 );
+// 경기 중 점수판(점수를 누르면, §J-5 J5-3)
+matchHud.setTableSource(() => ({ list: Object.values(match()?.stats.byId ?? {}), myId: PLAYER_ID }));
 
 // 온라인: 서버 연결과 로비 화면
 const netClient = new NetClient({
@@ -204,6 +207,10 @@ const netClient = new NetClient({
   },
   start: (m) => startOnline(m),
   snap: (s) => net?.applySnap(s, performance.now() / 1000),
+  stats: (s) => {
+    net?.applyStats(s);
+    matchHud.refreshTable();
+  },
   end: () => endOnline(null),
   error: (c) => onlineScreen.showCode(c),
 });
@@ -669,6 +676,7 @@ function handle(e: MatchEvent): void {
       break;
     }
     case 'kill':
+      matchHud.refreshTable();
       matchHud.kill(e.entry);
       if (e.victimId === PLAYER_ID && e.entry.killerTeam !== null) {
         killStreak = 0;
@@ -703,7 +711,10 @@ function handle(e: MatchEvent): void {
       if (!m) break;
       const unit = m.mode === 'tdm' ? '킬' : '라운드';
       const title = e.winner === 'draw' ? '무승부' : e.winner === 'us' ? '승리' : '패배';
-      matchHud.showResult(title, `${m.score.us} : ${m.score.them} ${unit}`, e.winner === 'draw' ? null : e.winner === 'us');
+      const list = Object.values(m.stats.byId);
+      matchHud.showResult(title, `${m.score.us} : ${m.score.them} ${unit}`, e.winner === 'draw' ? null : e.winner === 'us', {
+        list, myId: PLAYER_ID, mvp: mvpOf(list, e.winner),
+      });
       sound.roundEnd(e.winner === 'us');
       break;
     }

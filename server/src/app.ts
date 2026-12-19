@@ -7,7 +7,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import type { MatchMode } from '../../src/game/match';
 import { isMatchMapId, matchMapById } from '../../src/data/maps/index';
 import {
-  PROTOCOL_VERSION, type AccountState, type ClientMsg, type ErrorCode, type LobbyTeam, type Presence, type ServerMsg,
+  PROTOCOL_VERSION, type AccountState, type ClientMsg, type ErrorCode, type LobbyTeam, type Presence, type ProfileInfo, type ServerMsg,
 } from '../../src/net/protocol';
 import { AccountError, AccountStore, RateLimiter } from './accounts';
 import { LobbyError, LobbyStore, type Lobby } from './lobby';
@@ -168,7 +168,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     }
     if (!c.hello) return;
     const rid = 'rid' in msg && typeof msg.rid === 'number' ? msg.rid : 0;
-    const ok = (extra: { token?: string } = {}) => send(c, { t: 'res', rid, ok: true, ...extra });
+    const ok = (extra: { token?: string; profile?: ProfileInfo } = {}) => send(c, { t: 'res', rid, ok: true, ...extra });
     const fail = (err: ErrorCode) => send(c, { t: 'res', rid, ok: false, err });
 
     try {
@@ -275,6 +275,14 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
           touch(key);
           return;
         }
+        case 'profile': {
+          // 나 또는 친구의 전적(§J-5 J5-6)
+          const target = msg.nickname === undefined ? key : accounts.findByNickname(msg.nickname);
+          if (!target) return fail('not_found');
+          if (target !== key && !accounts.areFriends(key, target)) return fail('not_friends');
+          ok({ profile: { nickname: accounts.nickname(target) ?? '?', record: accounts.recordOf(target) } });
+          return;
+        }
         case 'lobbyMap': {
           if (!isMatchMapId(msg.map)) return fail('bad_request');
           lobbies.setMap(key, msg.map);
@@ -287,7 +295,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
           const members = l.members.map((m) => ({
             key: m.key, name: accounts.nickname(m.key) ?? '?', team: m.team === 'A' ? 'us' as const : 'them' as const,
           }));
-          const room = new MatchRoom(l.mode, members, randomInt(1, 2 ** 31), sendKey, matchMapById(l.map));
+          const room = new MatchRoom(l.mode, members, randomInt(1, 2 ** 31), sendKey, matchMapById(l.map), (k, r) => accounts.addMatch(k, r));
           rooms.set(l.id, room);
           lobbies.setInMatch(l.id, true);
           ok();

@@ -73,11 +73,25 @@ test('폭파(공격): 구매 단계 → 지점에서 설치 버튼 3초 → 폭�
 test('팀 데스매치: 목표 킬이면 결과 화면, 다시 하기로 새 경기, 나가기로 메뉴', async ({ page }) => {
   await start(page, 'tdm');
   await expect(page.locator('.sb-round')).toContainText('팀 데스매치');
+  // 경기 중 점수판: 점수를 누르면 두 팀 표, 다시 누르면 닫힌다(§J-5 J5-3)
+  await page.locator('.scoreboard').tap();
+  await expect(page.locator('.score-panel')).toBeVisible();
+  await expect(page.locator('.score-panel .st-team.us .st-row.me')).toContainText('나');
+  await page.screenshot({ path: 'test-results/score-panel.png' });
+  await page.locator('.score-panel').tap();
+  await expect(page.locator('.score-panel')).toBeHidden();
   await page.evaluate(() => {
-    window.__cs!.match()!.score.us = 50;
+    const m = window.__cs!.match()!;
+    m.stats.byId[0]!.kills = 7;
+    m.score.us = 50;
   });
   await expect(page.locator('.match-result .mr-title')).toHaveText('승리');
   await expect(page.locator('.match-result .mr-sub')).toHaveText('50 : 0 킬');
+  // 결과 화면 점수판과 MVP(이긴 팀에서 점수 1등 = 7킬인 나)
+  await expect(page.locator('.match-result .st-team')).toHaveCount(2);
+  await expect(page.locator('.match-result .st-row.me .st-name')).toHaveText('★ 나');
+  await expect(page.locator('.match-result .mr-mvp')).toContainText('MVP 나');
+  await page.screenshot({ path: 'test-results/match-result.png' });
   await page.locator('.mr-btn', { hasText: '다시 하기' }).tap();
   await expect(page.locator('.match-result')).toBeHidden();
   await expect(page.locator('.sb-score.us')).toHaveText('0');
