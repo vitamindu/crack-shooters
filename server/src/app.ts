@@ -1,0 +1,397 @@
+/**
+ * 게임 서버: HTTP(GET /health) + WebSocket 한 포트. 계정·친구·로비·경기 방을 한 연결로 처리한다(§J-2, §J-3).
+ */
+import { createServer, type IncomingMessage } from 'node:http';
+import { randomInt } from 'node:crypto';
+import { WebSocket, WebSocketServer } from 'ws';
+import type { MatchMode } from '../../src/game/match';
+import {
+  PROTOCOL_VERSION, type AccountState, type ClientMsg, type ErrorCode, type LobbyTeam, type Presence, type ServerMsg,
+} from '../../src/net/protocol';
+import { AccountError, AccountStore, RateLimiter } from './accounts';
+import { LobbyError, LobbyStore, type Lobby } from './lobby';
+import { MatchRoom, NET } from './room';
+
+export interface ServerOptions {
+  port: number;
+  host?: string;
+  /** 허용할 페이지 주소. localhost·127.0.0.1은 언제나 허용 */
+  allowedOrigins?: readonly string[];
+  /** null이면 계정을 파일에 저장하지 않는다(테스트) */
+  dataDir: string | null;
+  log?: (m: string) => void;
+}
+
+export interface RunningServer {
+  port: number;
+  accounts: AccountStore;
+  lobbies: LobbyStore;
+  close(): Promise<void>;
+}
+
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
+/** 연결 하나가 1초에 보낼 수 있는 메시지 수(입력은 60개 정도) */
+const MSG_PER_SEC = 240;
+
+interface Conn {
+  ws: WebSocket;
+  ip: string;
+  key: string | null;
+  token: string | null;
+  hello: boolean;
+  msgs: number;
+  msgWindow: number;
+}
+
+function clientIp(req: IncomingMessage): string {
+  const fly = req.headers['fly-client-ip'];
+  if (typeof fly === 'string' && fly) return fly;
+  return req.socket.remoteAddress ?? 'unknown';
+}
+
+function codeOf(err: unknown): ErrorCode {
+  if (err instanceof AccountError || err instanceof LobbyError) return err.code;
+  return 'bad_request';
+}
+
+export async function startServer(opts: ServerOptions): Promise<RunningServer> {
+  const log = opts.log ?? ((m: string) => console.log(m));
+  const accounts = new AccountStore(opts.dataDir, Date.now, log);
+  const limiter = new RateLimiter();
+  const lobbies = new LobbyStore();
+  const conns = new Set<Conn>();
+  const connOf = new Map<string, Conn>();
+  const rooms = new Map<number, MatchRoom>();
+  const allowed = opts.allowedOrigins ?? [];
+
+  const send = (c: Conn | undefined, msg: ServerMsg): void => {
+    if (c && c.ws.readyState === WebSocket.OPEN) c.ws.send(JSON.stringify(msg));
+  };
+  const sendKey = (key: string, msg: ServerMsg): void => send(connOf.get(key), msg);
+
+  const roomOf = (key: string): MatchRoom | null => {
+    const l = lobbies.get(key);
+    const r = l ? rooms.get(l.id) : undefined;
+    return r && !r.closed && r.has(key) ? r : null;
+  };
+
+  const presence = (key: string): Presence => {
+    if (!connOf.has(key)) return 'offline';
+    if (roomOf(key)) return 'match';
+    const l = lobbies.get(key);
+    return l && l.members.length > 1 ? 'lobby' : 'online';
+  };
+
+  const stateFor = (key: string): AccountState => {
+    const lobby = lobbies.ensure(key);
+    const now = Date.now();
+    return {
+      username: accounts.username(key) ?? '',
+      nickname: accounts.nickname(key) ?? '',
+      friends: accounts.friends(key)
+        .map((f) => ({ nickname: accounts.nickname(f) ?? '?', status: presence(f) }))
+        .sort((a, b) => Number(b.status !== 'offline') - Number(a.status !== 'offline') || a.nickname.localeCompare(b.nickname)),
+      invites: lobbies.invitesFor(key).map((i) => ({
+        from: accounts.nickname(i.from) ?? '?',
+        left: Math.max(0, Math.ceil((120_000 - (now - i.at)) / 1000)),
+      })),
+      lobby: {
+        id: lobby.id,
+        host: accounts.nickname(lobby.host) ?? '?',
+        mode: lobby.mode,
+        members: lobby.members.map((m) => ({ nickname: accounts.nickname(m.key) ?? '?', team: m.team })),
+        inMatch: lobby.inMatch,
+      },
+    };
+  };
+
+  /** key와 같은 로비 사람, 친구에게 새 상태를 보낸다 */
+  const touch = (...keys: string[]): void => {
+    const targets = new Set<string>();
+    for (const k of keys) {
+      targets.add(k);
+      for (const m of lobbies.get(k)?.members ?? []) targets.add(m.key);
+      for (const f of accounts.friends(k)) targets.add(f);
+    }
+    for (const t of targets) {
+      const c = connOf.get(t);
+      if (c) send(c, { t: 'state', s: stateFor(t) });
+    }
+  };
+  const touchLobby = (l: Lobby | null): void => {
+    if (l) touch(...l.members.map((m) => m.key));
+  };
+
+  const bind = (c: Conn, key: string, token: string): void => {
+    const old = connOf.get(key);
+    if (old && old !== c) {
+      // 다른 기기·탭에서 들어오면 예전 연결을 끊는다
+      old.key = null;
+      send(old, { t: 'session', token: null });
+      old.ws.close(4001, 'replaced');
+    }
+    c.key = key;
+    c.token = token;
+    connOf.set(key, c);
+    lobbies.ensure(key);
+    send(c, { t: 'session', token });
+    touch(key);
+  };
+
+  /** 연결이 끊기거나 로그아웃: 경기에서 빠지고(탈주) 로비에서 나간다 */
+  const unbind = (c: Conn): void => {
+    const key = c.key;
+    if (!key) return;
+    c.key = null;
+    if (connOf.get(key) === c) connOf.delete(key);
+    roomOf(key)?.leave(key);
+    const l = lobbies.disconnect(key);
+    touchLobby(l);
+    touch(key);
+  };
+
+  const handle = async (c: Conn, msg: ClientMsg): Promise<void> => {
+    if (msg.t === 'hello') {
+      if (msg.v !== PROTOCOL_VERSION) {
+        send(c, { t: 'res', rid: 0, ok: false, err: 'version' });
+        c.ws.close(4002, 'version');
+        return;
+      }
+      c.hello = true;
+      send(c, { t: 'welcome', v: PROTOCOL_VERSION });
+      const key = msg.token ? accounts.verify(msg.token) : null;
+      if (key && msg.token) bind(c, key, msg.token);
+      else send(c, { t: 'session', token: null });
+      return;
+    }
+    if (!c.hello) return;
+    const rid = 'rid' in msg && typeof msg.rid === 'number' ? msg.rid : 0;
+    const ok = (extra: { token?: string } = {}) => send(c, { t: 'res', rid, ok: true, ...extra });
+    const fail = (err: ErrorCode) => send(c, { t: 'res', rid, ok: false, err });
+
+    try {
+      switch (msg.t) {
+        case 'signup': {
+          if (limiter.signupBlocked(c.ip)) return fail('rate_limited');
+          const s = await accounts.signup(msg.username, msg.password, msg.nickname);
+          limiter.signedUp(c.ip);
+          if (c.key) unbind(c);
+          ok({ token: s.token });
+          bind(c, s.key, s.token);
+          return;
+        }
+        case 'login': {
+          if (limiter.loginBlocked(c.ip)) return fail('rate_limited');
+          try {
+            const s = await accounts.login(msg.username, msg.password);
+            limiter.loginOk(c.ip);
+            if (c.key) unbind(c);
+            ok({ token: s.token });
+            bind(c, s.key, s.token);
+          } catch (e) {
+            limiter.loginFailed(c.ip);
+            throw e;
+          }
+          return;
+        }
+        case 'logout': {
+          if (c.token) accounts.logout(c.token);
+          unbind(c);
+          c.token = null;
+          send(c, { t: 'session', token: null });
+          return;
+        }
+        default:
+          break;
+      }
+
+      const key = c.key;
+      if (!key) return fail('unauthorized');
+      switch (msg.t) {
+        case 'friendAdd': {
+          const other = accounts.addFriend(key, msg.nickname);
+          ok();
+          touch(key, other);
+          return;
+        }
+        case 'friendRemove': {
+          const other = accounts.removeFriend(key, msg.nickname);
+          ok();
+          touch(key, other);
+          return;
+        }
+        case 'invite': {
+          const to = accounts.findByNickname(msg.nickname);
+          if (!to) return fail('not_found');
+          lobbies.invite(key, to, accounts.areFriends(key, to), connOf.has(to));
+          ok();
+          touch(key, to);
+          return;
+        }
+        case 'inviteAnswer': {
+          const from = accounts.findByNickname(msg.from);
+          if (!from) return fail('expired');
+          if (!msg.accept) {
+            lobbies.decline(key, from);
+            ok();
+            touch(key);
+            return;
+          }
+          const old = lobbies.get(key);
+          const oldMembers = old ? old.members.map((m) => m.key) : [];
+          lobbies.accept(key, from);
+          ok();
+          touch(key, ...oldMembers);
+          return;
+        }
+        case 'lobbyLeave': {
+          if (roomOf(key)) return fail('in_match');
+          const l = lobbies.leave(key);
+          lobbies.ensure(key);
+          ok();
+          touchLobby(l);
+          touch(key);
+          return;
+        }
+        case 'lobbyTeam': {
+          const target = accounts.findByNickname(msg.nickname);
+          if (!target || (msg.team !== 'A' && msg.team !== 'B')) return fail('bad_request');
+          lobbies.setTeam(key, target, msg.team as LobbyTeam);
+          ok();
+          touch(key);
+          return;
+        }
+        case 'lobbyShuffle':
+          lobbies.shuffle(key);
+          ok();
+          touch(key);
+          return;
+        case 'lobbyMode': {
+          if (msg.mode !== 'bomb' && msg.mode !== 'tdm') return fail('bad_request');
+          lobbies.setMode(key, msg.mode as MatchMode);
+          ok();
+          touch(key);
+          return;
+        }
+        case 'lobbyStart': {
+          const l = lobbies.startable(key);
+          const members = l.members.map((m) => ({
+            key: m.key, name: accounts.nickname(m.key) ?? '?', team: m.team === 'A' ? 'us' as const : 'them' as const,
+          }));
+          const room = new MatchRoom(l.mode, members, randomInt(1, 2 ** 31), sendKey);
+          rooms.set(l.id, room);
+          lobbies.setInMatch(l.id, true);
+          ok();
+          room.start();
+          touchLobby(l);
+          log(`[room] lobby ${l.id} started ${l.mode} ${members.length / 2}v${members.length / 2}`);
+          return;
+        }
+        case 'in':
+          roomOf(key)?.input(key, msg.i);
+          return;
+        case 'leaveMatch': {
+          const r = roomOf(key);
+          if (r) {
+            r.leave(key);
+            send(c, { t: 'end' });
+            touch(key);
+          }
+          return;
+        }
+        default:
+          return fail('bad_request');
+      }
+    } catch (err) {
+      if (!(err instanceof AccountError || err instanceof LobbyError)) log(`[server] error: ${(err as Error).stack ?? err}`);
+      fail(codeOf(err));
+    }
+  };
+
+  const http = createServer((req, res) => {
+    if (req.method === 'GET' && (req.url === '/health' || req.url === '/')) {
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      res.end('ok');
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  const wss = new WebSocketServer({
+    server: http,
+    maxPayload: 16 * 1024,
+    verifyClient: (info: { origin: string }) => {
+      const o = info.origin;
+      return !o || LOCAL_ORIGIN.test(o) || allowed.includes('*') || allowed.includes(o);
+    },
+  });
+
+  wss.on('connection', (ws, req) => {
+    const c: Conn = { ws, ip: clientIp(req), key: null, token: null, hello: false, msgs: 0, msgWindow: Date.now() };
+    conns.add(c);
+    ws.on('message', (data) => {
+      const now = Date.now();
+      if (now - c.msgWindow > 1000) {
+        c.msgWindow = now;
+        c.msgs = 0;
+      }
+      if (++c.msgs > MSG_PER_SEC) {
+        ws.close(4003, 'too many messages');
+        return;
+      }
+      let msg: ClientMsg;
+      try {
+        msg = JSON.parse(String(data)) as ClientMsg;
+      } catch {
+        return;
+      }
+      if (!msg || typeof msg !== 'object' || typeof msg.t !== 'string') return;
+      void handle(c, msg);
+    });
+    ws.on('close', () => {
+      conns.delete(c);
+      unbind(c);
+    });
+    ws.on('error', () => ws.close());
+  });
+
+  // 경기 방 루프(60Hz). 밀리면 몇 틱을 한 번에 따라잡는다
+  const dt = 1 / NET.tickRate;
+  let last = performance.now();
+  let acc = 0;
+  const loop = setInterval(() => {
+    const now = performance.now();
+    acc += Math.min(0.25, (now - last) / 1000);
+    last = now;
+    while (acc >= dt) {
+      acc -= dt;
+      for (const [id, r] of rooms) {
+        r.step(dt);
+        if (r.closed) {
+          rooms.delete(id);
+          lobbies.setInMatch(id, false);
+          for (const k of r.keys()) if (connOf.has(k)) touch(k);
+        }
+      }
+    }
+  }, 4);
+  const sweep = setInterval(() => limiter.sweep(), 60_000);
+
+  await new Promise<void>((resolve) => http.listen(opts.port, opts.host ?? '0.0.0.0', resolve));
+  const addr = http.address();
+  const port = typeof addr === 'object' && addr ? addr.port : opts.port;
+
+  return {
+    port,
+    accounts,
+    lobbies,
+    close: async () => {
+      clearInterval(loop);
+      clearInterval(sweep);
+      for (const c of conns) c.ws.terminate();
+      await new Promise<void>((resolve) => wss.close(() => resolve()));
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+    },
+  };
+}

@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest';
+import { MatchRoom, NET } from '../../../server/src/room';
+import { encodeInput, type NetInput, type ServerMsg, type Snapshot } from '../../../src/net/protocol';
+
+function idle(over: Partial<NetInput> = {}): NetInput {
+  return {
+    moveX: 0, moveY: 0, yaw: 0, pitch: 0, jump: false, crouch: false, fire: false, reload: false, switchWeapon: false,
+    selectSlot: null, scope: false, throwHeld: false, selectThrow: null, bombHeld: false, pick: null, ...over,
+  };
+}
+
+function room(n: number, mode: 'bomb' | 'tdm' = 'bomb') {
+  const inbox = new Map<string, ServerMsg[]>();
+  const members = [];
+  for (let i = 0; i < n; i++) members.push({ key: `a${i}`, name: `우리${i}`, team: 'us' as const });
+  for (let i = 0; i < n; i++) members.push({ key: `b${i}`, name: `상대${i}`, team: 'them' as const });
+  const r = new MatchRoom(mode, members, 7, (key, msg) => {
+    const list = inbox.get(key) ?? [];
+    list.push(msg);
+    inbox.set(key, list);
+  });
+  r.start();
+  const snaps = (key: string): Snapshot[] => (inbox.get(key) ?? []).flatMap((m) => (m.t === 'snap' ? [m.s] : []));
+  const last = (key: string): Snapshot => snaps(key).at(-1)!;
+  const events = (key: string) => snaps(key).flatMap((s) => s.events);
+  return { r, inbox, snaps, last, events };
+}
+
+describe('서버 경기 방(§J-3)', () => {
+  it('시작하면 각자 자기 id와 명단을 받고, 봇은 없다', () => {
+    const { r, inbox } = room(2);
+    const start = inbox.get('b1')!.find((m) => m.t === 'start');
+    expect(start && start.t === 'start' && start.m.you).toBe(4);
+    expect(start && start.t === 'start' && start.m.roster.map((x) => x.team)).toEqual(['us', 'us', 'them', 'them']);
+    expect(r.st.bots.every((b) => b.remote)).toBe(true);
+    expect(r.st.player.alive).toBe(false);
+  });
+
+  it('입력대로 움직이고, 처리한 입력 번호(ack)가 스냅샷에 온다', () => {
+    const { r, last } = room(1);
+    const b = r.st.bots[0]!;
+    const z0 = b.p.z;
+    const wires = [];
+    for (let s = 1; s <= 30; s++) wires.push(encodeInput(s, idle({ moveY: 1, yaw: b.p.yaw })));
+    r.input('a0', wires);
+    for (let i = 0; i < 30; i++) r.step();
+    expect(last('a0').ack).toBe(30);
+    expect(Math.hypot(b.p.x - last('a0').me.p.x, b.p.z - last('a0').me.p.z)).toBeLessThan(0.5);
+    expect(Math.abs(b.p.z - z0) + Math.abs(b.p.x - r.st.bots[0]!.p.x)).toBeGreaterThan(0);
+    expect(last('a0').me.p.z).not.toBeCloseTo(z0, 1);
+  });
+
+  it('입력이 안 오면 마지막 입력의 누름 상태만 이어 간다(점프 같은 한 번짜리는 되풀이하지 않는다)', () => {
+    const { r } = room(1);
+    r.input('a0', [encodeInput(1, idle({ jump: true, moveY: 1 }))]);
+    r.step();
+    const b = r.st.bots[0]!;
+    for (let i = 0; i < 90; i++) r.step();
+    expect(b.p.grounded).toBe(true);
+    expect(b.p.gait).not.toBe('idle');
+  });
+
+  it('입력 큐가 길면 오래된 것을 버린다', () => {
+    const { r, last } = room(1);
+    const wires = [];
+    for (let s = 1; s <= 25; s++) wires.push(encodeInput(s, idle()));
+    r.input('a0', wires);
+    r.step();
+    r.step();
+    expect(last('a0').ack).toBeGreaterThanOrEqual(25 - NET.maxQueue);
+  });
+
+  it('보이지 않는 상대는 스냅샷에 없다(시작 스폰끼리는 벽에 가린다)', () => {
+    const { r, last } = room(1);
+    r.step();
+    r.step();
+    expect(last('a0').fighters.map((f) => f.id)).toEqual([]);
+    // 바로 앞에 세우면 보인다
+    const [a, b] = r.st.bots;
+    b!.p.x = a!.p.x;
+    b!.p.z = a!.p.z - 3;
+    b!.p.y = a!.p.y;
+    r.step();
+    r.step();
+    expect(last('a0').fighters.map((f) => f.id)).toEqual([2]);
+  });
+
+  it('맞힘은 쏜 사람에게, 피해는 맞은 사람에게만 간다', () => {
+    const { r, events } = room(1);
+    const [a, b] = r.st.bots;
+    r.st.phase = 'live';
+    r.st.phaseLeft = 100;
+    b!.p.x = a!.p.x;
+    b!.p.y = a!.p.y;
+    b!.p.z = a!.p.z - 4;
+    const pitch = Math.atan2(1.2 - 1.62, 4);
+    r.input('a0', [encodeInput(1, idle({ fire: true, yaw: 0, pitch }))]);
+    r.step();
+    r.step();
+    expect(events('a0').some((e) => e.type === 'hit' && e.targetId === 2)).toBe(true);
+    expect(events('b0').some((e) => e.type === 'hit')).toBe(false);
+    expect(events('b0').some((e) => e.type === 'playerHurt' && e.from !== undefined)).toBe(true);
+    expect(events('b0').some((e) => e.type === 'botShot' && e.id === 1)).toBe(true);
+    expect(events('a0').some((e) => e.type === 'botShot')).toBe(false);
+  });
+
+  it('구매 단계에는 무기 선택 창으로 고른 무기를 받는다', () => {
+    const { r } = room(1);
+    r.input('a0', [encodeInput(1, idle({ pick: 'lancer' }))]);
+    r.step();
+    expect(r.st.bots[0]!.loadout.primary?.id).toBe('lancer');
+  });
+
+  it('탈주: 킬피드에 "탈주", 팀 인원에서 빠지고, 한 팀이 모두 나가면 남은 팀 승리', () => {
+    const { r, events } = room(2);
+    r.leave('a1');
+    r.step();
+    r.step();
+    expect(events('a0').some((e) => e.type === 'kill' && e.entry.weapon === 'left' && e.entry.victim === '우리1')).toBe(true);
+    r.leave('a0');
+    r.step();
+    expect(r.st.winner).toBe('them');
+    expect(r.st.phase).toBe('over');
+  });
+
+  it('끝나고 8초 뒤 방을 닫고 모두에게 알린다', () => {
+    const { r, inbox } = room(1);
+    r.leave('a0');
+    for (let i = 0; i < NET.tickRate * NET.closeAfter + 2; i++) r.step();
+    expect(r.closed).toBe(true);
+    expect(inbox.get('b0')!.some((m) => m.t === 'end')).toBe(true);
+  });
+});

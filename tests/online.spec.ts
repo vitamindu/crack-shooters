@@ -1,0 +1,65 @@
+import { expect, test, type Browser, type Page } from '@playwright/test';
+
+/** 새 기기 하나: 접속해서 가입까지 */
+async function join(browser: Browser, username: string, nickname: string): Promise<Page> {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => console.log(`[${nickname}] pageerror`, e.message));
+  await page.goto('/');
+  await page.locator('#boot').tap();
+  await page.locator('.menu-item[data-choice="online"]').tap();
+  await expect(page.locator('#online .on-status')).toHaveText('연결됨', { timeout: 15_000 });
+  await page.locator('#online .on-tab', { hasText: '가입' }).tap();
+  await page.locator('#online input[name="username"]').fill(username);
+  await page.locator('#online input[name="password"]').fill('secret1');
+  await page.locator('#online input[name="nickname"]').fill(nickname);
+  await page.locator('#online .on-login .on-primary').tap();
+  await expect(page.locator('#online .on-me')).toHaveText(`나: ${nickname}`);
+  return page;
+}
+
+test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 팀 데스매치 → 나가면 상대 승리', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const tag = String(Date.now() % 100000);
+  const a = await join(browser, `ea${tag}`, `에이${tag.slice(-4)}`);
+  const nickB = `비이${tag.slice(-4)}`;
+  const b = await join(browser, `eb${tag}`, nickB);
+
+  await a.locator('#online .on-add input').fill(nickB);
+  await a.locator('#online .on-add .on-btn').tap();
+  const friend = a.locator(`#online .on-friend[data-nick="${nickB}"]`);
+  await expect(friend.locator('.on-fstatus')).toHaveText('온라인');
+  await friend.locator('.on-invite-btn').tap();
+  await expect(b.locator('#online .on-invite')).toBeVisible();
+  await b.locator('#online .on-invite .on-primary').tap();
+
+  await expect(a.locator('#online .on-team-list .on-member')).toHaveCount(2);
+  await expect(b.locator('#online .on-start')).toHaveClass(/off/);
+  await a.locator('#online .on-mode[data-mode="tdm"]').tap();
+  await expect(a.locator('#online .on-mode[data-mode="tdm"]')).toHaveClass(/on/);
+  await a.screenshot({ path: 'test-results/online-lobby.png' });
+  await a.locator('#online .on-start').tap();
+
+  for (const p of [a, b]) {
+    await expect(p.locator('#online')).toBeHidden();
+    await expect.poll(() => p.evaluate(() => window.__cs!.match()?.phase)).toBe('live');
+    await expect.poll(() => p.evaluate(() => window.__cs!.match()?.player.alive)).toBe(true);
+  }
+  // 상대는 1명(우리 팀 0명), 점수판 인원 표시
+  expect(await a.evaluate(() => window.__cs!.match()!.bots.map((x) => x.team))).toEqual(['them']);
+  await a.waitForTimeout(800);
+  await a.screenshot({ path: 'test-results/online-match.png' });
+
+  // a가 나가면(두 번 눌러 탈주) b가 이긴다
+  await a.locator('.exit-btn').tap();
+  await a.locator('.exit-btn').tap();
+  await expect(a.locator('#online')).toBeVisible();
+  await expect(b.locator('.match-result')).toBeVisible({ timeout: 10_000 });
+  await expect(b.locator('.match-result')).toContainText('승리');
+  await b.screenshot({ path: 'test-results/online-win.png' });
+  // 8초 뒤 로비로 돌아온다
+  await expect(b.locator('#online')).toBeVisible({ timeout: 15_000 });
+  // 다음 테스트가 느려지지 않게 두 기기를 닫는다
+  await a.context().close();
+  await b.context().close();
+});

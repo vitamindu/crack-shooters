@@ -56,6 +56,12 @@ export interface MatchOptions {
   difficulty: BotDifficulty;
   /** false면 봇이 가만히 서 있다(규칙 테스트용) */
   ai: boolean;
+  /**
+   * 온라인(서버): 로컬 사람(id 0)이 없고, roster의 사람들이 id 1부터 차례로 선다.
+   * 입력은 stepMatch의 remote에서 받는다. 봇은 없다(§J-3)
+   */
+  online?: boolean;
+  roster?: readonly { team: Team; name: string }[];
 }
 
 export interface MatchState extends PracticeState {
@@ -205,8 +211,30 @@ function humanFighter(st: MatchState): Fighter {
   return { id: PLAYER_ID, name: PLAYER_NAME, team: 'us', p: st.player, loadout: st.loadout, killedBy: st.playerKilledBy };
 }
 
+/** 이 기기에서 조종하는 사람(id 0)이 있는가(온라인 서버에는 없다) */
+function hasLocal(st: MatchState): boolean {
+  return !st.opts.online;
+}
+
 export function fighters(st: MatchState): Fighter[] {
-  return [humanFighter(st), ...st.bots];
+  return hasLocal(st) ? [humanFighter(st), ...st.bots] : [...st.bots];
+}
+
+/**
+ * 온라인: 경기 중 나간 사람을 없앤다(J7·§J-1). 살아 있으면 그 자리에서 쓰러지고(킬피드 "탈주"),
+ * 다시 나오지 않으며 팀 인원에서 빠진다.
+ */
+export function removeFighter(st: MatchState, id: number): void {
+  const b = st.bots.find((x) => x.id === id);
+  if (!b || b.gone) return;
+  b.gone = true;
+  b.respawnLeft = 0;
+  if (b.p.alive) {
+    b.p.alive = false;
+    b.p.health = 0;
+    b.p.vx = b.p.vy = b.p.vz = 0;
+    b.killedBy = { by: null, weapon: 'left', head: false };
+  }
 }
 
 export function fighterName(st: MatchState, id: number): string {
@@ -215,12 +243,21 @@ export function fighterName(st: MatchState, id: number): string {
 }
 
 function placeBot(st: MatchState, bot: Bot, spawn: Spawn, keepWeapon: boolean): void {
+  // 사람은 나처럼: 살아남았으면 무기 유지, 아니면 기본 무기(D2-11). 봇은 라운드마다 고른다(K1-7)
+  const keep = bot.remote ? keepWeapon && bot.p.alive : keepWeapon;
   bot.p = createPlayer(spawn);
   bot.killedBy = null;
   bot.flashLeft = 0;
   bot.respawnLeft = 0;
   bot.seenAlive = true;
-  if (!keepWeapon) bot.loadout = createLoadout(pickWeapon(st.rng), 'spark', false);
+  if (bot.gone) {
+    // 나간 사람은 다시 나오지 않는다
+    bot.p.alive = false;
+    bot.p.health = 0;
+    bot.seenAlive = false;
+    return;
+  }
+  if (!keep) bot.loadout = bot.remote ? defaultLoadout() : createLoadout(pickWeapon(st.rng), 'spark', false);
   refill(bot.loadout);
   resetBrain(bot.brain, spawn.yaw);
 }
@@ -237,6 +274,10 @@ function createBots(st: MatchState): void {
     flashLeft: 0, respawnLeft: 0, seenAlive: true,
   });
   st.bots = [];
+  if (st.opts.online) {
+    for (const r of st.opts.roster ?? []) st.bots.push({ ...make(r.team, r.name), remote: true });
+    return;
+  }
   for (let i = 0; i < n - 1; i++) st.bots.push(make('us', BOT_NAMES.us[i] ?? `아군 ${i + 1}`));
   for (let i = 0; i < n; i++) st.bots.push(make('them', BOT_NAMES.them[i] ?? `적 ${i + 1}`));
 }
@@ -276,6 +317,7 @@ export function createMatch(map: MapData, mode: MatchMode, startSide: Side, seed
     targetSite: 'A',
   };
   createBots(st);
+  if (!hasLocal(st)) hideLocal(st);
   if (mode === 'bomb') {
     startRound(map, st, 1);
   } else {
@@ -288,11 +330,18 @@ export function createMatch(map: MapData, mode: MatchMode, startSide: Side, seed
   return st;
 }
 
+/** 온라인 서버: 로컬 사람 자리는 비워 둔다(죽은 상태, 어디에도 세지 않는다) */
+function hideLocal(st: MatchState): void {
+  st.player.alive = false;
+  st.player.health = 0;
+  st.seenAlive = false;
+}
+
 /** 스폰 줄에 나와 봇을 세운다(나는 우리 줄 첫 자리) */
 function placeTeams(layout: MatchLayout, st: MatchState): void {
   const ours = layout.spawns[st.side];
   const theirs = layout.spawns[otherSide(st.side)];
-  let ui = 1;
+  let ui = hasLocal(st) ? 1 : 0;
   let ti = 0;
   for (const b of st.bots) {
     const list = b.team === 'us' ? ours : theirs;
@@ -316,6 +365,7 @@ export function startRound(map: MapData, st: MatchState, round: number): MatchEv
   st.seenAlive = true;
   st.playerKilledBy = null;
   st.respawnLeft = 0;
+  if (!hasLocal(st)) hideLocal(st);
   placeTeams(layout, st);
   st.dummies = [];
   st.projectiles = [];
@@ -327,8 +377,8 @@ export function startRound(map: MapData, st: MatchState, round: number): MatchEv
   // 공격팀 계획: 노릴 지점, 봇마다 거쳐 갈 길. 수비 봇은 지킬 자리를 나눠 맡는다
   st.targetSite = st.rng.next() < 0.5 ? 'A' : 'B';
   const atk = attackTeam(st);
-  const atkBots = st.bots.filter((b) => b.team === atk);
-  const defBots = st.bots.filter((b) => b.team !== atk);
+  const atkBots = st.bots.filter((b) => b.team === atk && !b.gone);
+  const defBots = st.bots.filter((b) => b.team !== atk && !b.gone);
   const nav = buildNav(layout.nav);
   const lane = st.targetSite === 'A' ? 'AM2' : 'BM2';
   atkBots.forEach((b, i) => {
@@ -347,7 +397,7 @@ export function startRound(map: MapData, st: MatchState, round: number): MatchEv
     used[area] = used[area]! + 1;
     b.brain.viaNode = null;
   });
-  if (atk === 'us') {
+  if (atk === 'us' && hasLocal(st)) {
     st.bomb.status = 'carried';
     st.bomb.carrier = PLAYER_ID;
   } else if (atkBots.length > 0) {
@@ -398,14 +448,14 @@ export function canChooseWeapon(st: MatchState): boolean {
 
 /** 팀의 살아 있는 인원(나 포함) */
 export function aliveCount(st: MatchState, team: Team): number {
-  let n = team === 'us' && st.player.alive ? 1 : 0;
+  let n = team === 'us' && hasLocal(st) && st.player.alive ? 1 : 0;
   for (const b of st.bots) if (b.team === team && b.p.alive) n++;
   return n;
 }
 
-/** 팀 인원(나 포함) */
+/** 팀 인원(나 포함, 나간 사람 제외) */
 export function teamCount(st: MatchState, team: Team): number {
-  return (team === 'us' ? 1 : 0) + st.bots.filter((b) => b.team === team).length;
+  return (team === 'us' && hasLocal(st) ? 1 : 0) + st.bots.filter((b) => b.team === team && !b.gone).length;
 }
 
 export function aliveEnemies(st: MatchState): number {
@@ -443,11 +493,11 @@ function hurt(
   const p = victim.p;
   if (!p.alive || damage <= 0 || p.invulnerable > 0) return;
   const evs = damagePlayer(p, damage, cause);
-  if (victim.id === PLAYER_ID) {
+  if (victim.id === PLAYER_ID || (victim as Bot).remote) {
     out.push(attacker
-      ? { type: 'playerHurt', damage, cause, from: [attacker.p.x, attacker.p.y, attacker.p.z] }
-      : { type: 'playerHurt', damage, cause });
-    out.push(...evs);
+      ? { type: 'playerHurt', damage, cause, from: [attacker.p.x, attacker.p.y, attacker.p.z], id: victim.id }
+      : { type: 'playerHurt', damage, cause, id: victim.id });
+    if (victim.id === PLAYER_ID) out.push(...evs);
   }
   if (!p.alive) victim.killedBy = { by: attacker ? attacker.id : null, weapon, head };
   if (attacker && 'brain' in victim) hearSound((victim as Bot).brain, [attacker.p.x, attacker.p.y, attacker.p.z]);
@@ -464,7 +514,8 @@ function explodeBomb(world: World, st: MatchState, all: Fighter[], out: MatchEve
     const dmg = explosionDamage(world.boxes, bx, cy, bz, p.x, p.y + HITBOX.body.min[1], p.z, BOMB_MODE.bombDamage, BOMB_MODE.bombRadius);
     if (dmg <= 0) continue;
     const evs = damagePlayer(p, dmg, 'bomb');
-    if (f.id === PLAYER_ID) out.push({ type: 'playerHurt', damage: dmg, cause: 'bomb' }, ...evs);
+    if (f.id === PLAYER_ID) out.push({ type: 'playerHurt', damage: dmg, cause: 'bomb', id: f.id }, ...evs);
+    else if ((f as Bot).remote) out.push({ type: 'playerHurt', damage: dmg, cause: 'bomb', id: f.id });
     if (!p.alive) f.killedBy = { by: null, weapon: 'bomb', head: false };
   }
 }
@@ -505,13 +556,28 @@ function eye(p: PlayerState): Vec3 {
   return [p.x, p.y + eyeHeight(p), p.z];
 }
 
-export function stepMatch(map: MapData, worlds: MatchWorlds, st: MatchState, input: MatchInput, dt: number): MatchEvent[] {
+/**
+ * 한 틱. input은 이 기기의 사람(id 0), remote는 온라인 사람들의 입력(id → 입력, 없으면 가만히).
+ */
+export function stepMatch(
+  map: MapData, worlds: MatchWorlds, st: MatchState, input: MatchInput, dt: number, remote?: ReadonlyMap<number, MatchInput>,
+): MatchEvent[] {
   const out: MatchEvent[] = [];
   if (st.phase === 'over') return out;
   const layout = layoutOf(map);
   st.time += dt;
+  const local = hasLocal(st);
+  // 온라인: 한 팀이 모두 나가면 남은 팀이 이긴다(§J-1)
+  if (!local) {
+    const us = teamCount(st, 'us');
+    const them = teamCount(st, 'them');
+    if (us === 0 || them === 0) {
+      finishMatch(st, us === 0 && them === 0 ? 'draw' : us === 0 ? 'them' : 'us', out);
+      return out;
+    }
+  }
   const me = humanFighter(st);
-  const all: Fighter[] = [me, ...st.bots];
+  const all: Fighter[] = local ? [me, ...st.bots] : [...st.bots];
   const byId = new Map<number, Fighter>(all.map((f) => [f.id, f]));
 
   // ── 1. 입력: 나는 터치, 봇은 두뇌. 구매 단계엔 사격·투척 불가, 설치·해체 중엔 멈춘다
@@ -523,6 +589,7 @@ export function stepMatch(map: MapData, worlds: MatchWorlds, st: MatchState, inp
     if (!f.p.alive) continue;
     let inp: MatchInput;
     if (f.id === PLAYER_ID) inp = input;
+    else if ((f as Bot).remote) inp = remote?.get(f.id) ?? idleInput(f.p);
     else if (st.opts.ai) {
       const ctx = (ctxs[f.team] ??= botContext(map, worlds, st, f.team, all));
       inp = thinkBot(ctx, f as Bot, dt);
@@ -559,7 +626,9 @@ export function stepMatch(map: MapData, worlds: MatchWorlds, st: MatchState, inp
   // ── 3. 사격·칼·투척 판정(같은 팀은 맞지 않는다)
   for (const { f, actions } of acted) {
     const [ex, ey, ez] = eye(f.p);
+    /** 이 기기의 사람(화면용 이벤트) / 사람(맞힌 표시를 받는다) */
     const human = f.id === PLAYER_ID;
+    const person = human || !!(f as Bot).remote;
     const foes = all.filter((o) => o.team !== f.team && o.p.alive);
     const bodies = foes.map((o) => o.p);
     for (const a of actions) {
@@ -575,7 +644,7 @@ export function stepMatch(map: MapData, worlds: MatchWorlds, st: MatchState, inp
         for (const h of hits) {
           const victim = foes[bodies.indexOf(h.body)]!;
           hurt(victim, h.damage, 'shot', f, a.weapon, h.zone === 'head', out);
-          if (human) out.push({ type: 'hit', targetId: victim.id, zone: h.zone, damage: h.damage, killed: !victim.p.alive, penetrated: h.penetrated, point: h.point, source: a.weapon });
+          if (person) out.push({ type: 'hit', targetId: victim.id, zone: h.zone, damage: h.damage, killed: !victim.p.alive, penetrated: h.penetrated, point: h.point, source: a.weapon, by: f.id });
         }
         // 총소리: 상대 팀 봇이 듣는다
         for (const b of st.bots) {
@@ -589,7 +658,7 @@ export function stepMatch(map: MapData, worlds: MatchWorlds, st: MatchState, inp
           const victim = foes[bodies.indexOf(m.body)]!;
           const damage = damageAt(def, m.t, m.zone);
           hurt(victim, damage, 'shot', f, a.weapon, m.zone === 'head', out);
-          if (human) out.push({ type: 'hit', targetId: victim.id, zone: m.zone, damage, killed: !victim.p.alive, penetrated: false, point: m.point, source: a.weapon });
+          if (person) out.push({ type: 'hit', targetId: victim.id, zone: m.zone, damage, killed: !victim.p.alive, penetrated: false, point: m.point, source: a.weapon, by: f.id });
         }
       } else if (a.type === 'throwRelease') {
         const id = st.nextId++;
@@ -615,8 +684,8 @@ export function stepMatch(map: MapData, worlds: MatchWorlds, st: MatchState, inp
         const dmg = grenadeDamage(worlds.world.boxes, pr.x, pr.y, pr.z, f.p.x, cy, f.p.z);
         if (dmg <= 0) continue;
         hurt(f, dmg, 'grenade', owner && owner !== f ? owner : null, 'grenade', false, out);
-        if (owner?.id === PLAYER_ID && f.id !== PLAYER_ID) {
-          out.push({ type: 'hit', targetId: f.id, zone: 'body', damage: dmg, killed: !f.p.alive, penetrated: false, point: [f.p.x, cy, f.p.z], source: 'grenade' });
+        if (owner && owner !== f && (owner.id === PLAYER_ID || (owner as Bot).remote)) {
+          out.push({ type: 'hit', targetId: f.id, zone: 'body', damage: dmg, killed: !f.p.alive, penetrated: false, point: [f.p.x, cy, f.p.z], source: 'grenade', by: owner.id });
         }
       }
     },
@@ -644,8 +713,8 @@ export function stepMatch(map: MapData, worlds: MatchWorlds, st: MatchState, inp
   // ── 5. 죽음: 킬피드, 폭탄 떨어뜨리기, 데스매치 점수
   st.playerKilledBy = me.killedBy;
   const deaths: Fighter[] = [];
-  if (st.seenAlive && !st.player.alive) deaths.push(me);
-  st.seenAlive = st.player.alive;
+  if (local && st.seenAlive && !st.player.alive) deaths.push(me);
+  st.seenAlive = local && st.player.alive;
   for (const b of st.bots) {
     if (b.seenAlive && !b.p.alive) deaths.push(b);
     b.seenAlive = b.p.alive;
@@ -660,9 +729,9 @@ export function stepMatch(map: MapData, worlds: MatchWorlds, st: MatchState, inp
       entry: { killer: killer ? killer.name : f.name, victim: f.name, killerTeam: killer ? killer.team : null, victimTeam: f.team, weapon: k.weapon, head: k.head },
     });
     if (st.mode === 'tdm') {
-      if (st.phase === 'live') st.score[otherTeam(f.team)] += 1;
+      if (st.phase === 'live' && k.weapon !== 'left') st.score[otherTeam(f.team)] += 1;
       if (f.id === PLAYER_ID) st.respawnLeft = TDM.respawnDelay;
-      else (f as Bot).respawnLeft = TDM.respawnDelay;
+      else if (!(f as Bot).gone) (f as Bot).respawnLeft = TDM.respawnDelay;
     } else if (st.bomb.status === 'carried' && st.bomb.carrier === f.id) {
       st.bomb.status = 'dropped';
       st.bomb.carrier = null;
@@ -778,7 +847,7 @@ function stepTdm(layout: MatchLayout, st: MatchState, dt: number, out: MatchEven
     }
   }
   for (const b of st.bots) {
-    if (b.p.alive || b.respawnLeft <= 0) continue;
+    if (b.p.alive || b.respawnLeft <= 0 || b.gone) continue;
     b.respawnLeft -= dt;
     if (b.respawnLeft <= 0) {
       const sp = spawnFor(b.team);

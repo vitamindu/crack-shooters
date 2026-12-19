@@ -1,0 +1,264 @@
+/**
+ * 클라이언트 ↔ 서버 메시지(WebSocket, JSON). docs/00-spec.md §J-2, §J-3.
+ * 계정·친구·로비와 경기 입력·스냅샷을 한 연결로 주고받는다. 서버와 클라이언트가 같이 쓴다(DOM 없음).
+ */
+import type { BombState, KillEntry, MatchEvent, MatchMode, Phase, RoundReason } from '../game/match';
+import type { PlayerState } from '../game/player';
+import type { Projectile, Smoke } from '../game/throwables';
+import type { Loadout } from '../game/weapons';
+import type { Side } from '../game/map';
+import type { Score, Team } from '../game/score';
+import type { DeathCause } from '../game/player';
+import { THROWABLE_ORDER, type ThrowableId } from '../data/throwables';
+import { WEAPONS, type WeaponId, type WeaponSlot } from '../data/weapons';
+import type { MatchInput } from '../game/match';
+
+export const PROTOCOL_VERSION = 1;
+
+// ── 계정 규칙(§J-2) ─────────────────────────────────────
+/** 아이디: 3~12자, 영문·숫자·한글·밑줄 */
+export const USERNAME_PATTERN = /^[A-Za-z0-9_가-힣]{3,12}$/u;
+/** 닉네임: 2~10자, 영문·숫자·한글·밑줄 */
+export const NICKNAME_PATTERN = /^[A-Za-z0-9_가-힣]{2,10}$/u;
+export const PASSWORD_MIN = 6;
+export const PASSWORD_MAX = 64;
+
+export const isValidUsername = (u: unknown): u is string => typeof u === 'string' && USERNAME_PATTERN.test(u);
+export const isValidNickname = (n: unknown): n is string => typeof n === 'string' && NICKNAME_PATTERN.test(n);
+export const isValidPassword = (p: unknown): p is string =>
+  typeof p === 'string' && p.length >= PASSWORD_MIN && p.length <= PASSWORD_MAX;
+
+export type ErrorCode =
+  | 'bad_request' | 'unauthorized' | 'rate_limited' | 'bad_credentials' | 'invalid_username' | 'weak_password'
+  | 'invalid_nickname' | 'username_taken' | 'nickname_taken' | 'not_found' | 'self' | 'already_friends'
+  | 'not_friends' | 'offline' | 'lobby_full' | 'not_host' | 'in_match' | 'teams_uneven' | 'expired' | 'version';
+
+/** 화면에 보이는 오류 문구 */
+export const ERROR_TEXT: Record<ErrorCode, string> = {
+  bad_request: '잘못된 요청',
+  unauthorized: '다시 로그인해 주세요',
+  rate_limited: '잠시 뒤에 다시 시도해 주세요',
+  bad_credentials: '아이디 또는 비밀번호가 틀렸습니다',
+  invalid_username: '아이디는 3~12자(영문·숫자·한글·_)',
+  weak_password: `비밀번호는 ${PASSWORD_MIN}자 이상`,
+  invalid_nickname: '닉네임은 2~10자(영문·숫자·한글·_)',
+  username_taken: '이미 있는 아이디입니다',
+  nickname_taken: '이미 있는 닉네임입니다',
+  not_found: '찾을 수 없습니다',
+  self: '자기 자신입니다',
+  already_friends: '이미 친구입니다',
+  not_friends: '친구에게만 초대할 수 있습니다',
+  offline: '접속하지 않은 친구입니다',
+  lobby_full: '로비가 가득 찼습니다(10명)',
+  not_host: '방장만 할 수 있습니다',
+  in_match: '경기 중에는 할 수 없습니다',
+  teams_uneven: '양 팀 인원이 같아야 시작할 수 있습니다',
+  expired: '초대가 사라졌습니다',
+  version: '게임을 새로고침해 주세요(버전이 다름)',
+};
+
+// ── 로비 ─────────────────────────────────────────────
+export const LOBBY_MAX = 10;
+export const INVITE_TTL_MS = 120_000;
+export type LobbyTeam = 'A' | 'B';
+export type Presence = 'offline' | 'online' | 'lobby' | 'match';
+
+export const PRESENCE_TEXT: Record<Presence, string> = { offline: '오프라인', online: '온라인', lobby: '로비', match: '경기 중' };
+
+export interface FriendInfo {
+  nickname: string;
+  status: Presence;
+}
+
+export interface LobbyMember {
+  nickname: string;
+  team: LobbyTeam;
+}
+
+export interface LobbyInfo {
+  id: number;
+  host: string;
+  mode: MatchMode;
+  members: LobbyMember[];
+  inMatch: boolean;
+}
+
+export interface AccountState {
+  username: string;
+  nickname: string;
+  friends: FriendInfo[];
+  /** 받은 초대(보낸 사람 닉네임, 남은 초) */
+  invites: { from: string; left: number }[];
+  lobby: LobbyInfo;
+}
+
+// ── 경기 입력 ─────────────────────────────────────────
+const SLOT_CODE: readonly WeaponSlot[] = ['primary', 'secondary', 'melee'];
+const WEAPON_CODE = Object.keys(WEAPONS) as WeaponId[];
+
+/** 무기 선택 창으로 고른 무기(구매 단계·데스매치, D2-11)까지 담은 경기 입력 */
+export interface NetInput extends MatchInput {
+  pick: WeaponId | null;
+}
+
+/**
+ * 한 틱 입력을 짧은 배열로: [seq, moveX, moveY, yaw, pitch, 단추 비트, 칸, 투척물, 무기]
+ * 비트: 1 점프, 2 앉기, 4 발사, 8 장전, 16 조준, 32 투척 누름, 64 설치·해체, 128 다음 무기
+ */
+export type WireInput = [number, number, number, number, number, number, number, number, number];
+
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+
+export function encodeInput(seq: number, i: NetInput): WireInput {
+  const bits = (i.jump ? 1 : 0) | (i.crouch ? 2 : 0) | (i.fire ? 4 : 0) | (i.reload ? 8 : 0) | (i.scope ? 16 : 0)
+    | (i.throwHeld ? 32 : 0) | (i.bombHeld ? 64 : 0) | (i.switchWeapon ? 128 : 0);
+  return [
+    seq, r3(i.moveX), r3(i.moveY), r3(i.yaw), r3(i.pitch), bits,
+    i.selectSlot ? SLOT_CODE.indexOf(i.selectSlot) : -1,
+    i.selectThrow ? THROWABLE_ORDER.indexOf(i.selectThrow) : -1,
+    i.pick ? WEAPON_CODE.indexOf(i.pick) : -1,
+  ];
+}
+
+const clamp = (v: unknown, lo: number, hi: number): number => {
+  const n = typeof v === 'number' && Number.isFinite(v) ? v : 0;
+  return Math.max(lo, Math.min(hi, n));
+};
+
+/** 서버가 받은 입력을 검사해서 푼다(이상한 값은 잘라낸다). 형식이 틀리면 null */
+export function decodeInput(w: unknown): { seq: number; input: NetInput } | null {
+  if (!Array.isArray(w) || w.length !== 9 || !w.every((x) => typeof x === 'number' && Number.isFinite(x))) return null;
+  const [seq, mx, my, yaw, pitch, bits, slot, thr, pick] = w as number[];
+  if (!Number.isInteger(seq) || seq! < 0) return null;
+  const b = Math.trunc(bits!);
+  // 대각선도 길이 1을 넘지 않게
+  let moveX = clamp(mx, -1, 1);
+  let moveY = clamp(my, -1, 1);
+  const len = Math.hypot(moveX, moveY);
+  if (len > 1) {
+    moveX /= len;
+    moveY /= len;
+  }
+  return {
+    seq: seq!,
+    input: {
+      moveX, moveY,
+      yaw: clamp(yaw, -1e4, 1e4),
+      pitch: clamp(pitch, -1.6, 1.6),
+      jump: (b & 1) !== 0, crouch: (b & 2) !== 0, fire: (b & 4) !== 0, reload: (b & 8) !== 0, scope: (b & 16) !== 0,
+      throwHeld: (b & 32) !== 0, bombHeld: (b & 64) !== 0, switchWeapon: (b & 128) !== 0,
+      selectSlot: SLOT_CODE[Math.trunc(slot!)] ?? null,
+      selectThrow: (THROWABLE_ORDER[Math.trunc(thr!)] as ThrowableId | undefined) ?? null,
+      pick: WEAPON_CODE[Math.trunc(pick!)] ?? null,
+    },
+  };
+}
+
+// ── 경기 시작·스냅샷 ───────────────────────────────────
+export interface RosterEntry {
+  id: number;
+  name: string;
+  team: Team;
+}
+
+export interface MatchStartInfo {
+  mode: MatchMode;
+  map: string;
+  /** 서버 기준 'us' 팀의 시작 진영 */
+  startSide: Side;
+  seed: number;
+  /** 나의 서버 id */
+  you: number;
+  roster: RosterEntry[];
+}
+
+/** 다른 선수(보이는 것만, §J-3 visibility) */
+export interface SnapFighter {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  vx: number;
+  vz: number;
+  crouched: boolean;
+  alive: boolean;
+  grounded: boolean;
+  weapon: WeaponId;
+  /** 걷기·달리기 동작용 */
+  gait: PlayerState['gait'];
+}
+
+export interface SnapGame {
+  phase: Phase;
+  phaseLeft: number;
+  liveTime: number;
+  round: number;
+  side: Side;
+  score: Score;
+  roundResult: { winner: Team; reason: RoundReason } | null;
+  winner: Team | 'draw' | null;
+  bomb: BombState;
+  money: number;
+  /** 살아 있는 선수 id(보이지 않는 상대도: 생존 인원 표시용) */
+  alive: number[];
+  /** 나간 선수 id(탈주) */
+  gone: number[];
+}
+
+/** 나만 아는 내 상태(서버가 정한 값으로 예측을 맞춘다) */
+export interface SnapMe {
+  p: PlayerState;
+  l: Loadout;
+  flashLeft: number;
+  flashTotal: number;
+  respawnLeft: number;
+  killedBy: { by: number | null; weapon: WeaponId | DeathCause; head: boolean } | null;
+}
+
+export interface Snapshot {
+  /** 서버 시간(초) */
+  time: number;
+  /** 서버가 마지막으로 처리한 내 입력 번호 */
+  ack: number;
+  game: SnapGame;
+  me: SnapMe;
+  fighters: SnapFighter[];
+  projectiles: Projectile[];
+  smokes: Smoke[];
+  /** 지난 스냅샷 뒤에 생긴 일(나에게 해당하는 것만) */
+  events: MatchEvent[];
+}
+
+export type ClientMsg =
+  | { t: 'hello'; v: number; token?: string }
+  | { t: 'signup'; rid: number; username: string; password: string; nickname: string }
+  | { t: 'login'; rid: number; username: string; password: string }
+  | { t: 'logout' }
+  | { t: 'friendAdd'; rid: number; nickname: string }
+  | { t: 'friendRemove'; rid: number; nickname: string }
+  | { t: 'invite'; rid: number; nickname: string }
+  | { t: 'inviteAnswer'; rid: number; from: string; accept: boolean }
+  | { t: 'lobbyLeave'; rid: number }
+  | { t: 'lobbyTeam'; rid: number; nickname: string; team: LobbyTeam }
+  | { t: 'lobbyShuffle'; rid: number }
+  | { t: 'lobbyMode'; rid: number; mode: MatchMode }
+  | { t: 'lobbyStart'; rid: number }
+  | { t: 'in'; i: WireInput[] }
+  | { t: 'leaveMatch' };
+
+/** 응답(res)을 기다리는 요청(rid는 보내는 쪽이 붙인다) */
+type WithoutRid<T> = T extends { rid: number } ? Omit<T, 'rid'> : never;
+export type ClientRequest = WithoutRid<ClientMsg>;
+
+export type ServerMsg =
+  | { t: 'welcome'; v: number }
+  | { t: 'session'; token: string | null }
+  | { t: 'res'; rid: number; ok: boolean; err?: ErrorCode; token?: string }
+  | { t: 'state'; s: AccountState | null }
+  | { t: 'start'; m: MatchStartInfo }
+  | { t: 'snap'; s: Snapshot }
+  | { t: 'end' };
+
+export type { KillEntry };

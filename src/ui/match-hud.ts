@@ -7,7 +7,7 @@ import type { DeathCause } from '../game/player';
 const FEED_LIFE = 5;
 const FEED_MAX = 5;
 
-const CAUSE_NAME: Record<DeathCause, string> = { fall: '낙하', grenade: '수류탄', bomb: '폭탄', shot: '총격' };
+const CAUSE_NAME: Record<DeathCause, string> = { fall: '낙하', grenade: '수류탄', bomb: '폭탄', shot: '총격', left: '탈주' };
 
 function div(parent: HTMLElement, className: string, text = ''): HTMLDivElement {
   const el = document.createElement('div');
@@ -46,6 +46,8 @@ export class MatchHud {
   private result: HTMLDivElement;
   private resultTitle: HTMLDivElement;
   private resultSub: HTMLDivElement;
+  private retryBtn: HTMLDivElement;
+  private menuBtn: HTMLDivElement;
 
   constructor(hud: HTMLElement, onRetry: () => void, onMenu: () => void) {
     this.root = div(hud, 'match-hud hidden');
@@ -71,6 +73,8 @@ export class MatchHud {
     const btns = div(this.result, 'mr-buttons');
     const retry = div(btns, 'mr-btn', '다시 하기');
     const menu = div(btns, 'mr-btn', '메뉴로');
+    this.retryBtn = retry;
+    this.menuBtn = menu;
     retry.addEventListener('pointerup', (e) => {
       e.stopPropagation();
       onRetry();
@@ -79,6 +83,12 @@ export class MatchHud {
       e.stopPropagation();
       onMenu();
     });
+  }
+
+  /** 온라인 경기면 결과 버튼을 '로비로'·'온라인 나가기'로 바꾼다 */
+  setOnline(on: boolean): void {
+    this.retryBtn.textContent = on ? '로비로' : '다시 하기';
+    this.menuBtn.textContent = on ? '온라인 나가기' : '메뉴로';
   }
 
   setVisible(on: boolean): void {

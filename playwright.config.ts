@@ -15,10 +15,20 @@ export default defineConfig({
     deviceScaleFactor: 2,
     trace: 'off',
   },
-  webServer: {
-    command: 'npx vite preview --port 4173 --strictPort',
-    url: 'http://localhost:4173',
-    reuseExistingServer: false,
-    timeout: 60_000,
-  },
+  webServer: [
+    {
+      command: 'npx vite preview --port 4173 --strictPort',
+      url: 'http://localhost:4173',
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
+      // 온라인 E2E용 게임 서버(계정은 메모리에만)
+      command: 'npx tsx server/src/main.ts',
+      url: 'http://localhost:8787/health',
+      env: { PORT: '8787', DATA_DIR: ':memory:' },
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+  ],
 });

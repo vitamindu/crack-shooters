@@ -51,7 +51,8 @@ export type PlayerEvent =
   | { type: 'step'; dy: number }
   | { type: 'death'; cause: DeathCause };
 
-export type DeathCause = 'fall' | 'grenade' | 'bomb' | 'shot';
+/** left: 온라인 경기에서 나감(탈주) */
+export type DeathCause = 'fall' | 'grenade' | 'bomb' | 'shot' | 'left';
 
 export function emptyInput(): PlayerInput {
   return { moveX: 0, moveY: 0, yaw: 0, pitch: 0, jump: false, crouch: false };

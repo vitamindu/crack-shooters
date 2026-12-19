@@ -42,6 +42,10 @@ import { Menu, type MenuChoice, type MenuOptions } from './ui/menu';
 import { TouchControls } from './ui/touch';
 import { SlotBar } from './ui/slot-bar';
 import { ICON, throwIcon } from './ui/icons';
+import { OnlineScreen } from './ui/online';
+import { NetClient } from './net/client';
+import { NetMatch } from './net/online-match';
+import type { MatchStartInfo } from './net/protocol';
 
 function el<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -75,6 +79,9 @@ let lastChoice: MenuChoice = 'practice';
 let lastOptions: MenuOptions = { teamSize: 5, difficulty: 'normal' };
 let seed = 1;
 
+/** 온라인 경기 중이면 그림자 상태와 예측(§J-3) */
+let net: NetMatch | null = null;
+
 function match(): MatchState | null {
   return mode === 'practice' ? null : (st as MatchState);
 }
@@ -93,20 +100,58 @@ const sound = new SoundEngine();
 const hud = new Hud(hudRoot, (id) => {
   const m = match();
   if (m && !canChooseWeapon(m)) return;
-  giveWeapon(st.loadout, id);
+  // 온라인: 다음 입력에 실어 서버가 지급한다(예측도 같이)
+  if (net) net.pick = id;
+  else giveWeapon(st.loadout, id);
   sound.click();
 });
 const menu = new Menu(GAME_TITLE);
 const mapOverlay = new MapOverlay(hudRoot);
 mapOverlay.setMap(map);
-const matchHud = new MatchHud(hudRoot, () => startSession(lastChoice, lastOptions), () => openMenu());
+const matchHud = new MatchHud(
+  hudRoot,
+  () => (net ? endOnline(null) : startSession(lastChoice, lastOptions)),
+  () => (net ? leaveOnline() : openMenu()),
+);
+
+// 온라인: 서버 연결과 로비 화면
+const netClient = new NetClient({
+  status: (s) => {
+    onlineScreen.setStatus(s);
+    if (s === 'closed' && net) endOnline('연결이 끊겨 경기에서 나갔습니다(탈주 처리)');
+  },
+  session: (loggedIn) => onlineScreen.setSession(loggedIn),
+  state: (s) => onlineScreen.setState(s),
+  start: (m) => startOnline(m),
+  snap: (s) => net?.applySnap(s, performance.now() / 1000),
+  end: () => endOnline(null),
+  error: (c) => onlineScreen.showCode(c),
+});
+const onlineScreen = new OnlineScreen(netClient, () => {
+  onlineScreen.hide();
+  netClient.disconnect();
+  openMenu();
+});
 
 const exitBtn = document.createElement('div');
 exitBtn.className = 'exit-btn';
 exitBtn.textContent = '나가기';
+let exitConfirm = 0;
 exitBtn.addEventListener('pointerup', (e) => {
   e.stopPropagation();
-  openMenu();
+  if (!net) {
+    openMenu();
+    return;
+  }
+  // 온라인: 한 번 더 눌러야 나간다(나가면 탈주, J7)
+  if (performance.now() - exitConfirm < 3000) leaveOnline();
+  else {
+    exitConfirm = performance.now();
+    exitBtn.textContent = '한 번 더: 탈주';
+    window.setTimeout(() => {
+      exitBtn.textContent = '나가기';
+    }, 3000);
+  }
 });
 hudRoot.appendChild(exitBtn);
 
@@ -168,6 +213,10 @@ function resetView(full: boolean): void {
 }
 
 function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void {
+  if (choice === 'online') {
+    openOnline();
+    return;
+  }
   lastChoice = choice;
   lastOptions = opts;
   mode = choice === 'practice' ? 'practice' : choice === 'tdm' ? 'tdm' : 'bomb';
@@ -190,6 +239,7 @@ function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void
   mapOverlay.setMap(map);
   mapOverlay.close();
   matchHud.setVisible(mode !== 'practice');
+  matchHud.setOnline(false);
   matchHud.hideResult();
   queued = [];
   resetView(true);
@@ -202,6 +252,64 @@ function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void
     }
     sound.roundStart();
   }
+}
+
+function openOnline(): void {
+  paused = true;
+  menu.hide();
+  onlineScreen.show();
+  netClient.connect();
+}
+
+/** 서버가 경기를 시작했다 */
+function startOnline(info: MatchStartInfo): void {
+  mode = info.mode;
+  map = TWINROOF_MAP;
+  world = worldFromMap(map);
+  view.setMap(map);
+  worlds = matchWorlds(map);
+  net = new NetMatch(map, worlds, info);
+  st = net.st;
+  const m = net.st;
+  if (map.match) bombView.setBarriers(map.match.barriers[m.side]);
+  effects.clearDecals();
+  botsView.clear();
+  hud.closeWeaponPanel();
+  mapOverlay.setMap(map);
+  mapOverlay.close();
+  matchHud.setVisible(true);
+  matchHud.setOnline(true);
+  matchHud.hideResult();
+  queued = [];
+  resetView(true);
+  menu.hide();
+  onlineScreen.hide();
+  paused = false;
+  const n = info.roster.length / 2;
+  matchHud.showBanner(
+    m.mode === 'bomb' ? '라운드 1' : '팀 데스매치',
+    m.mode === 'bomb' ? sideHint(m) : `${n}대${n} · 먼저 ${TDM.killTarget}킬`,
+    'info', 3,
+  );
+  sound.roundStart();
+}
+
+/** 내가 경기에서 나간다(탈주) */
+function leaveOnline(): void {
+  netClient.leaveMatch();
+  endOnline(null);
+}
+
+/** 경기가 끝났거나 나왔다: 로비 화면으로 */
+function endOnline(message: string | null): void {
+  if (!net) return;
+  net = null;
+  paused = true;
+  hud.closeWeaponPanel();
+  matchHud.hideResult();
+  exitBtn.textContent = '나가기';
+  onlineScreen.show();
+  if (message) onlineScreen.error(message);
 }
 
 function openMenu(): void {
@@ -248,9 +356,17 @@ function tick(dt: number): void {
     selectThrow: slotBar.takeThrow(),
   };
   const m = match();
-  const events: MatchEvent[] = m && worlds
-    ? stepMatch(map, worlds, m, { ...inp, bombHeld: controls.isHeld('bomb') }, dt)
-    : stepPractice(world, st, inp, dt);
+  let events: MatchEvent[];
+  if (net) {
+    events = net.tick({ ...inp, bombHeld: controls.isHeld('bomb') }, dt);
+    netClient.sendInputs(net.takeOutbox());
+    events.push(...net.takeEvents());
+    net.interpolate(performance.now() / 1000);
+  } else {
+    events = m && worlds
+      ? stepMatch(map, worlds, m, { ...inp, bombHeld: controls.isHeld('bomb') }, dt)
+      : stepPractice(world, st, inp, dt);
+  }
   for (const e of events) {
     if (e.type === 'step') {
       // 보간 기준점도 같은 높이로 옮겨서, 계단 한 칸이 보간으로 튀지 않게 한다
@@ -291,7 +407,7 @@ const tmpV = new THREE.Vector3();
 const muzzle = new THREE.Vector3();
 
 /** 사망 원인 + 조사 */
-const CAUSE: Record<DeathCause, string> = { fall: '낙하로', grenade: '수류탄으로', bomb: '폭탄으로', shot: '총에 맞아' };
+const CAUSE: Record<DeathCause, string> = { fall: '낙하로', grenade: '수류탄으로', bomb: '폭탄으로', shot: '총에 맞아', left: '연결이 끊겨' };
 
 function deathTail(): string {
   return mode === 'practice' ? '잠시 후 다시 시작' : mode === 'tdm' ? `${TDM.respawnDelay}초 뒤 부활` : '라운드가 끝날 때까지 관전';
@@ -567,7 +683,7 @@ function frame(now: number): void {
       if (len > 40) return false;
       return firstBlock(world.boxes, cam.x, cam.y, cam.z, dx / len, dy / len, dz / len, len, false) >= len - 0.1;
     };
-    botsView.update(m.bots, poses, elapsed, showTag, ally ? ally.id : null);
+    botsView.update(net ? net.visibleBots() : m.bots, poses, elapsed, showTag, ally ? ally.id : null);
   } else {
     botsView.update([], poses, elapsed, () => false, null);
   }

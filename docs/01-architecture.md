@@ -28,15 +28,18 @@
 
 ## 네트워크 설계 요약
 - 전송: WebSocket(TCP). 지연에 민감한 구간이 보이면 WebRTC 데이터채널·WebTransport를 검토한다.
-- 틱: 서버 30tick/s로 시작. 클라이언트는 입력을 틱 번호와 함께 보내고, 서버 스냅샷을 받아 보간한다.
-- 예측: 내 이동은 클라이언트에서 먼저 시뮬레이션하고 서버 스냅샷과 맞지 않으면 보정한다.
+- 연결: WebSocket 하나로 계정·친구·로비·경기를 모두 주고받는다(JSON, 요청에는 `rid`). 메시지 형식과 검사는 `src/net/protocol.ts`(서버와 클라이언트가 같이 쓴다).
+- 틱: 서버는 60tick/s로 `stepMatch`를 돌리고(`server/src/room.ts`), 2틱마다(30번/초) 사람마다 스냅샷을 보낸다. 클라이언트는 틱마다 입력에 번호를 붙여 보낸다(9개 숫자 배열, `encodeInput`).
+- 예측: `src/net/online-match.ts`의 `NetMatch`가 내 이동·무기를 먼저 계산하고, 스냅샷이 오면 서버 상태로 맞춘 뒤 확인 안 된 입력을 다시 계산한다. 다른 선수는 0.1초 뒤 시점으로 보간한다. 화면은 오프라인과 같은 `MatchState`를 "내 시점"(내가 id 0, 우리 팀 us)으로 그린다.
+- 서버의 경기는 `createMatch(..., { online: true, roster })`: 로컬 사람(id 0) 없이 모든 사람이 `remote` 봇 자리이고, 입력은 `stepMatch`의 `remote` 인자로 들어간다. 탈주는 `removeFighter`.
 - 판정: 서버가 입력 시각의 과거 위치로 되감아(랙 보상) 히트스캔을 판정한다(7단계). 그 전까지는 현재 위치로 판정한다.
 - 계정·친구·로비 초대: FIGHT GUYS와 같은 방식(아이디+비밀번호, 토큰 해시, `accounts.json` 볼륨 저장, 친구 한정 초대 2분 TTL). 접속 중인 클라이언트는 상태와 초대를 받는다(`docs/00-spec.md` §J-2).
 - 탈주: 연결이 끊긴 선수는 즉시 제거되고 돌아오지 않는다(`docs/00-spec.md` J7).
 
 ## 배포
 - 클라이언트: GitHub Pages(`.github/workflows/deploy-pages.yml`).
-- 서버: Fly.io 도쿄(`nrt`), 머신 1대, 최소 메모리, 접속 없으면 자동 정지(`fly.toml`). 비용이 드는 설정은 사용자 허락 없이 바꾸지 않는다.
+- 서버: Fly.io 도쿄(`nrt`), 앱 `crack-shooters-srv`, 머신 1대(shared-cpu-1x, 256MB), 볼륨 `cs_data` 1GB, 접속 없으면 자동 정지(`fly.toml`, `Dockerfile`). `main`에 서버 관련 파일이 바뀌면 `.github/workflows/deploy-server.yml`이 배포한다(`FLY_API_TOKEN` secret이 없으면 건너뜀). 비용이 드는 설정은 사용자 허락 없이 바꾸지 않는다.
+- 클라이언트가 붙는 서버 주소: `VITE_SERVER_URL` → 주소의 `?server=` → localhost면 `ws://<host>:8787` → `wss://crack-shooters-srv.fly.dev`(`src/net/client.ts`).
 - 기본 브랜치는 `main`이다. push하면 배포된다.
 
 ## 성능 기준

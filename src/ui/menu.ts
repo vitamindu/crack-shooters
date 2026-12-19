@@ -2,7 +2,7 @@
 import { BOT_SKILL, DIFFICULTY_ORDER, type BotDifficulty } from '../data/bots';
 import { TEAM_SIZES } from '../data/match';
 
-export type MenuChoice = 'practice' | 'bomb-attack' | 'bomb-defend' | 'tdm';
+export type MenuChoice = 'practice' | 'bomb-attack' | 'bomb-defend' | 'tdm' | 'online';
 
 export interface MenuOptions {
   teamSize: number;
@@ -14,6 +14,7 @@ const ITEMS: { id: MenuChoice; title: string; sub: string }[] = [
   { id: 'bomb-defend', title: '폭파 — 수비', sub: 'TWINROOF · 지점을 지키고 해체하라' },
   { id: 'tdm', title: '팀 데스매치', sub: 'TWINROOF · 먼저 50킬' },
   { id: 'practice', title: '연습장', sub: '사격장 · 무기 시험' },
+  { id: 'online', title: '온라인', sub: '친구와 로비 · 사람끼리 1대1~5대5' },
 ];
 
 const STORE_KEY = 'cs.menu';

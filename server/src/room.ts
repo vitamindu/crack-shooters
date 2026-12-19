@@ -1,0 +1,262 @@
+/**
+ * 서버 경기 방(§J-3): 공유 엔진(src/game/match.ts)을 60Hz로 돌리고, 사람마다 입력 큐를 하나씩 둔다.
+ * 스냅샷은 2틱마다(30Hz) 보낸다. 상대 팀 선수는 보이거나 가까울 때만 보낸다(visibility, 월핵 방지).
+ */
+import { SIM } from '../../src/data/movement';
+import { TWINROOF_MAP } from '../../src/data/maps/twinroof';
+import type { Bot } from '../../src/game/bots';
+import {
+  canChooseWeapon, createMatch, matchWorlds, removeFighter, stepMatch,
+  type MatchEvent, type MatchInput, type MatchMode, type MatchState, type MatchWorlds,
+} from '../../src/game/match';
+import type { MapData } from '../../src/game/map';
+import { eyeHeight } from '../../src/game/player';
+import { firstBlock } from '../../src/game/ray';
+import type { Team } from '../../src/game/score';
+import { currentWeapon, giveWeapon } from '../../src/game/weapons';
+import {
+  decodeInput, type MatchStartInfo, type NetInput, type ServerMsg, type SnapFighter, type Snapshot,
+} from '../../src/net/protocol';
+
+export const NET = {
+  /** 시뮬레이션 틱(클라이언트와 같다) */
+  tickRate: SIM.tickRate,
+  /** 몇 틱마다 스냅샷을 보내나(60/2 = 30Hz, J3) */
+  snapEvery: 2,
+  /** 입력 큐가 이보다 길면 오래된 것을 버린다(지연이 쌓이지 않게) */
+  maxQueue: 8,
+  /** 상대가 이 거리 안이면 벽 너머라도 보낸다(발소리·총소리 거리, m) */
+  hearRange: 12,
+  /** 경기가 끝나고 방을 닫기까지(초) */
+  closeAfter: 8,
+} as const;
+
+export interface RoomMember {
+  key: string;
+  name: string;
+  team: Team;
+}
+
+interface Player extends RoomMember {
+  id: number;
+  queue: { seq: number; input: NetInput }[];
+  last: NetInput;
+  ack: number;
+  events: MatchEvent[];
+  connected: boolean;
+}
+
+/** 한 번만 쓰는 입력(누른 순간)은 큐가 비었을 때 되풀이하지 않는다 */
+function held(i: NetInput): NetInput {
+  return { ...i, jump: false, reload: false, scope: false, switchWeapon: false, selectSlot: null, selectThrow: null, pick: null };
+}
+
+function idle(yaw: number, pitch: number): NetInput {
+  return {
+    moveX: 0, moveY: 0, yaw, pitch, jump: false, crouch: false, fire: false, reload: false, switchWeapon: false,
+    selectSlot: null, scope: false, throwHeld: false, selectThrow: null, bombHeld: false, pick: null,
+  };
+}
+
+/** 버리는 입력의 한 번짜리 동작은 다음 입력에 옮겨 담는다 */
+function mergeOnce(into: NetInput, from: NetInput): NetInput {
+  return {
+    ...into,
+    jump: into.jump || from.jump, reload: into.reload || from.reload, scope: into.scope || from.scope,
+    switchWeapon: into.switchWeapon || from.switchWeapon,
+    selectSlot: into.selectSlot ?? from.selectSlot, selectThrow: into.selectThrow ?? from.selectThrow, pick: into.pick ?? from.pick,
+  };
+}
+
+export class MatchRoom {
+  readonly st: MatchState;
+  readonly map: MapData = TWINROOF_MAP;
+  private readonly worlds: MatchWorlds;
+  private readonly players = new Map<string, Player>();
+  private ticks = 0;
+  private overFor = 0;
+  closed = false;
+
+  constructor(
+    readonly mode: MatchMode,
+    members: readonly RoomMember[],
+    readonly seed: number,
+    private readonly send: (key: string, msg: ServerMsg) => void,
+  ) {
+    // 팀 'us'가 먼저, 그 안에서는 들어온 순서. id는 1부터
+    const ordered = [...members.filter((m) => m.team === 'us'), ...members.filter((m) => m.team === 'them')];
+    this.worlds = matchWorlds(this.map);
+    this.st = createMatch(this.map, mode, 'attack', seed, {
+      online: true, ai: false, teamSize: Math.max(1, ordered.length / 2),
+      roster: ordered.map((m) => ({ team: m.team, name: m.name })),
+    });
+    ordered.forEach((m, i) => {
+      const id = i + 1;
+      const b = this.bot(id)!;
+      this.players.set(m.key, { ...m, id, queue: [], last: idle(b.p.yaw, 0), ack: -1, events: [], connected: true });
+    });
+  }
+
+  private bot(id: number): Bot | undefined {
+    return this.st.bots.find((b) => b.id === id);
+  }
+
+  /** 시작 알림(각자 자기 id) */
+  start(): void {
+    const roster = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team }));
+    for (const p of this.players.values()) {
+      const m: MatchStartInfo = { mode: this.mode, map: this.map.id, startSide: this.st.startSide, seed: this.seed, you: p.id, roster };
+      this.send(p.key, { t: 'start', m });
+    }
+    this.broadcast();
+  }
+
+  has(key: string): boolean {
+    const p = this.players.get(key);
+    return !!p && p.connected;
+  }
+
+  keys(): string[] {
+    return [...this.players.keys()];
+  }
+
+  input(key: string, wires: unknown): void {
+    const p = this.players.get(key);
+    if (!p || !p.connected || !Array.isArray(wires) || wires.length > 30) return;
+    for (const w of wires) {
+      const d = decodeInput(w);
+      if (!d || d.seq <= p.ack || p.queue.some((q) => q.seq === d.seq)) continue;
+      p.queue.push(d);
+    }
+    p.queue.sort((a, b) => a.seq - b.seq);
+    while (p.queue.length > NET.maxQueue) {
+      const drop = p.queue.shift()!;
+      p.queue[0]!.input = mergeOnce(p.queue[0]!.input, drop.input);
+      p.ack = drop.seq;
+    }
+  }
+
+  /** 나감(탈주, J7): 다시 들어오지 못한다 */
+  leave(key: string): void {
+    const p = this.players.get(key);
+    if (!p || !p.connected) return;
+    p.connected = false;
+    p.queue = [];
+    removeFighter(this.st, p.id);
+  }
+
+  /** 한 틱 */
+  step(dt = 1 / NET.tickRate): void {
+    if (this.closed) return;
+    const remote = new Map<number, MatchInput>();
+    for (const p of this.players.values()) {
+      if (!p.connected) continue;
+      const next = p.queue.shift();
+      let inp: NetInput;
+      if (next) {
+        inp = next.input;
+        p.ack = next.seq;
+        p.last = inp;
+      } else inp = held(p.last);
+      const b = this.bot(p.id);
+      // 무기 선택 창(구매 단계·데스매치, D2-11)
+      if (inp.pick && b && b.p.alive && canChooseWeapon(this.st)) giveWeapon(b.loadout, inp.pick);
+      remote.set(p.id, inp);
+    }
+    const nobody = idle(0, 0);
+    const events = stepMatch(this.map, this.worlds, this.st, { ...nobody, bombHeld: false }, dt, remote);
+    for (const p of this.players.values()) p.events.push(...events);
+    this.ticks++;
+    if (this.st.phase === 'over') this.overFor += dt;
+    if (this.ticks % NET.snapEvery === 0) this.broadcast();
+    if (this.overFor >= NET.closeAfter || ![...this.players.values()].some((p) => p.connected)) this.close();
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    for (const p of this.players.values()) if (p.connected) this.send(p.key, { t: 'end' });
+  }
+
+  private broadcast(): void {
+    for (const p of this.players.values()) {
+      if (!p.connected) continue;
+      this.send(p.key, { t: 'snap', s: this.snapshot(p) });
+      p.events = [];
+    }
+  }
+
+  /** p에게 보낼 스냅샷 */
+  snapshot(p: Player): Snapshot {
+    const st = this.st;
+    const me = this.bot(p.id)!;
+    const fighters: SnapFighter[] = [];
+    const watchers = st.bots.filter((b) => b.team === p.team && b.p.alive);
+    for (const b of st.bots) {
+      if (b.id === p.id || b.gone) continue;
+      if (b.team !== p.team && b.p.alive && watchers.length > 0 && !watchers.some((w) => this.sees(w, b))) continue;
+      fighters.push({
+        id: b.id, x: b.p.x, y: b.p.y, z: b.p.z, yaw: b.p.yaw, pitch: b.p.pitch, vx: b.p.vx, vz: b.p.vz,
+        crouched: b.p.crouched, alive: b.p.alive, grounded: b.p.grounded, weapon: currentWeapon(b.loadout).id, gait: b.p.gait,
+      });
+    }
+    return {
+      time: st.time,
+      ack: p.ack,
+      game: {
+        phase: st.phase, phaseLeft: st.phaseLeft, liveTime: st.liveTime, round: st.round, side: st.side,
+        score: st.score, roundResult: st.roundResult, winner: st.winner, bomb: st.bomb, money: st.money,
+        alive: st.bots.filter((b) => b.p.alive).map((b) => b.id),
+        gone: st.bots.filter((b) => b.gone).map((b) => b.id),
+      },
+      me: {
+        p: me.p, l: me.loadout, flashLeft: me.flashLeft, flashTotal: me.flashLeft > 0 ? Math.max(me.flashLeft, 0.5) : 0,
+        respawnLeft: me.respawnLeft, killedBy: me.killedBy,
+      },
+      fighters,
+      projectiles: st.projectiles,
+      smokes: st.smokes,
+      events: p.events.filter((e) => this.forPlayer(p, me, e)).map((e) => (e.type === 'flash' ? { ...e, duration: me.flashLeft } : e)),
+    };
+  }
+
+  /** w가 b를 볼 수 있나(가까우면 소리로 안다고 본다). 시야각은 따지지 않는다 */
+  private sees(w: Bot, b: Bot): boolean {
+    const dx = b.p.x - w.p.x;
+    const dz = b.p.z - w.p.z;
+    if (Math.hypot(dx, dz) < NET.hearRange) return true;
+    const ex = w.p.x;
+    const ey = w.p.y + eyeHeight(w.p);
+    const ez = w.p.z;
+    for (const h of [1.0, 1.6]) {
+      const ty = b.p.y + h - ey;
+      const len = Math.hypot(dx, ty, dz);
+      if (len < 1e-6) return true;
+      if (firstBlock(this.worlds.world.boxes, ex, ey, ez, dx / len, ty / len, dz / len, len, true) >= len - 0.05) return true;
+    }
+    return false;
+  }
+
+  /** 이 이벤트를 p에게 보내나(맞힘·피해는 당사자에게만, 내 총소리는 내가 이미 예측했다) */
+  private forPlayer(p: Player, _me: Bot, e: MatchEvent): boolean {
+    switch (e.type) {
+      case 'hit':
+        return e.by === p.id;
+      case 'playerHurt':
+        return e.id === p.id;
+      case 'botShot':
+        return e.id !== p.id;
+      case 'shot':
+      case 'swing':
+      case 'throw':
+      case 'death':
+      case 'jump':
+      case 'land':
+      case 'step':
+      case 'respawn':
+        return false;
+      default:
+        return true;
+    }
+  }
+}

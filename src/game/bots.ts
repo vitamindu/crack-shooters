@@ -37,6 +37,10 @@ export interface Bot extends Fighter {
   /** 데스매치 부활까지 남은 시간 */
   respawnLeft: number;
   seenAlive: boolean;
+  /** 온라인: 사람이 조종한다(입력은 네트워크에서) */
+  remote?: boolean;
+  /** 온라인: 경기 중 나갔다(탈주, J7). 다시 나오지 않는다 */
+  gone?: boolean;
 }
 
 export interface BotBrain {

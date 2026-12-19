@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-server
+.data
+test-results
+playwright-report
+.git
+.github
+docs
+tests
+*.md

@@ -1,0 +1,196 @@
+/**
+ * 서버 연결(WebSocket 하나): 로그인 토큰 보관, 요청·응답, 상태·경기 메시지 받기, 끊기면 다시 잇기.
+ * 서버 주소: VITE_SERVER_URL → 로컬 개발이면 ws://localhost:8787 → 배포 서버.
+ */
+import {
+  PROTOCOL_VERSION, type AccountState, type ClientMsg, type ClientRequest, type ErrorCode, type MatchStartInfo,
+  type ServerMsg, type Snapshot, type WireInput,
+} from './protocol';
+
+/** 배포 서버(Fly.io 도쿄, fly.toml의 app) */
+export const PROD_SERVER = 'wss://crack-shooters-srv.fly.dev';
+const TOKEN_KEY = 'cs.token';
+
+export function serverUrl(): string {
+  const env = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SERVER_URL;
+  if (env) return env;
+  const q = new URLSearchParams(location.search).get('server');
+  if (q) return q;
+  const h = location.hostname;
+  if (h === 'localhost' || h === '127.0.0.1') return `ws://${h}:8787`;
+  return PROD_SERVER;
+}
+
+export type NetStatus = 'idle' | 'connecting' | 'open' | 'closed';
+
+export interface NetHandlers {
+  status(s: NetStatus): void;
+  session(loggedIn: boolean): void;
+  state(s: AccountState | null): void;
+  start(m: MatchStartInfo): void;
+  snap(s: Snapshot): void;
+  end(): void;
+  error(code: ErrorCode): void;
+}
+
+export class NetClient {
+  private ws: WebSocket | null = null;
+  private rid = 1;
+  private readonly pending = new Map<number, (r: { ok: boolean; err?: ErrorCode; token?: string }) => void>();
+  private wanted = false;
+  private retry = 0;
+  private retryTimer = 0;
+  status: NetStatus = 'idle';
+  loggedIn = false;
+  account: AccountState | null = null;
+
+  constructor(private readonly h: NetHandlers, private readonly url = serverUrl()) {}
+
+  get token(): string | null {
+    try {
+      return localStorage.getItem(TOKEN_KEY);
+    } catch {
+      return null;
+    }
+  }
+
+  private setToken(t: string | null): void {
+    try {
+      if (t) localStorage.setItem(TOKEN_KEY, t);
+      else localStorage.removeItem(TOKEN_KEY);
+    } catch {
+      // 저장이 막힌 브라우저는 이번 실행에서만
+    }
+  }
+
+  /** 접속(이미 열려 있으면 그대로). 끊기면 알아서 다시 잇는다 */
+  connect(): void {
+    this.wanted = true;
+    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) return;
+    clearTimeout(this.retryTimer);
+    this.setStatus('connecting');
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(this.url);
+    } catch {
+      this.scheduleRetry();
+      return;
+    }
+    this.ws = ws;
+    ws.onopen = () => {
+      this.retry = 0;
+      this.setStatus('open');
+      this.raw({ t: 'hello', v: PROTOCOL_VERSION, token: this.token ?? undefined });
+    };
+    ws.onmessage = (e) => {
+      let m: ServerMsg;
+      try {
+        m = JSON.parse(String(e.data)) as ServerMsg;
+      } catch {
+        return;
+      }
+      this.onMessage(m);
+    };
+    ws.onclose = () => {
+      if (this.ws !== ws) return;
+      this.ws = null;
+      for (const r of this.pending.values()) r({ ok: false, err: 'bad_request' });
+      this.pending.clear();
+      this.setStatus('closed');
+      if (this.wanted) this.scheduleRetry();
+    };
+  }
+
+  /** 접속을 끊는다(메뉴로 돌아갈 때) */
+  disconnect(): void {
+    this.wanted = false;
+    clearTimeout(this.retryTimer);
+    const ws = this.ws;
+    this.ws = null;
+    ws?.close();
+    this.loggedIn = false;
+    this.account = null;
+    this.setStatus('idle');
+  }
+
+  private scheduleRetry(): void {
+    this.retry++;
+    const delay = Math.min(8000, 500 * 2 ** Math.min(4, this.retry - 1));
+    this.retryTimer = window.setTimeout(() => {
+      if (this.wanted) this.connect();
+    }, delay);
+  }
+
+  private setStatus(s: NetStatus): void {
+    this.status = s;
+    this.h.status(s);
+  }
+
+  private raw(m: ClientMsg): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify(m));
+    return true;
+  }
+
+  request(m: ClientRequest): Promise<{ ok: boolean; err?: ErrorCode; token?: string }> {
+    const rid = this.rid++;
+    return new Promise((resolve) => {
+      if (!this.raw({ ...m, rid } as ClientMsg)) {
+        resolve({ ok: false, err: 'bad_request' });
+        return;
+      }
+      this.pending.set(rid, resolve);
+    });
+  }
+
+  logout(): void {
+    this.raw({ t: 'logout' });
+    this.setToken(null);
+    this.loggedIn = false;
+    this.account = null;
+    this.h.session(false);
+  }
+
+  sendInputs(i: WireInput[]): void {
+    if (i.length) this.raw({ t: 'in', i });
+  }
+
+  leaveMatch(): void {
+    this.raw({ t: 'leaveMatch' });
+  }
+
+  private onMessage(m: ServerMsg): void {
+    switch (m.t) {
+      case 'welcome':
+        break;
+      case 'session':
+        if (m.token === null && this.loggedIn) this.setToken(null);
+        if (m.token) this.setToken(m.token);
+        this.loggedIn = m.token !== null;
+        if (!this.loggedIn) this.account = null;
+        this.h.session(this.loggedIn);
+        break;
+      case 'res': {
+        if (m.token) this.setToken(m.token);
+        const r = this.pending.get(m.rid);
+        this.pending.delete(m.rid);
+        if (r) r(m);
+        else if (!m.ok && m.err) this.h.error(m.err);
+        break;
+      }
+      case 'state':
+        this.account = m.s;
+        this.h.state(m.s);
+        break;
+      case 'start':
+        this.h.start(m.m);
+        break;
+      case 'snap':
+        this.h.snap(m.s);
+        break;
+      case 'end':
+        this.h.end();
+        break;
+    }
+  }
+}

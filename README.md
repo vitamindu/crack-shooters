@@ -17,12 +17,13 @@
 | [`docs/02-roadmap.md`](docs/02-roadmap.md) | 개발 단계 |
 | [`docs/patch-notes.md`](docs/patch-notes.md) | 패치 노트 |
 
-현재 단계: 4단계 봇 완료(v0.4.0, 첫 데모: 봇과 폭파 1경기). 다음은 5단계(온라인).
+현재 단계: 5단계 온라인 완료(v0.5.0: 계정·친구·로비 초대, 사람끼리 1대1~5대5). 다음은 6단계.
 
 ## 시작하기
 ```bash
 npm install
-npm run dev      # 개발 서버
+npm run dev      # 개발 서버(화면)
+npm run server   # 게임 서버(localhost:8787, 계정은 ./.data)
 npm run check    # 타입 검사 + 단위 테스트
-npm run build && npx playwright test tests/smoke.spec.ts tests/movement.spec.ts tests/shooting.spec.ts --workers=1 --trace off
+npm run build && npx playwright test --workers=1 --trace off   # E2E(게임 서버도 같이 켠다)
 ```

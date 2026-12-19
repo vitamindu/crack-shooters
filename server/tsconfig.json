@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "../src/game", "../src/data"]
+  "include": ["src", "../src/game", "../src/data", "../src/net/protocol.ts"]
 }

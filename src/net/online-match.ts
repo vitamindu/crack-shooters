@@ -1,0 +1,316 @@
+/**
+ * 온라인 경기 화면 쪽(§J-3): 서버 스냅샷으로 만든 그림자 경기 상태 + 내 움직임 예측.
+ *
+ * - 그림자 상태(st)는 로컬 경기와 같은 모양이라 화면 코드를 그대로 쓴다: 나는 id 0(st.player), 다른 사람은 st.bots.
+ *   팀은 "보는 사람 기준"으로 바꾼다(내 팀 = us, 파랑).
+ * - 내 이동·무기는 입력을 보내면서 바로 예측하고, 스냅샷이 오면 서버 값으로 맞춘 뒤 아직 처리 안 된 입력을 다시 돌린다.
+ * - 다른 사람은 100ms 늦게 두 스냅샷 사이를 보간해서 그린다.
+ */
+import { SIM } from '../data/movement';
+import type { Bot } from '../game/bots';
+import { createBrain } from '../game/bots';
+import {
+  canChooseWeapon, canDefuse, createMatch, plantableSite,
+  type MatchEvent, type MatchState, type MatchWorlds,
+} from '../game/match';
+import type { MapData } from '../game/map';
+import { createPlayer, eyeHeight, stepPlayer, type DeathCause } from '../game/player';
+import { resolveFire, type GameEvent } from '../game/practice';
+import { createRng, type Rng } from '../game/rng';
+import { otherSide, type Team } from '../game/score';
+import { createLoadout, giveWeapon, stepWeapons } from '../game/weapons';
+import { SHOOTING, type WeaponId } from '../data/weapons';
+import { encodeInput, type MatchStartInfo, type NetInput, type SnapFighter, type Snapshot, type WireInput } from './protocol';
+
+/** 다른 사람을 몇 초 늦게 그리나(스냅샷 30Hz 기준 3장) */
+export const INTERP_DELAY = 0.1;
+const BUFFER = 20;
+const DEATH_CAUSES: readonly string[] = ['fall', 'grenade', 'bomb', 'shot', 'left'];
+
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+function lerpAngle(a: number, b: number, t: number): number {
+  let d = b - a;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  return a + d * t;
+}
+
+export class NetMatch {
+  readonly st: MatchState;
+  readonly myId: number;
+  readonly myTeam: Team;
+  private readonly flip: boolean;
+  /** 서버 id → 화면 id(나는 0) */
+  private readonly toLocal = new Map<number, number>();
+  private seq = 0;
+  private pending: { seq: number; input: NetInput }[] = [];
+  private outbox: WireInput[] = [];
+  private buffer: { time: number; fighters: Map<number, SnapFighter> }[] = [];
+  private visibleIds = new Set<number>();
+  private offset: number | null = null;
+  private serverEvents: MatchEvent[] = [];
+  private readonly rng: Rng;
+  /** 무기 선택 창에서 고른 무기(다음 입력에 실어 보낸다) */
+  pick: WeaponId | null = null;
+  ended = false;
+  /** 스냅샷을 한 번이라도 받았나 */
+  synced = false;
+
+  constructor(
+    private readonly map: MapData,
+    private readonly worlds: MatchWorlds,
+    readonly info: MatchStartInfo,
+  ) {
+    const me = info.roster.find((r) => r.id === info.you);
+    if (!me) throw new Error('명단에 내가 없다');
+    this.myId = me.id;
+    this.myTeam = me.team;
+    this.flip = me.team === 'them';
+    this.rng = createRng(info.seed ^ 0x5bd1);
+    const side = this.flip ? otherSide(info.startSide) : info.startSide;
+    this.st = createMatch(map, info.mode, side, info.seed, { teamSize: 1, ai: false });
+    this.toLocal.set(this.myId, 0);
+    // 서버 id 0은 없으므로(온라인 서버엔 로컬 사람이 없다) 다른 사람은 서버 id를 그대로 쓴다
+    this.st.bots = info.roster.filter((r) => r.id !== this.myId).map((r) => {
+      this.toLocal.set(r.id, r.id);
+      const b: Bot = {
+        id: r.id, name: r.name, team: this.team(r.team),
+        p: createPlayer({ pos: [0, -100, 0], yaw: 0 }), loadout: createLoadout(null, 'spark', false), killedBy: null,
+        brain: createBrain('normal', 0), flashLeft: 0, respawnLeft: 0, seenAlive: true, remote: true,
+      };
+      return b;
+    });
+    this.st.player.alive = false;
+  }
+
+  private team(t: Team): Team {
+    return this.flip ? (t === 'us' ? 'them' : 'us') : t;
+  }
+
+  private id(serverId: number | null): number | null {
+    if (serverId === null) return null;
+    return this.toLocal.get(serverId) ?? serverId;
+  }
+
+  /** 지금 보이는 다른 사람(화면·이름표·지도) */
+  visibleBots(): Bot[] {
+    return this.st.bots.filter((b) => this.visibleIds.has(b.id) || !b.p.alive);
+  }
+
+  /**
+   * 한 틱: 입력을 보낼 묶음에 넣고 바로 예측한다. 돌려주는 것은 예측으로 생긴 화면용 이벤트(총소리·탄흔 등).
+   */
+  tick(input: Omit<NetInput, 'pick'>, dt = 1 / SIM.tickRate): MatchEvent[] {
+    const inp: NetInput = { ...input, pick: this.pick };
+    this.pick = null;
+    this.seq++;
+    this.pending.push({ seq: this.seq, input: inp });
+    this.outbox.push(encodeInput(this.seq, inp));
+    if (this.pending.length > 240) this.pending.shift();
+    return this.predict(inp, dt, true);
+  }
+
+  /** 보낼 입력(틱마다 비운다) */
+  takeOutbox(): WireInput[] {
+    const o = this.outbox;
+    this.outbox = [];
+    return o;
+  }
+
+  /** 서버에서 온 이벤트(보는 사람 기준으로 바꾼 것) */
+  takeEvents(): MatchEvent[] {
+    const e = this.serverEvents;
+    this.serverEvents = [];
+    return e;
+  }
+
+  private predict(inp: NetInput, dt: number, emit: boolean): MatchEvent[] {
+    const st = this.st;
+    const out: MatchEvent[] = [];
+    const p = st.player;
+    if (!p.alive || !this.synced || st.phase === 'over') return out;
+    if (inp.pick && canChooseWeapon(st)) giveWeapon(st.loadout, inp.pick);
+    let i: NetInput = inp;
+    if (st.mode === 'bomb' && st.phase === 'buy') {
+      st.loadout.throwArmed = false;
+      i = { ...i, fire: false, throwHeld: false };
+    }
+    if (i.bombHeld && (plantableSite(this.map, st) || canDefuse(st))) {
+      st.loadout.throwArmed = false;
+      i = {
+        ...i, moveX: 0, moveY: 0, jump: false, fire: false, throwHeld: false, switchWeapon: false,
+        selectSlot: null, selectThrow: null, reload: false, scope: false,
+      };
+    }
+    const world = st.mode === 'bomb' && st.phase === 'buy' ? this.worlds.buy[st.side] : this.worlds.world;
+    const pe = stepPlayer(world, p, i, dt);
+    const actions = p.alive ? stepWeapons(st.loadout, p, i, dt) : [];
+    if (!emit) return out;
+    for (const e of pe) if (e.type !== 'death') out.push(e);
+    const ex = p.x;
+    const ey = p.y + eyeHeight(p);
+    const ez = p.z;
+    for (const a of actions) {
+      if (a.type === 'fire') {
+        // 화면용(탄흔·예광): 판정은 서버가 한다
+        const { pellets } = resolveFire(this.worlds.world, this.rng, [], ex, ey, ez, a);
+        out.push({ type: 'shot', weapon: a.weapon, origin: [ex, ey, ez], pellets, tracer: a.shotNumber % SHOOTING.tracerEvery === 0 });
+      } else if (a.type === 'melee') {
+        out.push({ type: 'swing', weapon: a.weapon, hit: false });
+      } else if (a.type === 'throwRelease') {
+        out.push({ type: 'throw', id: -1, kind: a.kind });
+      } else {
+        out.push(a as GameEvent);
+      }
+    }
+    return out;
+  }
+
+  /** 스냅샷 반영: 전체 상태, 내 상태 맞추기(+재예측), 다른 사람 버퍼, 이벤트 */
+  applySnap(s: Snapshot, nowSec: number): void {
+    const st = this.st;
+    const g = s.game;
+    const wasAlive = st.player.alive;
+    st.phase = g.phase;
+    st.phaseLeft = g.phaseLeft;
+    st.liveTime = g.liveTime;
+    st.round = g.round;
+    st.side = this.flip ? otherSide(g.side) : g.side;
+    st.score = this.flip ? { us: g.score.them, them: g.score.us } : { ...g.score };
+    st.roundResult = g.roundResult ? { winner: this.team(g.roundResult.winner), reason: g.roundResult.reason } : null;
+    st.winner = g.winner === null || g.winner === 'draw' ? g.winner : this.team(g.winner);
+    st.bomb = { ...g.bomb, carrier: this.id(g.bomb.carrier), defuser: this.id(g.bomb.defuser) };
+    st.money = g.money;
+    st.projectiles = s.projectiles;
+    st.smokes = s.smokes;
+    st.time = s.time;
+
+    // 내 상태: 서버 값 + 아직 처리 안 된 입력 다시 돌리기
+    st.player = clone(s.me.p);
+    st.loadout = clone(s.me.l);
+    st.flashLeft = s.me.flashLeft;
+    if (s.me.flashLeft > 0) st.flashTotal = Math.max(st.flashTotal, s.me.flashTotal);
+    st.respawnLeft = s.me.respawnLeft;
+    st.playerKilledBy = s.me.killedBy ? { ...s.me.killedBy, by: this.id(s.me.killedBy.by) } : null;
+    st.seenAlive = st.player.alive;
+    this.synced = true;
+    this.pending = this.pending.filter((x) => x.seq > s.ack);
+    for (const x of this.pending) this.predict(x.input, 1 / SIM.tickRate, false);
+
+    // 다른 사람
+    const alive = new Set(g.alive.map((id) => this.id(id)));
+    const gone = new Set(g.gone.map((id) => this.id(id)));
+    for (const b of st.bots) {
+      b.p.alive = alive.has(b.id);
+      b.gone = gone.has(b.id);
+    }
+    const fighters = new Map<number, SnapFighter>();
+    for (const f of s.fighters) {
+      const id = this.id(f.id)!;
+      fighters.set(id, { ...f, id });
+    }
+    this.visibleIds = new Set(fighters.keys());
+    // 안 보이는 상대는 멈춘 것으로(예전 위치에서 발소리가 나지 않게)
+    for (const b of st.bots) {
+      if (this.visibleIds.has(b.id)) continue;
+      b.p.vx = 0;
+      b.p.vz = 0;
+      b.p.gait = 'idle';
+    }
+    this.buffer.push({ time: s.time, fighters });
+    if (this.buffer.length > BUFFER) this.buffer.shift();
+    const target = s.time - nowSec;
+    this.offset = this.offset === null || Math.abs(target - this.offset) > 1 ? target : this.offset + (target - this.offset) * 0.1;
+
+    for (const e of s.events) this.serverEvents.push(...this.translate(e, wasAlive));
+  }
+
+  /** 서버 이벤트를 보는 사람 기준으로 */
+  private translate(e: MatchEvent, wasAlive: boolean): MatchEvent[] {
+    switch (e.type) {
+      case 'hit':
+        return [{ ...e, targetId: this.id(e.targetId)! }];
+      case 'playerHurt': {
+        const { id: _id, ...rest } = e;
+        return [rest];
+      }
+      case 'kill': {
+        const victimId = this.id(e.victimId)!;
+        const entry = {
+          ...e.entry,
+          killerTeam: e.entry.killerTeam === null ? null : this.team(e.entry.killerTeam),
+          victimTeam: this.team(e.entry.victimTeam),
+        };
+        const out: MatchEvent[] = [];
+        if (victimId === 0 && wasAlive) {
+          const cause = (DEATH_CAUSES.includes(entry.weapon) ? entry.weapon : 'shot') as DeathCause;
+          out.push({ type: 'death', cause });
+        }
+        out.push({ ...e, victimId, entry });
+        return out;
+      }
+      case 'roundStart':
+        return [{ ...e, side: this.flip ? otherSide(e.side) : e.side }];
+      case 'roundEnd':
+        return [{ ...e, winner: this.team(e.winner) }];
+      case 'matchEnd':
+        return [{ ...e, winner: e.winner === 'draw' ? 'draw' : this.team(e.winner) }];
+      case 'planted':
+        return [{ ...e, by: this.id(e.by)! }];
+      case 'defused':
+        return [{ ...e, by: this.id(e.by)! }];
+      case 'bombPickup':
+        return [{ ...e, id: this.id(e.id)! }];
+      case 'botShot':
+        return [{ ...e, id: this.id(e.id)! }];
+      case 'botRespawn': {
+        const id = this.id(e.id)!;
+        return id === 0 ? [{ type: 'respawn' }] : [{ ...e, id }];
+      }
+      default:
+        return [e];
+    }
+  }
+
+  /** 다른 사람 위치를 보간해서 st.bots에 넣는다(틱마다) */
+  interpolate(nowSec: number): void {
+    if (this.offset === null || this.buffer.length === 0) return;
+    const rt = nowSec + this.offset - INTERP_DELAY;
+    for (const b of this.st.bots) {
+      let a: SnapFighter | undefined;
+      let at = 0;
+      let c: SnapFighter | undefined;
+      let ct = 0;
+      for (const snap of this.buffer) {
+        const f = snap.fighters.get(b.id);
+        if (!f) continue;
+        if (snap.time <= rt) {
+          a = f;
+          at = snap.time;
+        } else if (!c) {
+          c = f;
+          ct = snap.time;
+        }
+      }
+      const from = a ?? c;
+      if (!from) continue;
+      const to = c ?? from;
+      const t = a && c && ct > at ? (rt - at) / (ct - at) : 1;
+      const p = b.p;
+      p.x = from.x + (to.x - from.x) * t;
+      p.y = from.y + (to.y - from.y) * t;
+      p.z = from.z + (to.z - from.z) * t;
+      p.yaw = lerpAngle(from.yaw, to.yaw, t);
+      p.pitch = from.pitch + (to.pitch - from.pitch) * t;
+      p.vx = to.vx;
+      p.vz = to.vz;
+      p.crouched = to.crouched;
+      p.grounded = to.grounded;
+      p.gait = to.gait;
+      if (b.loadout.primary?.id !== to.weapon && b.loadout.secondary?.id !== to.weapon && to.weapon !== 'knife') {
+        giveWeapon(b.loadout, to.weapon);
+      }
+    }
+  }
+}

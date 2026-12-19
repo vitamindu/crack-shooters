@@ -44,14 +44,16 @@ export type GameEvent =
   | Exclude<WeaponAction, { type: 'fire' } | { type: 'melee' } | { type: 'throwRelease' }>
   | { type: 'shot'; weapon: WeaponId; origin: Vec3; pellets: Pellet[]; tracer: boolean }
   | { type: 'swing'; weapon: WeaponId; hit: boolean }
-  | { type: 'hit'; targetId: number; zone: HitZone; damage: number; killed: boolean; penetrated: boolean; point: Vec3; source: WeaponId | 'grenade' }
+  /** by: 맞힌 사람(온라인에서 누구에게 보낼지) */
+  | { type: 'hit'; targetId: number; zone: HitZone; damage: number; killed: boolean; penetrated: boolean; point: Vec3; source: WeaponId | 'grenade'; by?: number }
   | { type: 'throw'; id: number; kind: ThrowableId }
   | { type: 'bounce'; id: number; pos: Vec3 }
   | { type: 'explode'; id: number; pos: Vec3 }
   | { type: 'smokeStart'; smokeId: number; pos: Vec3 }
   | { type: 'smokeEnd'; smokeId: number }
   | { type: 'flash'; id: number; pos: Vec3; duration: number }
-  | { type: 'playerHurt'; damage: number; cause: 'grenade' | 'bomb' | 'shot'; from?: Vec3 }
+  /** id: 다친 사람(온라인에서 누구에게 보낼지) */
+  | { type: 'playerHurt'; damage: number; cause: 'grenade' | 'bomb' | 'shot'; from?: Vec3; id?: number }
   | { type: 'dummyRespawn'; id: number };
 
 export function createPractice(map: MapData, seed = 1): PracticeState {
