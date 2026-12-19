@@ -8,7 +8,7 @@ interface MatStyle {
   line: string;
   noise: number;
   tileSize: number;
-  pattern: 'tiles' | 'planks' | 'plain' | 'stripes';
+  pattern: 'tiles' | 'planks' | 'plain' | 'stripes' | 'bricks';
 }
 
 const STYLES: Record<MaterialKey, MatStyle> = {
@@ -19,6 +19,9 @@ const STYLES: Record<MaterialKey, MatStyle> = {
   trim: { base: '#5d6670', line: '#48505a', noise: 6, tileSize: 1, pattern: 'stripes' },
   metal: { base: '#c9ced4', line: '#8f969e', noise: 4, tileSize: 1, pattern: 'plain' },
   plank: { base: '#a27a4c', line: '#6e4e2c', noise: 12, tileSize: 1, pattern: 'stripes' },
+  brick: { base: '#a65a44', line: '#7c3f2f', noise: 14, tileSize: 1, pattern: 'bricks' },
+  asphalt: { base: '#5d5f63', line: '#4c4e52', noise: 16, tileSize: 4, pattern: 'plain' },
+  roof: { base: '#7d8a8c', line: '#5f6a6c', noise: 10, tileSize: 2, pattern: 'stripes' },
 };
 
 function makeCanvas(style: MatStyle, seed: number): HTMLCanvasElement {
@@ -51,6 +54,22 @@ function makeCanvas(style: MatStyle, seed: number): HTMLCanvasElement {
     g.moveTo(4, 4);
     g.lineTo(size - 4, size - 4);
     g.stroke();
+  } else if (style.pattern === 'bricks') {
+    // 벽돌: 4줄, 줄마다 반 칸 어긋남
+    const rowH = size / 4;
+    g.lineWidth = 2;
+    for (let r = 0; r < 4; r++) {
+      const y = r * rowH;
+      g.beginPath();
+      g.moveTo(0, y + 1);
+      g.lineTo(size, y + 1);
+      const off = r % 2 === 0 ? 0 : size / 4;
+      for (let x = off; x < size; x += size / 2) {
+        g.moveTo(x + 1, y);
+        g.lineTo(x + 1, y + rowH);
+      }
+      g.stroke();
+    }
   } else if (style.pattern === 'stripes') {
     for (let y = 0; y < size; y += 32) {
       g.beginPath();

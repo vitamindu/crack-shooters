@@ -51,7 +51,7 @@ export type GameEvent =
   | { type: 'smokeStart'; smokeId: number; pos: Vec3 }
   | { type: 'smokeEnd'; smokeId: number }
   | { type: 'flash'; id: number; pos: Vec3; duration: number }
-  | { type: 'playerHurt'; damage: number; cause: 'grenade' }
+  | { type: 'playerHurt'; damage: number; cause: 'grenade' | 'bomb' }
   | { type: 'dummyRespawn'; id: number };
 
 export function createPractice(map: MapData, seed = 1): PracticeState {

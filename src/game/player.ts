@@ -38,6 +38,8 @@ export interface PlayerState {
   alive: boolean;
   /** 이번 틱 이동 속도 단계(발소리용): 'idle' | 'walk' | 'run' | 'crouch' */
   gait: Gait;
+  /** 남은 무적 시간(초, 데스매치 부활 직후). 이 동안 피해를 받지 않는다 */
+  invulnerable: number;
 }
 
 export type Gait = 'idle' | 'walk' | 'run' | 'crouch';
@@ -49,7 +51,7 @@ export type PlayerEvent =
   | { type: 'step'; dy: number }
   | { type: 'death'; cause: DeathCause };
 
-export type DeathCause = 'fall' | 'grenade';
+export type DeathCause = 'fall' | 'grenade' | 'bomb';
 
 export function emptyInput(): PlayerInput {
   return { moveX: 0, moveY: 0, yaw: 0, pitch: 0, jump: false, crouch: false };
@@ -62,7 +64,7 @@ export function createPlayer(spawn: Spawn): PlayerState {
     yaw: spawn.yaw, pitch: 0,
     crouched: false, grounded: true, onLadder: false, ladderLock: 0,
     peakY: spawn.pos[1],
-    health: PLAYER_STATS.maxHealth, alive: true, gait: 'idle',
+    health: PLAYER_STATS.maxHealth, alive: true, gait: 'idle', invulnerable: 0,
   };
 }
 
@@ -110,7 +112,7 @@ function approach(vx: number, vz: number, tx: number, tz: number, maxDelta: numb
 
 /** 플레이어에게 피해를 준다(낙하 외: 수류탄 등). 죽으면 death 이벤트 */
 export function damagePlayer(s: PlayerState, damage: number, cause: DeathCause): PlayerEvent[] {
-  if (!s.alive || damage <= 0) return [];
+  if (!s.alive || damage <= 0 || s.invulnerable > 0) return [];
   s.health = Math.max(0, s.health - damage);
   if (s.health > 0) return [];
   s.alive = false;
@@ -127,6 +129,7 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
   s.yaw = input.yaw;
   s.pitch = clampPitch(input.pitch);
   if (s.ladderLock > 0) s.ladderLock = Math.max(0, s.ladderLock - dt);
+  if (s.invulnerable > 0) s.invulnerable = Math.max(0, s.invulnerable - dt);
 
   updateCrouch(world, s, input.crouch);
   const h = playerHeight(s);
@@ -254,9 +257,10 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
     if (!wasGrounded && s.grounded) {
       const drop = s.peakY - s.y;
       const damage = fallDamage(drop);
-      events.push({ type: 'land', drop, damage });
-      if (damage > 0) {
-        s.health = Math.max(0, s.health - damage);
+      const taken = s.invulnerable > 0 ? 0 : damage;
+      events.push({ type: 'land', drop, damage: taken });
+      if (taken > 0) {
+        s.health = Math.max(0, s.health - taken);
         if (s.health === 0) {
           s.alive = false;
           s.vx = s.vy = s.vz = 0;

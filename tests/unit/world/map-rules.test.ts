@@ -6,11 +6,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import { TEST_BOX_MAP } from '../../../src/data/maps/test-box';
+import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
 import { PLAYER_SHAPE } from '../../../src/data/movement';
 import { isFree, moveVertical } from '../../../src/game/collision';
 import type { Aabb, MapData } from '../../../src/game/map';
 
-const MAPS: MapData[] = [TEST_BOX_MAP];
+const MAPS: MapData[] = [TEST_BOX_MAP, TWINROOF_MAP];
 const MIN_GAP = 1.0;
 const MIN_CLEARANCE = 2.0;
 const E = 1e-6;
@@ -79,6 +80,26 @@ for (const map of MAPS) {
         const [x, y, z] = sp.pos;
         expect(isFree(map.boxes, x, y, z, r, h)).toBe(true);
         expect(moveVertical(map.boxes, x, y, z, r, h, -0.01).hitFloor).toBe(true);
+      }
+    });
+
+    it('경기 배치: 양 진영 스폰·적 자리·설치 위치가 빈 곳이고 바닥 위다', () => {
+      const m = map.match;
+      if (!m) return;
+      const r = PLAYER_SHAPE.radius;
+      const h = PLAYER_SHAPE.standHeight;
+      const spots: [string, readonly [number, number, number]][] = [
+        ...m.spawns.attack.map((sp, i) => [`공격 스폰 ${i}`, sp.pos] as [string, readonly [number, number, number]]),
+        ...m.spawns.defend.map((sp, i) => [`수비 스폰 ${i}`, sp.pos] as [string, readonly [number, number, number]]),
+        ...m.enemies.attack.map((d, i) => [`공격 적 ${i}`, d.pos] as [string, readonly [number, number, number]]),
+        ...m.enemies.defend.map((d, i) => [`수비 적 ${i}`, d.pos] as [string, readonly [number, number, number]]),
+        ...m.sites.map((st) => [`설치 ${st.id}`, st.plant] as [string, readonly [number, number, number]]),
+      ];
+      const bad = spots.filter(([, [x, y, z]]) => !isFree(map.boxes, x, y, z, r, h) || !moveVertical(map.boxes, x, y, z, r, h, -0.01).hitFloor);
+      expect(bad.map(([n]) => n)).toEqual([]);
+      for (const site of m.sites) {
+        const [x, y, z] = site.plant;
+        expect(contains(site.zone, x, y, z)).toBe(true);
       }
     });
 

@@ -10,7 +10,7 @@ export interface Aabb {
 }
 
 /** 렌더용 재질 키(색은 렌더가 정한다) */
-export type MaterialKey = 'floor' | 'wall' | 'crate' | 'concrete' | 'trim' | 'metal' | 'plank';
+export type MaterialKey = 'floor' | 'wall' | 'crate' | 'concrete' | 'trim' | 'metal' | 'plank' | 'brick' | 'asphalt' | 'roof';
 
 export interface MapBox extends Aabb {
   readonly mat: MaterialKey;
@@ -34,6 +34,27 @@ export interface MapData {
   readonly spawns: readonly Spawn[];
   /** 연습용 표적(없으면 빈 배열) */
   readonly dummies: readonly DummySpawn[];
+  /** 경기(폭파·데스매치)용 배치. 없으면 연습 전용 맵 */
+  readonly match?: MatchLayout;
+}
+
+export type Side = 'attack' | 'defend';
+
+export interface BombSite {
+  readonly id: 'A' | 'B';
+  /** 이 부피 안(발 위치)에서 설치할 수 있다 */
+  readonly zone: Aabb;
+  /** 혼자 수비할 때 임시 자동 설치 위치(D2-8) */
+  readonly plant: Vec3;
+}
+
+export interface MatchLayout {
+  readonly spawns: Readonly<Record<Side, readonly Spawn[]>>;
+  /** 구매 단계에만 있는 스폰 장벽 */
+  readonly barriers: Readonly<Record<Side, readonly MapBox[]>>;
+  readonly sites: readonly BombSite[];
+  /** 그 진영이 적일 때 허수아비 배치(D2-3) */
+  readonly enemies: Readonly<Record<Side, readonly DummySpawn[]>>;
 }
 
 export interface World {

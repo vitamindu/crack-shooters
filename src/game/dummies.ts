@@ -16,18 +16,20 @@ export interface Dummy {
   health: number;
   alive: boolean;
   respawnLeft: number;
+  /** 죽은 뒤 부활까지(초). Infinity면 부활하지 않는다(폭파 모드) */
+  respawnDelay: number;
   /** 움직이는 방향(+1/-1), 고정이면 0 */
   dir: number;
   spawn: DummySpawn;
 }
 
-export function createDummy(id: number, spawn: DummySpawn): Dummy {
+export function createDummy(id: number, spawn: DummySpawn, respawnDelay: number = DUMMY.respawnDelay): Dummy {
   return {
     id,
     x: spawn.pos[0], y: spawn.pos[1], z: spawn.pos[2],
     yaw: spawn.yaw,
     crouched: spawn.crouched ?? false,
-    health: DUMMY.maxHealth, alive: true, respawnLeft: 0,
+    health: DUMMY.maxHealth, alive: true, respawnLeft: 0, respawnDelay,
     dir: spawn.move ? 1 : 0,
     spawn,
   };
@@ -37,7 +39,7 @@ export function stepDummy(d: Dummy, dt: number): boolean {
   if (!d.alive) {
     d.respawnLeft -= dt;
     if (d.respawnLeft <= 0) {
-      const fresh = createDummy(d.id, d.spawn);
+      const fresh = createDummy(d.id, d.spawn, d.respawnDelay);
       Object.assign(d, fresh);
       return true;
     }
@@ -65,7 +67,7 @@ export function damageDummy(d: Dummy, damage: number): boolean {
   d.health = Math.max(0, d.health - damage);
   if (d.health === 0) {
     d.alive = false;
-    d.respawnLeft = DUMMY.respawnDelay;
+    d.respawnLeft = d.respawnDelay;
     return true;
   }
   return false;

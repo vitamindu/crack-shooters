@@ -95,14 +95,20 @@ export function previewPath(boxes: readonly Aabb[], start: Projectile, dt: numbe
 }
 
 /** 폭발 피해: 거리에 비례해 줄고, 두꺼운 벽 뒤는 0 */
-export function grenadeDamage(boxes: readonly Aabb[], gx: number, gy: number, gz: number, tx: number, ty: number, tz: number): number {
+export function explosionDamage(
+  boxes: readonly Aabb[], gx: number, gy: number, gz: number, tx: number, ty: number, tz: number, maxDamage: number, radius: number,
+): number {
   const dx = tx - gx;
   const dy = ty - gy;
   const dz = tz - gz;
   const dist = Math.hypot(dx, dy, dz);
-  if (dist >= GRENADE.radius) return 0;
+  if (dist >= radius) return 0;
   if (dist > 1e-6 && firstBlock(boxes, gx, gy, gz, dx / dist, dy / dist, dz / dist, dist, true) < dist) return 0;
-  return Math.round(GRENADE.maxDamage * (1 - dist / GRENADE.radius));
+  return Math.round(maxDamage * (1 - dist / radius));
+}
+
+export function grenadeDamage(boxes: readonly Aabb[], gx: number, gy: number, gz: number, tx: number, ty: number, tz: number): number {
+  return explosionDamage(boxes, gx, gy, gz, tx, ty, tz, GRENADE.maxDamage, GRENADE.radius);
 }
 
 /** 섬광에 눈이 먼 시간(초). 시야 방향(단위 벡터)과 섬광의 각도·거리·가림을 본다 */
