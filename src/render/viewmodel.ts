@@ -1,9 +1,10 @@
-/** 1인칭 무기 장면: 월드와 따로 그려 벽에 파묻히지 않게 한다. 반동·재장전·교체·걷기 흔들림 동작 */
+/** 1인칭 무기 장면: 월드와 따로 그려 벽에 파묻히지 않게 한다. 반동·재장전·교체·걷기 흔들림·폭탄 설치 동작 */
 import * as THREE from 'three';
 import { WEAPONS, type WeaponId } from '../data/weapons';
-import { buildViewModel } from './models/weapons';
+import { buildBombViewModel, buildViewModel } from './models/weapons';
 
 const BASE = new THREE.Vector3(0.2, -0.2, -0.62);
+const BOMB_BASE = new THREE.Vector3(0, -0.17, -0.5);
 /** 모델 크기 배율(화면 전용) */
 const SCALE = 0.75;
 
@@ -31,12 +32,16 @@ export interface ViewModelPose {
   scoped: boolean;
   throwArmed: boolean;
   visible: boolean;
+  /** 폭탄 설치 진행률(0..1). 설치 중이 아니면 null */
+  plantingProgress?: number | null;
 }
 
 export class ViewModel {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(60, 16 / 10, 0.01, 10);
   private holder = new THREE.Group();
+  private bombHolder = new THREE.Group();
+  private bombModel: THREE.Group | null = null;
   private models = new Map<WeaponId, THREE.Group>();
   private current: WeaponId | null = null;
   private flash: THREE.Sprite;
@@ -59,11 +64,21 @@ export class ViewModel {
     rim.position.set(-1.8, 1.0, -1.5);
     this.scene.add(rim);
     this.holder.scale.setScalar(SCALE);
-    this.camera.add(this.holder);
+    this.bombHolder.scale.setScalar(SCALE);
+    this.bombHolder.visible = false;
+    this.camera.add(this.holder, this.bombHolder);
     this.scene.add(this.camera);
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     this.flash.scale.set(0.16, 0.16, 1);
     this.flash.visible = false;
+  }
+
+  private ensureBomb(): THREE.Group {
+    if (!this.bombModel) {
+      this.bombModel = buildBombViewModel();
+      this.bombHolder.add(this.bombModel);
+    }
+    return this.bombModel;
   }
 
   private model(id: WeaponId): THREE.Group {
@@ -118,8 +133,9 @@ export class ViewModel {
       if (this.swing >= 1) this.swing = 0;
     }
     const sw = swingPose(this.swing, this.swingSide);
+    const planting = pose.plantingProgress !== undefined && pose.plantingProgress !== null && pose.visible;
     this.reloadBlend += ((pose.reloading ? 1 : 0) - this.reloadBlend) * k(0.08);
-    this.lowerBlend += ((pose.throwArmed ? 1 : 0) - this.lowerBlend) * k(0.06);
+    this.lowerBlend += ((pose.throwArmed || planting ? 1 : 0) - this.lowerBlend) * k(0.06);
     if (pose.grounded) this.bobPhase += dt * pose.speed * 2.2;
     const bob = pose.grounded ? Math.min(1, pose.speed / 5.5) : 0;
 
@@ -133,7 +149,27 @@ export class ViewModel {
     h.position.z += sw.z;
     h.position.y -= pose.equipFrac * 0.3 + this.reloadBlend * 0.12 + this.lowerBlend * 0.25;
     h.rotation.set(this.kick * 0.12 - this.reloadBlend * 0.3 + sw.rx, 0.06 + sw.ry, this.reloadBlend * 0.45 + sw.rz);
-    h.visible = pose.visible && !pose.scoped;
+    h.visible = pose.visible && !pose.scoped && !planting;
+
+    if (planting) {
+      const bm = this.ensureBomb();
+      const pp = plantPose(pose.plantingProgress!);
+      this.bombHolder.visible = true;
+      this.bombHolder.position.set(BOMB_BASE.x + pp.x, BOMB_BASE.y + pp.y, BOMB_BASE.z + pp.z);
+      this.bombHolder.rotation.set(pp.rx, 0, pp.rz);
+      const rh = bm.getObjectByName('bombRightHand');
+      if (rh) {
+        rh.position.set(pp.handX, pp.handY, pp.handZ);
+        rh.rotation.x = pp.handRx;
+      }
+      const led = bm.getObjectByName('bombLed') as THREE.Mesh | undefined;
+      if (led && led.material instanceof THREE.MeshStandardMaterial) {
+        led.material.emissive.setHex(pp.ledOn ? 0xff2222 : 0x330505);
+        led.material.color.setHex(pp.ledOn ? 0xff4444 : 0x771818);
+      }
+    } else {
+      this.bombHolder.visible = false;
+    }
 
     this.flashLeft -= dt;
     this.flash.visible = this.flashLeft > 0 && h.visible;
@@ -145,6 +181,89 @@ const SWING_TIME = 0.34;
 function smooth(t: number): number {
   const c = Math.min(1, Math.max(0, t));
   return c * c * (3 - 2 * c);
+}
+
+export interface PlantMotionPose {
+  x: number;
+  y: number;
+  z: number;
+  rx: number;
+  rz: number;
+  handX: number;
+  handY: number;
+  handZ: number;
+  handRx: number;
+  ledOn: boolean;
+}
+
+/** 키패드 입력 순서(좌/중/우 × 상/하) */
+const KEY_TAPS: readonly [number, number][] = [
+  [-0.07, 0.0],
+  [-0.03, 0.025],
+  [-0.08, 0.045],
+  [-0.04, 0.0],
+  [-0.01, 0.028],
+  [-0.06, 0.042],
+  [-0.02, 0.01],
+  [-0.05, 0.03],
+];
+
+/**
+ * 폭탄 설치 모션(progress: 0→1).
+ * 0.00~0.14: 아래에서 들어 올림 / 0.14~0.84: 키패드 8회 타이핑 / 0.84~1.00: 바닥으로 내려놓기.
+ */
+export function plantPose(progress: number): PlantMotionPose {
+  const u = Math.min(1, Math.max(0, progress));
+  if (u < 0.14) {
+    const t = smooth(u / 0.14);
+    return {
+      x: 0,
+      y: -0.28 * (1 - t),
+      z: 0.08 * (1 - t),
+      rx: -0.35 * (1 - t),
+      rz: 0,
+      handX: 0.02 * (1 - t),
+      handY: 0.04 * (1 - t),
+      handZ: 0.03 * (1 - t),
+      handRx: 0,
+      ledOn: false,
+    };
+  }
+  if (u < 0.84) {
+    const phase = ((u - 0.14) / 0.7) * KEY_TAPS.length;
+    const idx = Math.min(KEY_TAPS.length - 1, Math.floor(phase));
+    const local = phase - Math.floor(phase);
+    const [kx, kz] = KEY_TAPS[idx]!;
+    // 각 입력마다 톡 누르고 올라오는 포물선(0.35~0.65에서 최저점)
+    const press = Math.sin(Math.min(1, Math.max(0, local)) * Math.PI);
+    const tap = press * press;
+    return {
+      x: 0,
+      y: -tap * 0.012,
+      z: 0,
+      rx: tap * 0.04,
+      rz: Math.sin(phase * 0.8) * 0.02,
+      handX: kx,
+      handY: 0.018 - tap * 0.044,
+      handZ: kz - tap * 0.014,
+      handRx: tap * 0.18,
+      ledOn: tap > 0.45,
+    };
+  }
+  // 0.84~1.00: 설치 완료 직전 바닥 쪽으로 꾹 내려놓기
+  const t = smooth((u - 0.84) / 0.16);
+  return {
+    x: 0,
+    y: -0.26 * t,
+    z: -0.14 * t,
+    rx: -0.55 * t,
+    rz: 0,
+    handX: 0.04 * t,
+    handY: -0.02 * t,
+    handZ: 0.02 * t,
+    handRx: -0.1 * t,
+    ledOn: true,
+  };
 }
 
 /**

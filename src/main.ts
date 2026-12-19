@@ -742,6 +742,7 @@ function frame(now: number): void {
   bombView.showBarriers(m !== null && m.mode === 'bomb' && m.phase === 'buy');
 
   const scoped = l.scopeLevel > 0;
+  const plantingNow = m !== null && p.alive && plantableSite(map, m) !== null && controls.isHeld('bomb');
   viewModel.update({
     weapon: w.id,
     reloading: w.reloading,
@@ -751,6 +752,7 @@ function frame(now: number): void {
     scoped,
     throwArmed: l.throwArmed,
     visible: p.alive,
+    plantingProgress: plantingNow ? m.bomb.plantProgress / BOMB_MODE.plantTime : null,
   }, view.camera, window.innerWidth / Math.max(1, window.innerHeight), elapsed);
   view.render({ scene: viewModel.scene, camera: viewModel.camera }, zoom && !fullZoom ? { zoom, size: def.scopeSize } : null);
 
