@@ -5,10 +5,12 @@ export type Vec3 = readonly [number, number, number];
 export interface Aabb {
   readonly min: Vec3;
   readonly max: Vec3;
+  /** 얇은 벽: 총알이 관통한다(docs/00-spec.md E1-14) */
+  readonly thin?: boolean;
 }
 
 /** 렌더용 재질 키(색은 렌더가 정한다) */
-export type MaterialKey = 'floor' | 'wall' | 'crate' | 'concrete' | 'trim' | 'metal';
+export type MaterialKey = 'floor' | 'wall' | 'crate' | 'concrete' | 'trim' | 'metal' | 'plank';
 
 export interface MapBox extends Aabb {
   readonly mat: MaterialKey;
@@ -30,6 +32,8 @@ export interface MapData {
   readonly boxes: readonly MapBox[];
   readonly ladders: readonly Ladder[];
   readonly spawns: readonly Spawn[];
+  /** 연습용 표적(없으면 빈 배열) */
+  readonly dummies: readonly DummySpawn[];
 }
 
 export interface World {
@@ -42,10 +46,22 @@ export function worldFromMap(map: MapData): World {
 }
 
 /** 맵 작성용: 두 꼭짓점으로 박스를 만든다 */
-export function box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, mat: MaterialKey): MapBox {
+export function box(
+  x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, mat: MaterialKey, thin = false,
+): MapBox {
   return {
     min: [Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)],
     max: [Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)],
     mat,
+    ...(thin ? { thin: true } : {}),
   };
+}
+
+/** 표적(허수아비) 배치 */
+export interface DummySpawn {
+  readonly pos: Vec3;
+  readonly yaw: number;
+  readonly crouched?: boolean;
+  /** 좌우로 움직이는 허수아비: 축과 범위(월드 좌표) */
+  readonly move?: { readonly axis: 'x' | 'z'; readonly min: number; readonly max: number };
 }

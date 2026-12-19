@@ -47,7 +47,9 @@ export type PlayerEvent =
   | { type: 'land'; drop: number; damage: number }
   /** 계단 오르내리기로 높이가 순간 바뀜(화면이 부드럽게 따라가도록 알린다) */
   | { type: 'step'; dy: number }
-  | { type: 'death'; cause: 'fall' };
+  | { type: 'death'; cause: DeathCause };
+
+export type DeathCause = 'fall' | 'grenade';
 
 export function emptyInput(): PlayerInput {
   return { moveX: 0, moveY: 0, yaw: 0, pitch: 0, jump: false, crouch: false };
@@ -104,6 +106,16 @@ function approach(vx: number, vz: number, tx: number, tz: number, maxDelta: numb
   if (d <= maxDelta || d === 0) return [tx, tz];
   const k = maxDelta / d;
   return [vx + dx * k, vz + dz * k];
+}
+
+/** 플레이어에게 피해를 준다(낙하 외: 수류탄 등). 죽으면 death 이벤트 */
+export function damagePlayer(s: PlayerState, damage: number, cause: DeathCause): PlayerEvent[] {
+  if (!s.alive || damage <= 0) return [];
+  s.health = Math.max(0, s.health - damage);
+  if (s.health > 0) return [];
+  s.alive = false;
+  s.vx = s.vy = s.vz = 0;
+  return [{ type: 'death', cause }];
 }
 
 /** 한 틱 진행. 상태를 직접 바꾸고 이벤트를 돌려준다. */

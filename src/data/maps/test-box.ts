@@ -39,10 +39,21 @@ export const TEST_BOX_MAP: MapData = {
 
     // 높이 8m 탑(사다리로 오름, 뛰어내리면 낙하 피해)
     box(-14, 0, -14, -9, 8, -9, 'concrete'),
+
+    // 얇은 나무 벽(총알 관통, E1-14) — 뒤에 허수아비가 있다
+    box(-11, 0, 15.5, -10.9, 2.5, 19, 'plank', true),
   ],
   ladders: [{ min: [-12, 0, -9], max: [-11.2, 8.05, -8.7], normal: [0, 1] }],
   spawns: [
     { pos: [0, 0, 15], yaw: 0 },
     { pos: [-6, 0, 15], yaw: 0 },
+  ],
+  // 사격장: 스폰에서 서쪽(-X)을 보면 거리별 허수아비. yaw -90°면 +X(스폰 쪽)를 본다
+  dummies: [
+    { pos: [-8, 0, 12], yaw: -Math.PI / 2 },
+    { pos: [-13, 0, 17], yaw: -Math.PI / 2 },
+    { pos: [-15, 0, 6], yaw: -Math.PI / 2, crouched: true },
+    { pos: [-17, 0, 11], yaw: -Math.PI / 2, move: { axis: 'z', min: 8, max: 14 } },
+    { pos: [12, 3, -3], yaw: Math.PI },
   ],
 };

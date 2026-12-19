@@ -1,0 +1,256 @@
+/**
+ * 연습 모드 시뮬레이션: 플레이어 1명 + 허수아비 + 투척물. 결정적(시드 난수).
+ * 사격 판정(히트스캔·관통)과 폭발 판정을 여기서 한다. 3단계 이후 경기 시뮬레이션도 같은 판정 함수를 쓴다.
+ */
+import { HITBOX } from '../data/hitbox';
+import { SHOOTING, WEAPONS, damageAt, type HitZone, type WeaponId } from '../data/weapons';
+import type { ThrowableId } from '../data/throwables';
+import { createDummy, damageDummy, rayHitDummy, stepDummy, type Dummy } from './dummies';
+import type { MapData, Vec3, World } from './map';
+import { createPlayer, damagePlayer, eyeHeight, stepPlayer, type PlayerEvent, type PlayerInput, type PlayerState } from './player';
+import { dirFromAngles, rayAabb } from './ray';
+import { createRng, type Rng } from './rng';
+import { createSmoke, flashDuration, grenadeDamage, launch, moveProjectile, type Projectile, type Smoke } from './throwables';
+import { createLoadout, stepWeapons, type CombatInput, type Loadout, type WeaponAction } from './weapons';
+
+const DEG = Math.PI / 180;
+
+export interface PracticeState {
+  time: number;
+  player: PlayerState;
+  loadout: Loadout;
+  dummies: Dummy[];
+  projectiles: Projectile[];
+  smokes: Smoke[];
+  nextId: number;
+  rng: Rng;
+  /** 섬광 남은 시간과 처음 길이(초) */
+  flashLeft: number;
+  flashTotal: number;
+}
+
+export type PracticeInput = PlayerInput & CombatInput;
+
+export interface Pellet {
+  end: Vec3;
+  /** 벽에 맞았으면 그 면의 법선(탄흔용), 허수아비·허공이면 null */
+  normal: Vec3 | null;
+  /** 관통한 얇은 벽 입구(탄흔용) */
+  holes: { point: Vec3; normal: Vec3 }[];
+}
+
+export type GameEvent =
+  | PlayerEvent
+  | Exclude<WeaponAction, { type: 'fire' } | { type: 'melee' } | { type: 'throwRelease' }>
+  | { type: 'shot'; weapon: WeaponId; origin: Vec3; pellets: Pellet[]; tracer: boolean }
+  | { type: 'swing'; weapon: WeaponId; hit: boolean }
+  | { type: 'hit'; targetId: number; zone: HitZone; damage: number; killed: boolean; penetrated: boolean; point: Vec3; source: WeaponId | 'grenade' }
+  | { type: 'throw'; id: number; kind: ThrowableId }
+  | { type: 'bounce'; id: number; pos: Vec3 }
+  | { type: 'explode'; id: number; pos: Vec3 }
+  | { type: 'smokeStart'; smokeId: number; pos: Vec3 }
+  | { type: 'smokeEnd'; smokeId: number }
+  | { type: 'flash'; id: number; pos: Vec3; duration: number }
+  | { type: 'playerHurt'; damage: number; cause: 'grenade' }
+  | { type: 'dummyRespawn'; id: number };
+
+export function createPractice(map: MapData, seed = 1): PracticeState {
+  const spawn = map.spawns[0];
+  if (!spawn) throw new Error('스폰이 없다');
+  return {
+    time: 0,
+    player: createPlayer(spawn),
+    loadout: createLoadout('lancer', 'spark', true),
+    dummies: map.dummies.map((d, i) => createDummy(i, d)),
+    projectiles: [],
+    smokes: [],
+    nextId: 1,
+    rng: createRng(seed),
+    flashLeft: 0,
+    flashTotal: 0,
+  };
+}
+
+export interface TraceResult {
+  t: number;
+  normal: Vec3 | null;
+  target: { dummy: Dummy; zone: HitZone } | null;
+  penetrated: boolean;
+  holes: { t: number; normal: Vec3 }[];
+}
+
+/** 히트스캔 한 줄: 얇은 벽은 최대 N개 관통, 두꺼운 벽에서 멈춘다. 가장 가까운 허수아비 하나만 맞는다 */
+export function traceRay(
+  world: World, dummies: readonly Dummy[], ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, range: number,
+): TraceResult {
+  const hits: { tIn: number; normal: Vec3; thin: boolean }[] = [];
+  for (const b of world.boxes) {
+    const h = rayAabb(ox, oy, oz, dx, dy, dz, b, range);
+    if (h) hits.push({ tIn: h.tIn, normal: h.normal, thin: b.thin === true });
+  }
+  hits.sort((a, b) => a.tIn - b.tIn);
+  let stopT = range;
+  let stopNormal: Vec3 | null = null;
+  let firstThin = Infinity;
+  let pens = 0;
+  const holes: { t: number; normal: Vec3 }[] = [];
+  for (const h of hits) {
+    if (h.thin && pens < SHOOTING.maxPenetrations) {
+      pens++;
+      holes.push({ t: h.tIn, normal: h.normal });
+      if (firstThin === Infinity) firstThin = h.tIn;
+      continue;
+    }
+    stopT = h.tIn;
+    stopNormal = h.normal;
+    break;
+  }
+  let target: TraceResult['target'] = null;
+  let targetT = stopT;
+  for (const d of dummies) {
+    const r = rayHitDummy(d, ox, oy, oz, dx, dy, dz, targetT);
+    if (r && r.t < targetT) {
+      targetT = r.t;
+      target = { dummy: d, zone: r.zone };
+    }
+  }
+  if (target) {
+    return { t: targetT, normal: null, target, penetrated: targetT > firstThin, holes: holes.filter((h) => h.t < targetT) };
+  }
+  return { t: stopT, normal: stopNormal, target: null, penetrated: false, holes };
+}
+
+function point(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, t: number): Vec3 {
+  return [ox + dx * t, oy + dy * t, oz + dz * t];
+}
+
+/** 퍼짐 원뿔(도) 안에서 고르게 방향을 뽑는다 */
+function sampleCone(rng: Rng, yaw: number, pitch: number, spreadDeg: number): [number, number, number] {
+  const r = spreadDeg * DEG * Math.sqrt(rng.next());
+  const th = rng.next() * Math.PI * 2;
+  return dirFromAngles(yaw + r * Math.cos(th), pitch + r * Math.sin(th));
+}
+
+export function stepPractice(world: World, st: PracticeState, input: PracticeInput, dt: number): GameEvent[] {
+  const events: GameEvent[] = [];
+  const p = st.player;
+  st.time += dt;
+
+  if (p.alive) {
+    events.push(...stepPlayer(world, p, input, dt));
+  }
+  const actions = p.alive ? stepWeapons(st.loadout, p, input, dt) : [];
+  const ex = p.x;
+  const ey = p.y + eyeHeight(p);
+  const ez = p.z;
+
+  for (const a of actions) {
+    if (a.type === 'fire') {
+      const def = WEAPONS[a.weapon];
+      const pellets: Pellet[] = [];
+      const perTarget = new Map<number, { dummy: Dummy; damage: number; zone: HitZone; penetrated: boolean; point: Vec3 }>();
+      for (let i = 0; i < def.pellets; i++) {
+        const [dx, dy, dz] = sampleCone(st.rng, a.yaw, a.pitch, a.spread);
+        const tr = traceRay(world, st.dummies, ex, ey, ez, dx, dy, dz, def.range);
+        const end = point(ex, ey, ez, dx, dy, dz, tr.t);
+        pellets.push({ end, normal: tr.normal, holes: tr.holes.map((h) => ({ point: point(ex, ey, ez, dx, dy, dz, h.t), normal: h.normal })) });
+        if (tr.target) {
+          const dmg = damageAt(def, tr.t, tr.target.zone) * (tr.penetrated ? SHOOTING.penetrationMul : 1);
+          const prev = perTarget.get(tr.target.dummy.id);
+          const zoneRank = { head: 2, body: 1, leg: 0 };
+          if (prev) {
+            prev.damage += dmg;
+            if (zoneRank[tr.target.zone] > zoneRank[prev.zone]) prev.zone = tr.target.zone;
+          } else {
+            perTarget.set(tr.target.dummy.id, { dummy: tr.target.dummy, damage: dmg, zone: tr.target.zone, penetrated: tr.penetrated, point: end });
+          }
+        }
+      }
+      events.push({ type: 'shot', weapon: a.weapon, origin: [ex, ey, ez], pellets, tracer: a.shotNumber % SHOOTING.tracerEvery === 0 });
+      for (const h of perTarget.values()) {
+        const damage = Math.round(h.damage);
+        const killed = damageDummy(h.dummy, damage);
+        events.push({ type: 'hit', targetId: h.dummy.id, zone: h.zone, damage, killed, penetrated: h.penetrated, point: h.point, source: a.weapon });
+      }
+    } else if (a.type === 'melee') {
+      const def = WEAPONS[a.weapon];
+      const [dx, dy, dz] = dirFromAngles(a.yaw, a.pitch);
+      const tr = traceRay(world, st.dummies, ex, ey, ez, dx, dy, dz, def.range);
+      const hit = tr.target !== null && !tr.penetrated;
+      events.push({ type: 'swing', weapon: a.weapon, hit });
+      if (hit && tr.target) {
+        const damage = damageAt(def, tr.t, tr.target.zone);
+        const killed = damageDummy(tr.target.dummy, damage);
+        events.push({ type: 'hit', targetId: tr.target.dummy.id, zone: tr.target.zone, damage, killed, penetrated: false, point: point(ex, ey, ez, dx, dy, dz, tr.t), source: a.weapon });
+      }
+    } else if (a.type === 'throwRelease') {
+      const id = st.nextId++;
+      st.projectiles.push(launch(id, a.kind, ex, ey, ez, p.yaw, p.pitch, p.vx, p.vz));
+      events.push({ type: 'throw', id, kind: a.kind });
+    } else {
+      events.push(a);
+    }
+  }
+
+  // 투척물
+  for (const pr of [...st.projectiles]) {
+    if (moveProjectile(world.boxes, pr, dt)) events.push({ type: 'bounce', id: pr.id, pos: [pr.x, pr.y, pr.z] });
+    pr.fuse -= dt;
+    if (pr.fuse > 0) continue;
+    st.projectiles.splice(st.projectiles.indexOf(pr), 1);
+    const pos: Vec3 = [pr.x, pr.y, pr.z];
+    if (pr.kind === 'grenade') {
+      events.push({ type: 'explode', id: pr.id, pos });
+      for (const d of st.dummies) {
+        if (!d.alive) continue;
+        const cy = d.y + HITBOX.body.min[1];
+        const dmg = grenadeDamage(world.boxes, pr.x, pr.y, pr.z, d.x, cy, d.z);
+        if (dmg > 0) {
+          const killed = damageDummy(d, dmg);
+          events.push({ type: 'hit', targetId: d.id, zone: 'body', damage: dmg, killed, penetrated: false, point: [d.x, cy, d.z], source: 'grenade' });
+        }
+      }
+      if (p.alive) {
+        const dmg = grenadeDamage(world.boxes, pr.x, pr.y, pr.z, p.x, p.y + HITBOX.body.min[1], p.z);
+        if (dmg > 0) {
+          events.push({ type: 'playerHurt', damage: dmg, cause: 'grenade' });
+          events.push(...damagePlayer(p, dmg, 'grenade'));
+        }
+      }
+    } else if (pr.kind === 'smoke') {
+      const sm = createSmoke(st.nextId++, pr.x, pr.y, pr.z);
+      st.smokes.push(sm);
+      events.push({ type: 'smokeStart', smokeId: sm.id, pos });
+    } else {
+      const [vx, vy, vz] = dirFromAngles(p.yaw, p.pitch);
+      const dur = p.alive ? flashDuration(world.boxes, pr.x, pr.y, pr.z, ex, ey, ez, vx, vy, vz) : 0;
+      if (dur > st.flashLeft) {
+        st.flashLeft = dur;
+        st.flashTotal = dur;
+      }
+      events.push({ type: 'flash', id: pr.id, pos, duration: dur });
+    }
+  }
+
+  for (const sm of [...st.smokes]) {
+    sm.left -= dt;
+    if (sm.left <= 0) {
+      st.smokes.splice(st.smokes.indexOf(sm), 1);
+      events.push({ type: 'smokeEnd', smokeId: sm.id });
+    }
+  }
+
+  for (const d of st.dummies) {
+    if (stepDummy(d, dt)) events.push({ type: 'dummyRespawn', id: d.id });
+  }
+  st.flashLeft = Math.max(0, st.flashLeft - dt);
+  return events;
+}
+
+/** 다시 시작(연습): 플레이어만 되살리고 무기는 그대로 */
+export function respawnPlayer(st: PracticeState, map: MapData): void {
+  const spawn = map.spawns[0];
+  if (!spawn) return;
+  st.player = createPlayer(spawn);
+  st.flashLeft = 0;
+}

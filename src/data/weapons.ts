@@ -1,0 +1,153 @@
+/** 무기 수치. 바꾸면 docs/00-spec.md §E-1 표도 같이 고친다. 각도는 도(°) 단위. */
+
+export type WeaponId = 'spark' | 'hammer' | 'lancer' | 'viper' | 'buzz' | 'longshot' | 'breacher' | 'knife';
+export type WeaponSlot = 'primary' | 'secondary' | 'melee';
+export type WeaponClass = 'pistol' | 'rifle' | 'smg' | 'sniper' | 'shotgun' | 'knife';
+export type FireMode = 'semi' | 'auto' | 'bolt' | 'pump' | 'melee';
+
+export interface RecoilPattern {
+  /** 한 발마다 위로 올라가는 각도 */
+  pitchPerShot: number;
+  /** 이 발 수까지는 위로만 올라간다 */
+  climbShots: number;
+  /** 그 뒤 좌우로 흔들리는 폭과 주기(발) */
+  yawSway: number;
+  swayPeriod: number;
+}
+
+export interface WeaponDef {
+  id: WeaponId;
+  name: string;
+  slot: WeaponSlot;
+  cls: WeaponClass;
+  mode: FireMode;
+  /** 몸 기준 피해(샷건은 산탄 1발당) */
+  damage: number;
+  /** 산탄 수(샷건 외 1) */
+  pellets: number;
+  rpm: number;
+  magSize: number;
+  reserve: number;
+  /** 재장전 시간(초). 샷건은 한 발당 */
+  reloadTime: number;
+  reloadPerShell: boolean;
+  /** 10m당 피해 배율 */
+  rangeMul: number;
+  /** 최대 사거리(m) */
+  range: number;
+  /** 기본 퍼짐(원뿔 반각) */
+  spread: number;
+  /** 연사 중 한 발마다 늘어나는 퍼짐과 상한 */
+  spreadPerShot: number;
+  spreadMax: number;
+  recoil: RecoilPattern;
+  /** 꺼내는 데 걸리는 시간(초) */
+  equipTime: number;
+  /** 스코프 단계별 세로 시야각(없으면 빈 배열). 스코프 중 퍼짐 */
+  scopeFov: readonly number[];
+  scopedSpread: number;
+}
+
+const NO_RECOIL: RecoilPattern = { pitchPerShot: 0, climbShots: 0, yawSway: 0, swayPeriod: 1 };
+
+export const WEAPONS: Record<WeaponId, WeaponDef> = {
+  spark: {
+    id: 'spark', name: '스파크', slot: 'secondary', cls: 'pistol', mode: 'semi',
+    damage: 26, pellets: 1, rpm: 400, magSize: 12, reserve: 36, reloadTime: 2.0, reloadPerShell: false,
+    rangeMul: 0.92, range: 120, spread: 0.6, spreadPerShot: 0.25, spreadMax: 2.0,
+    recoil: { pitchPerShot: 1.2, climbShots: 4, yawSway: 0.6, swayPeriod: 6 },
+    equipTime: 0.5, scopeFov: [], scopedSpread: 0,
+  },
+  hammer: {
+    id: 'hammer', name: '해머', slot: 'secondary', cls: 'pistol', mode: 'semi',
+    damage: 50, pellets: 1, rpm: 150, magSize: 7, reserve: 21, reloadTime: 2.2, reloadPerShell: false,
+    rangeMul: 0.92, range: 120, spread: 0.5, spreadPerShot: 0.6, spreadMax: 2.5,
+    recoil: { pitchPerShot: 3.0, climbShots: 3, yawSway: 1.0, swayPeriod: 4 },
+    equipTime: 0.6, scopeFov: [], scopedSpread: 0,
+  },
+  lancer: {
+    id: 'lancer', name: '랜서', slot: 'primary', cls: 'rifle', mode: 'auto',
+    damage: 33, pellets: 1, rpm: 600, magSize: 30, reserve: 90, reloadTime: 2.5, reloadPerShell: false,
+    rangeMul: 0.98, range: 200, spread: 0.25, spreadPerShot: 0.08, spreadMax: 1.5,
+    recoil: { pitchPerShot: 0.55, climbShots: 8, yawSway: 1.2, swayPeriod: 10 },
+    equipTime: 0.6, scopeFov: [], scopedSpread: 0,
+  },
+  viper: {
+    id: 'viper', name: '바이퍼', slot: 'primary', cls: 'rifle', mode: 'auto',
+    damage: 38, pellets: 1, rpm: 550, magSize: 25, reserve: 75, reloadTime: 2.4, reloadPerShell: false,
+    rangeMul: 0.98, range: 200, spread: 0.2, spreadPerShot: 0.1, spreadMax: 1.8,
+    recoil: { pitchPerShot: 0.7, climbShots: 7, yawSway: 1.6, swayPeriod: 8 },
+    equipTime: 0.6, scopeFov: [], scopedSpread: 0,
+  },
+  buzz: {
+    id: 'buzz', name: '버즈', slot: 'primary', cls: 'smg', mode: 'auto',
+    damage: 24, pellets: 1, rpm: 850, magSize: 25, reserve: 100, reloadTime: 2.1, reloadPerShell: false,
+    rangeMul: 0.88, range: 150, spread: 0.5, spreadPerShot: 0.06, spreadMax: 1.6,
+    recoil: { pitchPerShot: 0.35, climbShots: 10, yawSway: 1.0, swayPeriod: 12 },
+    equipTime: 0.5, scopeFov: [], scopedSpread: 0,
+  },
+  longshot: {
+    id: 'longshot', name: '롱샷', slot: 'primary', cls: 'sniper', mode: 'bolt',
+    damage: 115, pellets: 1, rpm: 40, magSize: 5, reserve: 20, reloadTime: 3.3, reloadPerShell: false,
+    rangeMul: 0.99, range: 300, spread: 6.0, spreadPerShot: 0, spreadMax: 6.0,
+    recoil: { pitchPerShot: 5.0, climbShots: 1, yawSway: 0, swayPeriod: 1 },
+    equipTime: 0.8, scopeFov: [30, 12], scopedSpread: 0.03,
+  },
+  breacher: {
+    id: 'breacher', name: '브리처', slot: 'primary', cls: 'shotgun', mode: 'pump',
+    damage: 20, pellets: 9, rpm: 70, magSize: 8, reserve: 32, reloadTime: 0.5, reloadPerShell: true,
+    rangeMul: 0.6, range: 60, spread: 3.5, spreadPerShot: 0, spreadMax: 3.5,
+    recoil: { pitchPerShot: 4.0, climbShots: 1, yawSway: 0, swayPeriod: 1 },
+    equipTime: 0.6, scopeFov: [], scopedSpread: 0,
+  },
+  knife: {
+    id: 'knife', name: '칼', slot: 'melee', cls: 'knife', mode: 'melee',
+    damage: 50, pellets: 1, rpm: 120, magSize: 0, reserve: 0, reloadTime: 0, reloadPerShell: false,
+    rangeMul: 1, range: 1.6, spread: 0, spreadPerShot: 0, spreadMax: 0,
+    recoil: NO_RECOIL,
+    equipTime: 0.3, scopeFov: [], scopedSpread: 0,
+  },
+};
+
+export const WEAPON_ORDER: readonly WeaponId[] = ['spark', 'hammer', 'lancer', 'viper', 'buzz', 'longshot', 'breacher'];
+
+/** 부위 배율(칼은 적용하지 않는다) */
+export const ZONE_MULTIPLIER = { head: 4, body: 1, leg: 0.75 } as const;
+export type HitZone = keyof typeof ZONE_MULTIPLIER;
+
+/** 이동 상태별 퍼짐: (기본 + 연사 누적) × mul + add */
+export const GAIT_SPREAD = {
+  idle: { mul: 1, add: 0 },
+  crouch: { mul: 0.8, add: 0 },
+  walk: { mul: 1.2, add: 0.3 },
+  run: { mul: 1.5, add: 1.8 },
+  air: { mul: 2, add: 4 },
+} as const;
+export type SpreadGait = keyof typeof GAIT_SPREAD;
+
+export const SHOOTING = {
+  /** 반동 회복 시간 상수(초). 약 3배(0.3초)면 거의 회복 */
+  recoilRecoverTau: 0.1,
+  /** 예광은 이 발 수마다(첫 발 포함) */
+  tracerEvery: 3,
+  /** 관통한 탄의 피해 배율 */
+  penetrationMul: 0.5,
+  /** 관통 가능한 벽 수 */
+  maxPenetrations: 1,
+} as const;
+
+/** 반동 패턴: n번째 발(0부터)의 누적 반동 [위, 좌우](도) */
+export function recoilOffset(r: RecoilPattern, n: number): [number, number] {
+  if (n <= 0) return [0, 0];
+  const climb = Math.min(n, r.climbShots);
+  const after = Math.max(0, n - r.climbShots);
+  const pitch = r.pitchPerShot * (climb + after * 0.2);
+  const yaw = after > 0 ? r.yawSway * Math.sin((after / r.swayPeriod) * Math.PI * 2) : 0;
+  return [pitch, yaw];
+}
+
+/** 거리에 따른 피해 */
+export function damageAt(def: WeaponDef, distance: number, zone: HitZone): number {
+  const zoneMul = def.cls === 'knife' ? 1 : ZONE_MULTIPLIER[zone];
+  return Math.round(def.damage * zoneMul * Math.pow(def.rangeMul, distance / 10));
+}
