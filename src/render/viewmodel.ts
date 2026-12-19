@@ -1,6 +1,8 @@
 /** 1인칭 무기 장면: 월드와 따로 그려 벽에 파묻히지 않게 한다. 반동·재장전·교체·걷기 흔들림·폭탄 설치 동작 */
 import * as THREE from 'three';
 import { WEAPONS, type WeaponId } from '../data/weapons';
+import type { PlayerState } from '../game/player';
+import { currentWeapon, type Loadout } from '../game/weapons';
 import { buildBombViewModel, buildViewModel } from './models/weapons';
 
 const BASE = new THREE.Vector3(0.2, -0.2, -0.62);
@@ -293,3 +295,35 @@ function swingPose(u: number, side: number): { x: number; y: number; z: number; 
   if (u < 0.45) return lerp(start, end, smooth((u - 0.12) / 0.33));
   return lerp(end, zero, smooth((u - 0.45) / 0.55));
 }
+
+export interface ViewModelSource {
+  p: Pick<PlayerState, 'alive' | 'vx' | 'vz' | 'grounded'>;
+  loadout: Loadout;
+  plantingProgress: number | null;
+}
+
+/**
+ * 1인칭 뷰모델 포즈 결정: 본인이 살아 있으면 본인, 죽은 뒤 아군을 관전 중이면 아군의 무기와 손을 표시한다.
+ * 관전할 아군도 없으면 숨긴다(탑뷰 관전).
+ */
+export function resolveViewModelPose(self: ViewModelSource, ally: ViewModelSource | null): ViewModelPose {
+  const src = self.p.alive ? self : ally;
+  const target = src ?? self;
+  const w = currentWeapon(target.loadout);
+  const def = WEAPONS[w.id];
+  const scoped = target.loadout.scopeLevel > 0;
+  const ads = scoped && def.scopeStyle === 'full';
+  return {
+    weapon: w.id,
+    reloading: w.reloading,
+    equipFrac: def.equipTime > 0 ? target.loadout.equipLeft / def.equipTime : 0,
+    speed: Math.hypot(target.p.vx, target.p.vz),
+    grounded: target.p.grounded,
+    scoped: scoped && !ads,
+    ads,
+    throwArmed: target.loadout.throwArmed,
+    visible: src !== null,
+    plantingProgress: src ? src.plantingProgress : null,
+  };
+}
+

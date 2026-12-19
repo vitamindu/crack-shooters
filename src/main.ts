@@ -34,7 +34,7 @@ import { WorldEffects } from './render/effects';
 import { lobbyCameraPose } from './render/lobby-backdrop';
 import { createGameView } from './render/scene';
 import { StepSmoother } from './render/step-smoother';
-import { ViewModel } from './render/viewmodel';
+import { resolveViewModelPose, ViewModel } from './render/viewmodel';
 import { waitForFirstTouch } from './ui/boot';
 import { decorateBootScreen } from './ui/boot-screen';
 import { Hud } from './ui/hud';
@@ -194,6 +194,8 @@ let prevBots = new Map<number, { x: number; y: number; z: number }>();
 const botSteps = new Map<number, number>();
 /** 폭파 모드에서 죽은 뒤 관전하는 아군 봇 */
 let spectateId: number | null = null;
+/** 현재 프레임에서 실제로 1인칭 관전 중인 아군 ID */
+let spectatingAllyId: number | null = null;
 let deadShown = 0;
 
 function snapBots(): void {
@@ -230,6 +232,7 @@ function resetView(full: boolean): void {
   deadFor = 0;
   deadShown = 0;
   spectateId = null;
+  spectatingAllyId = null;
   deathLabel.classList.add('hidden');
   snapBots();
 }
@@ -545,9 +548,15 @@ function handle(e: MatchEvent): void {
       }
       break;
     case 'botShot': {
+      const isSpectated = spectatingAllyId !== null && e.id === spectatingAllyId;
       const enemy = m?.bots.find((b) => b.id === e.id)?.team === 'them';
-      sound.shot(WEAPONS[e.weapon].cls, e.origin);
-      effects.addMuzzleFlash(e.origin, enemy);
+      if (isSpectated) {
+        viewModel.fire();
+        sound.shot(WEAPONS[e.weapon].cls, null);
+      } else {
+        sound.shot(WEAPONS[e.weapon].cls, e.origin);
+        effects.addMuzzleFlash(e.origin, enemy);
+      }
       muzzle.set(e.origin[0], e.origin[1], e.origin[2]);
       e.pellets.forEach((pl, i) => {
         for (const h of pl.holes) effects.addImpact(h.point, h.normal);
@@ -711,6 +720,7 @@ function frame(now: number): void {
   const dead = mode === 'bomb' && !p.alive;
   deadShown = dead ? deadShown + elapsed : 0;
   const ally = dead && m && deadShown > 1.5 ? spectateTarget(m) : null;
+  spectatingAllyId = ally ? ally.id : null;
   const spectating = dead && !ally;
   spectate = spectating ? Math.min(1, spectate + elapsed / 0.6) : 0;
   const yaw = p.alive || spectating ? controls.yaw : p.yaw;
@@ -767,18 +777,12 @@ function frame(now: number): void {
 
   const scoped = l.scopeLevel > 0;
   const plantingNow = m !== null && p.alive && plantableSite(map, m) !== null && controls.isHeld('bomb');
-  viewModel.update({
-    weapon: w.id,
-    reloading: w.reloading,
-    equipFrac: def.equipTime > 0 ? l.equipLeft / def.equipTime : 0,
-    speed: Math.hypot(p.vx, p.vz),
-    grounded: p.grounded,
-    scoped: scoped && !fullZoom,
-    ads: fullZoom,
-    throwArmed: l.throwArmed,
-    visible: p.alive,
-    plantingProgress: plantingNow ? m.bomb.plantProgress / BOMB_MODE.plantTime : null,
-  }, view.camera, window.innerWidth / Math.max(1, window.innerHeight), elapsed);
+  const allyPlanting = m !== null && ally !== null && m.bomb.status === 'carried' && m.bomb.carrier === ally.id && m.bomb.plantProgress > 0;
+  const vmPose = resolveViewModelPose(
+    { p, loadout: l, plantingProgress: plantingNow ? m.bomb.plantProgress / BOMB_MODE.plantTime : null },
+    ally ? { p: ally.p, loadout: ally.loadout, plantingProgress: allyPlanting ? m.bomb.plantProgress / BOMB_MODE.plantTime : null } : null,
+  );
+  viewModel.update(vmPose, view.camera, window.innerWidth / Math.max(1, window.innerHeight), elapsed);
   view.render({ scene: viewModel.scene, camera: viewModel.camera }, zoom && !fullZoom ? { zoom, size: def.scopeSize } : null);
 
   hud.setWeapon(w.id, w.mag, w.reserve, w.reloading);
