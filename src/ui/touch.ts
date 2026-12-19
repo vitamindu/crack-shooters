@@ -5,6 +5,7 @@
  */
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from '../config';
 import { BUTTONS, JOYSTICK, LOOK, type ButtonId } from '../data/controls';
+import type { ButtonPlace } from '../data/settings';
 import { clampPitch } from '../game/player';
 import { ICON } from './icons';
 import type { DesignFit } from './layout';
@@ -18,8 +19,13 @@ export class TouchControls {
   moveX = 0;
   moveY = 0;
   crouch = false;
-  /** 스코프 중 시점 감도 배율(시야각 비율) */
+  /** 스코프 중 시점 감도 배율(시야각 비율 × 설정의 줌 감도) */
   lookScale = 1;
+  /** 설정 감도(설계 1px당 도, §F-2 F2-4) */
+  sensX: number = LOOK.sensitivityX;
+  sensY: number = LOOK.sensitivityY;
+  /** 에임 어시스트 감속(F2-6): 적 위면 1보다 작다 */
+  assist = 1;
 
   private pressedSinceTick = new Set<ButtonId>();
   private held = new Map<number, ButtonId>();
@@ -29,6 +35,9 @@ export class TouchControls {
   private joyOrigin = { x: 0, y: 0 };
   private lookId: number | null = null;
   private lookLast = { x: 0, y: 0 };
+
+  /** 지금 버튼 자리(설계 좌표 중심·반지름). 설정의 버튼 배치(F2-11)를 따른다 */
+  private readonly place = {} as Record<ButtonId, { x: number; y: number; r: number }>;
 
   private readonly joyBase: HTMLDivElement;
   private readonly joyKnob: HTMLDivElement;
@@ -41,6 +50,7 @@ export class TouchControls {
     const buttons = {} as Record<ButtonId, HTMLDivElement>;
     for (const id of BUTTON_IDS) buttons[id] = this.makeButton(hud, id);
     this.buttons = buttons;
+    this.applyLayout({});
     target.addEventListener('pointerdown', this.onDown);
     target.addEventListener('pointermove', this.onMove);
     target.addEventListener('pointerup', this.onUp);
@@ -111,10 +121,29 @@ export class TouchControls {
       el.dataset.icon = ICON[b.icon];
       el.innerHTML = ICON[b.icon];
     } else el.textContent = b.label;
-    el.style.left = `${b.x - b.r}px`;
-    el.style.top = `${b.y - b.r}px`;
     el.style.width = el.style.height = `${b.r * 2}px`;
     return el;
+  }
+
+  /** 버튼 배치 적용(빠진 버튼은 기본 자리). 크기는 그림·글자까지 같이 키운다 */
+  applyLayout(layout: Partial<Record<ButtonId, ButtonPlace>>): void {
+    for (const id of BUTTON_IDS) {
+      const b = BUTTONS[id];
+      const p = layout[id];
+      const x = p?.x ?? b.x;
+      const y = p?.y ?? b.y;
+      const scale = p?.scale ?? 1;
+      this.place[id] = { x, y, r: b.r * scale };
+      const el = this.buttons[id];
+      el.style.left = `${x - b.r}px`;
+      el.style.top = `${y - b.r}px`;
+      el.style.transform = scale === 1 ? '' : `scale(${scale})`;
+    }
+  }
+
+  /** 버튼 하나의 지금 자리(편집 화면용) */
+  placeOf(id: ButtonId): { x: number; y: number; r: number } {
+    return this.place[id];
   }
 
   private toDesign(e: PointerEvent): { x: number; y: number } {
@@ -125,7 +154,7 @@ export class TouchControls {
   private hitButton(p: { x: number; y: number }): ButtonId | null {
     for (const id of BUTTON_IDS) {
       if (this.hidden.has(id)) continue;
-      const b = BUTTONS[id];
+      const b = this.place[id];
       if (Math.hypot(p.x - b.x, p.y - b.y) <= b.r) return id;
     }
     return null;
@@ -178,8 +207,9 @@ export class TouchControls {
     }
     if (e.pointerId === this.lookId) {
       const p = this.toDesign(e);
-      this.yaw -= (p.x - this.lookLast.x) * LOOK.sensitivityX * DEG * this.lookScale;
-      this.pitch = clampPitch(this.pitch - (p.y - this.lookLast.y) * LOOK.sensitivityY * DEG * this.lookScale);
+      const k = DEG * this.lookScale * this.assist;
+      this.yaw -= (p.x - this.lookLast.x) * this.sensX * k;
+      this.pitch = clampPitch(this.pitch - (p.y - this.lookLast.y) * this.sensY * k);
       this.lookLast = p;
     }
   };

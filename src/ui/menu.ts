@@ -3,6 +3,7 @@ import { GAME_VERSION } from '../config';
 import { BOT_SKILL, DIFFICULTY_ORDER, type BotDifficulty } from '../data/bots';
 import { TEAM_SIZES } from '../data/match';
 import { EMBLEM_SVG } from './boot-screen';
+import { ICON } from './icons';
 
 export type MenuChoice = 'practice' | 'bomb-attack' | 'bomb-defend' | 'tdm' | 'online';
 
@@ -46,6 +47,8 @@ function load(): MenuOptions {
 export class Menu {
   private root: HTMLDivElement;
   readonly headerRightSlot: HTMLDivElement;
+  /** 설정 화면 열기(§F-2 F2-2) */
+  readonly settingsButton: HTMLDivElement;
   private onPick: (c: MenuChoice, o: MenuOptions) => void = () => undefined;
   readonly options: MenuOptions = load();
 
@@ -109,7 +112,11 @@ export class Menu {
       this.options.difficulty = v as BotDifficulty;
     });
 
-    rail.append(brand, list, opts);
+    this.settingsButton = document.createElement('div');
+    this.settingsButton.className = 'menu-settings';
+    this.settingsButton.innerHTML = `${ICON.gear}<span>설정</span>`;
+
+    rail.append(brand, list, opts, this.settingsButton);
 
     // 우측 상단 미니멀 상태 태그
     this.headerRightSlot = document.createElement('div');

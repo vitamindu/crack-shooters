@@ -62,4 +62,7 @@ const VEST_HEAVY = svg('0 0 48 48',
 const BOMB = svg('0 0 48 48',
   '<path d="M8 16h32v24H8z"/><path d="M12 20h10v6H12z" fill="#111" opacity=".55"/><path d="M26 20h10v2H26zM26 24h10v2H26z" fill="#111" opacity=".55"/><path d="M20 8h8v8h-8z"/>');
 
-export const ICON = { bullet: BULLET, reload: RELOAD, vestLight: VEST_LIGHT, vestHeavy: VEST_HEAVY, bomb: BOMB } as const;
+/** 설정 톱니(§F-2 F2-2) */
+const GEAR = `<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><rect x="10.5" y="1" width="3" height="5" rx="0.8" transform="rotate(0 12 12)"/><rect x="10.5" y="1" width="3" height="5" rx="0.8" transform="rotate(45 12 12)"/><rect x="10.5" y="1" width="3" height="5" rx="0.8" transform="rotate(90 12 12)"/><rect x="10.5" y="1" width="3" height="5" rx="0.8" transform="rotate(135 12 12)"/><rect x="10.5" y="1" width="3" height="5" rx="0.8" transform="rotate(180 12 12)"/><rect x="10.5" y="1" width="3" height="5" rx="0.8" transform="rotate(225 12 12)"/><rect x="10.5" y="1" width="3" height="5" rx="0.8" transform="rotate(270 12 12)"/><rect x="10.5" y="1" width="3" height="5" rx="0.8" transform="rotate(315 12 12)"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3" fill="#1b2027"/></svg>`;
+
+export const ICON = { bullet: BULLET, reload: RELOAD, vestLight: VEST_LIGHT, vestHeavy: VEST_HEAVY, bomb: BOMB, gear: GEAR } as const;

@@ -36,10 +36,12 @@ export interface GameView {
    * 안 하면 처음 총을 쏘고 맞는 순간(=교전 시작) 셰이더 컴파일로 화면이 멈춘다.
    */
   warm(overlay?: { scene: THREE.Scene; camera: THREE.Camera }): void;
+  /** 그래픽 품질(§F-2 F2-8): 해상도 배율·그림자. 그림자를 바꾸면 재질을 다시 만든다 */
+  setQuality(pixelRatio: number, shadows: boolean): void;
 }
 
-export function createGameView(canvas: HTMLCanvasElement, map: MapData): GameView {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialias = true): GameView {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias, powerPreference: 'high-performance' });
   // 2560×1600 화면에서 픽셀비 2 그대로는 무겁다. 상한을 두고 3단계에서 측정해 조정한다.
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -124,6 +126,22 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData): GameVie
         camera.updateProjectionMatrix();
       }
       camera.updateMatrixWorld();
+    },
+    setQuality(pixelRatio, shadows) {
+      const pr = Math.min(window.devicePixelRatio, pixelRatio);
+      if (renderer.getPixelRatio() !== pr && viewW > 1) {
+        renderer.setPixelRatio(pr);
+        renderer.setSize(viewW, viewH, false);
+      }
+      if (renderer.shadowMap.enabled !== shadows) {
+        renderer.shadowMap.enabled = shadows;
+        renderer.shadowMap.needsUpdate = true;
+        scene.traverse((o) => {
+          const m = (o as THREE.Mesh).material;
+          if (Array.isArray(m)) m.forEach((x) => (x.needsUpdate = true));
+          else if (m) m.needsUpdate = true;
+        });
+      }
     },
     warm(overlay) {
       renderer.compile(scene, camera);

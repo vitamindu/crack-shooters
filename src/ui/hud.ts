@@ -3,6 +3,8 @@ import { DESIGN_HEIGHT } from '../config';
 import { DUMMY } from '../data/practice';
 import { WEAPONS, WEAPON_ORDER, type WeaponClass, type WeaponId } from '../data/weapons';
 import type { DesignFit } from './layout';
+import { Crosshair } from './crosshair';
+import type { CrosshairSettings } from '../data/settings';
 import { setText } from './dom';
 
 const CLASS_NAME: Record<WeaponClass, string> = {
@@ -34,8 +36,7 @@ export class Hud {
   private ammoReserve: HTMLDivElement;
   private weaponName: HTMLDivElement;
   private reloadLabel: HTMLDivElement;
-  private crossLines: HTMLDivElement[];
-  private crosshair: HTMLDivElement;
+  private crosshair: Crosshair;
   private hitmark: HTMLDivElement;
   private hitLeft = 0;
   private scope: HTMLDivElement;
@@ -80,8 +81,7 @@ export class Hud {
 
     const old = root.querySelector('.crosshair');
     old?.remove();
-    this.crosshair = div(root, 'crosshair2');
-    this.crossLines = ['l', 'r', 't', 'b'].map((k) => div(this.crosshair, `cl cl-${k}`));
+    this.crosshair = new Crosshair(root, 'crosshair2');
     this.hitmark = div(root, 'hitmark hidden');
     div(this.hitmark, 'hm hm-a');
     div(this.hitmark, 'hm hm-b');
@@ -136,15 +136,15 @@ export class Hud {
     this.reloadLabel.classList.toggle('hidden', !reloading);
   }
 
-  /** 퍼짐(도)과 시야각으로 조준점 간격을 맞춘다 */
+  /** 퍼짐(도)과 시야각으로 조준점 간격을 맞춘다(기본 간격은 설정, §F-2 F2-7) */
   setSpread(spreadDeg: number, fovY: number, visible: boolean): void {
-    const gap = Math.max(4, (Math.tan((spreadDeg * Math.PI) / 180) / Math.tan((fovY * Math.PI) / 360)) * (DESIGN_HEIGHT / 2));
-    const [l, r, t, b] = this.crossLines as [HTMLDivElement, HTMLDivElement, HTMLDivElement, HTMLDivElement];
-    l.style.transform = `translateX(${-gap}px)`;
-    r.style.transform = `translateX(${gap}px)`;
-    t.style.transform = `translateY(${-gap}px)`;
-    b.style.transform = `translateY(${gap}px)`;
-    this.crosshair.classList.toggle('hidden', !visible);
+    const px = (Math.tan((spreadDeg * Math.PI) / 180) / Math.tan((fovY * Math.PI) / 360)) * (DESIGN_HEIGHT / 2);
+    this.crosshair.setSpread(px);
+    this.crosshair.el.classList.toggle('hidden', !visible);
+  }
+
+  setCrosshairStyle(c: CrosshairSettings): void {
+    this.crosshair.apply(c);
   }
 
   hitMarker(head: boolean, killed: boolean): void {

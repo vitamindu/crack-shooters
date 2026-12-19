@@ -1,0 +1,99 @@
+/** 설정 화면 수치(§F-2). 바꾸면 docs/00-spec.md §F-2도 같이 고친다. */
+import { LOOK, type ButtonId } from './controls';
+
+export type GraphicsQuality = 'auto' | 'high' | 'low';
+
+/** 조준선 색(F2-7) */
+export const CROSSHAIR_COLORS = [
+  { id: 'white', name: '흰색', hex: '#ffffff' },
+  { id: 'green', name: '초록', hex: '#4dff7a' },
+  { id: 'yellow', name: '노랑', hex: '#ffe14d' },
+  { id: 'cyan', name: '하늘', hex: '#5fe3ff' },
+  { id: 'red', name: '빨강', hex: '#ff4d5e' },
+  { id: 'pink', name: '분홍', hex: '#ff7ad9' },
+] as const;
+export type CrosshairColor = (typeof CROSSHAIR_COLORS)[number]['id'];
+
+export interface CrosshairSettings {
+  color: CrosshairColor;
+  /** 선 길이·두께·가운데 간격(설계 px) */
+  length: number;
+  thickness: number;
+  gap: number;
+  dot: boolean;
+  outline: boolean;
+  /** 0.2~1 */
+  opacity: number;
+  /** 움직이고 쏠 때 벌어짐 */
+  dynamic: boolean;
+}
+
+/** 버튼 배치(F2-11): 설계 좌표 중심과 크기 배율 */
+export interface ButtonPlace {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+export interface Settings {
+  sensX: number;
+  sensY: number;
+  /** 줌 중 감도 배율(줌 배율로 낮춘 값에 곱한다) */
+  scopeSens: number;
+  gyro: boolean;
+  gyroSens: number;
+  aimAssist: boolean;
+  crosshair: CrosshairSettings;
+  graphics: GraphicsQuality;
+  showFps: boolean;
+  /** 0~100 */
+  volume: number;
+  buttons: Partial<Record<ButtonId, ButtonPlace>>;
+}
+
+/** 슬라이더 범위·한 칸 */
+export const RANGE = {
+  sens: { min: 0.05, max: 0.6, step: 0.01 },
+  scopeSens: { min: 0.3, max: 1.5, step: 0.05 },
+  gyroSens: { min: 0.2, max: 3, step: 0.1 },
+  length: { min: 2, max: 20, step: 1 },
+  thickness: { min: 1, max: 6, step: 1 },
+  gap: { min: 0, max: 20, step: 1 },
+  opacity: { min: 0.2, max: 1, step: 0.05 },
+  volume: { min: 0, max: 100, step: 1 },
+  buttonScale: { min: 0.6, max: 1.6, step: 0.05 },
+} as const;
+
+export const DEFAULT_CROSSHAIR: CrosshairSettings = {
+  color: 'white', length: 10, thickness: 2, gap: 4, dot: false, outline: true, opacity: 1, dynamic: true,
+};
+
+export const DEFAULT_SETTINGS: Settings = {
+  sensX: LOOK.sensitivityX,
+  sensY: LOOK.sensitivityY,
+  scopeSens: 1,
+  gyro: false,
+  gyroSens: 1,
+  aimAssist: true,
+  crosshair: DEFAULT_CROSSHAIR,
+  graphics: 'auto',
+  showFps: true,
+  volume: 60,
+  buttons: {},
+};
+
+/** 에임 어시스트(F2-6): 몸 판정보다 넓히는 거리(m)와 감도 배율 */
+export const AIM_ASSIST = {
+  inflate: 0.25,
+  slow: 0.6,
+  maxRange: 60,
+} as const;
+
+/** 그래픽(F2-8) */
+export const GRAPHICS = {
+  highPixelRatio: 1.5,
+  lowPixelRatio: 1,
+  /** 자동: 이 시간 평균이 minFps 밑이면 낮춘다 */
+  autoWindow: 5,
+  autoMinFps: 45,
+} as const;

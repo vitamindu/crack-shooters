@@ -22,7 +22,7 @@ import {
   NO_ITEM_INPUT, PLAYER_ID, canChooseWeapon, canShop, meFighter, canDefuse, createMatch, matchWorlds, plantableSite, stepMatch,
   type MatchEvent, type MatchState, type MatchWorlds, type RoundReason,
 } from './game/match';
-import { eyeHeight, type DeathCause } from './game/player';
+import { clampPitch, eyeHeight, type DeathCause } from './game/player';
 import { firstBlock } from './game/ray';
 import { createPractice, respawnPlayer, stepPractice, type PracticeInput, type PracticeState } from './game/practice';
 import { launch, previewPath } from './game/throwables';
@@ -57,6 +57,13 @@ import { NetClient } from './net/client';
 import { NetMatch } from './net/online-match';
 import type { MatchStartInfo } from './net/protocol';
 import { setText } from './ui/dom';
+import { SettingsStore } from './ui/settings-store';
+import { SettingsScreen } from './ui/settings-screen';
+import { ButtonEditor } from './ui/button-editor';
+import { Gyro } from './ui/gyro';
+import { aimOnTarget } from './game/aim-assist';
+import { AIM_ASSIST, GRAPHICS } from './data/settings';
+
 
 function el<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -103,7 +110,9 @@ function match(): MatchState | null {
 }
 
 let fit: DesignFit = fitDesign(window.innerWidth, window.innerHeight);
-const view = createGameView(canvas, TWINROOF_MAP);
+// 설정(§F-2): 이 기기에 저장. 계단 보정만 시작할 때 정한다(F2-8)
+const settings = new SettingsStore();
+const view = createGameView(canvas, TWINROOF_MAP, settings.value.graphics !== 'low');
 const viewModel = new ViewModel();
 const effects = new WorldEffects();
 const dummiesView = new DummiesView();
@@ -127,6 +136,42 @@ const hud = new Hud(hudRoot, (id) => {
 const killBanner = new KillBanner(hudRoot);
 let killStreak = 0;
 const menu = new Menu(GAME_TITLE);
+const gyro = new Gyro();
+/** 설정 창이 열려 있는가(연습·봇 경기는 멈춘다, F2-2) */
+let settingsOpen = false;
+const settingsScreen = new SettingsScreen(settings, {
+  onOpenChange: (open) => {
+    settingsOpen = open;
+    controls.reset();
+    gyro.take();
+  },
+  onEditButtons: () => buttonEditor.open(),
+  onClick: () => sound.click(),
+});
+menu.settingsButton.addEventListener('pointerup', (e) => {
+  e.stopPropagation();
+  sound.click();
+  settingsScreen.open();
+});
+const settingsBtn = document.createElement('div');
+settingsBtn.className = 'settings-btn';
+settingsBtn.setAttribute('aria-label', '설정');
+settingsBtn.innerHTML = ICON.gear;
+settingsBtn.addEventListener('pointerup', (e) => {
+  e.stopPropagation();
+  sound.click();
+  settingsScreen.open();
+});
+hudRoot.appendChild(settingsBtn);
+const buttonEditor = new ButtonEditor(settings, controls, () => fit, () => sound.click());
+/** 자동 그래픽(F2-8): 끊겨서 해상도를 낮췄는가 */
+let autoLowered = false;
+function applyGraphics(): void {
+  const g = settings.value.graphics;
+  const low = g === 'low';
+  view.setQuality(low || (g === 'auto' && autoLowered) ? GRAPHICS.lowPixelRatio : GRAPHICS.highPixelRatio, !low);
+  needWarm = true;
+}
 const mapOverlay = new MapOverlay(hudRoot);
 mapOverlay.setMap(map);
 const matchHud = new MatchHud(
@@ -646,6 +691,8 @@ function onResize(): void {
   const h = window.innerHeight;
   view.resize(w, h);
   fit = applyDesignFit(hudRoot, w, h);
+  applyDesignFit(settingsScreen.root, w, h);
+  applyDesignFit(buttonEditor.root, w, h);
 }
 window.addEventListener('resize', onResize);
 onResize();
@@ -657,6 +704,20 @@ let frames = 0;
 let fpsWindowStart = last;
 /** 메뉴→경기로 넘어온 첫 프레임에 셰이더를 미리 만든다(교전 시작 순간 멈춤 방지) */
 let needWarm = true;
+/** 자동 그래픽 판단용(경기 중 프레임 수) */
+let autoFrames = 0;
+let autoStart = 0;
+
+settings.subscribe((s) => {
+  controls.sensX = s.sensX;
+  controls.sensY = s.sensY;
+  controls.applyLayout(s.buttons);
+  gyro.setEnabled(s.gyro);
+  hud.setCrosshairStyle(s.crosshair);
+  sound.setVolume(s.volume / 100);
+  fpsLabel.classList.toggle('hidden', !s.showFps);
+  applyGraphics();
+});
 
 function frame(now: number): void {
   const elapsed = Math.min(0.25, (now - last) / 1000);
@@ -680,7 +741,29 @@ function frame(now: number): void {
   dummiesView.group.visible = true;
   bombView.group.visible = true;
   botsView.group.visible = true;
-  acc += elapsed;
+  // 자이로(F2-5): 쌓인 회전을 시점에 더한다(줌 중에는 줌 감도도)
+  const gy = gyro.take();
+  if (settings.value.gyro && !settingsOpen && !buttonEditor.isOpen) {
+    const k = settings.value.gyroSens * controls.lookScale;
+    controls.yaw += gy.yaw * k;
+    controls.pitch = clampPitch(controls.pitch + gy.pitch * k);
+  }
+  // 자동 그래픽(F2-8): 5초 평균이 45fps 밑이면 해상도를 낮춘다(한 번만)
+  if (settings.value.graphics === 'auto' && !autoLowered) {
+    if (autoStart === 0) autoStart = now;
+    autoFrames++;
+    if (now - autoStart >= GRAPHICS.autoWindow * 1000) {
+      if ((autoFrames * 1000) / (now - autoStart) < GRAPHICS.autoMinFps) {
+        autoLowered = true;
+        applyGraphics();
+      }
+      autoFrames = 0;
+      autoStart = now;
+    }
+  }
+  // 설정·버튼 편집 중: 연습·봇 경기는 멈춘다(온라인은 계속, 입력만 없음)
+  const frozen = (settingsOpen || buttonEditor.isOpen) && !net;
+  acc = frozen ? 0 : acc + elapsed;
   let steps = 0;
   while (acc >= STEP && steps < 8) {
     tick(STEP);
@@ -708,7 +791,13 @@ function frame(now: number): void {
   const targetFov = fullZoom ? (2 * Math.atan(Math.tan((VIEW.fovY * Math.PI) / 360) / visualZoom) * 180) / Math.PI : VIEW.fovY;
   shownFov += (targetFov - shownFov) * (1 - Math.exp(-elapsed / 0.08));
   const fov = shownFov;
-  controls.lookScale = zoom ? 1 / zoom : 1;
+  controls.lookScale = zoom ? settings.value.scopeSens / zoom : 1;
+  // 에임 어시스트(F2-6): 조준선이 보이는 상대 몸 위면 드래그 감도를 낮춘다(화면 전용)
+  controls.assist = 1;
+  if (settings.value.aimAssist && m && worlds && p.alive) {
+    const foes = m.bots.filter((b) => b.team === 'them').map((b) => b.p);
+    if (aimOnTarget(worlds.world, p.x, p.y + eyeHeight(p), p.z, controls.yaw, controls.pitch, foes, AIM_ASSIST.inflate, AIM_ASSIST.maxRange)) controls.assist = AIM_ASSIST.slow;
+  }
   // 봇 위치 보간
   const poses = new Map<number, BotPose>();
   if (m) {
