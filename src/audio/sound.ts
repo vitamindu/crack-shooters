@@ -133,7 +133,7 @@ export class SoundEngine {
     o.stop(t + dur + 0.02);
   }
 
-  shot(cls: WeaponClass, pos: Pos | null): void {
+  shot(cls: WeaponClass, pos: Pos | null, preset: 'default' | 'funky_cyber' = 'default'): void {
     if (!this.ready || cls === 'knife') return;
     const v = SHOT[cls];
     if (pos) {
@@ -144,9 +144,46 @@ export class SoundEngine {
     const d = this.out(pos, v.dur);
     if (!d) return;
     const t = this.ctx!.currentTime;
+    if (preset === 'funky_cyber') {
+      this.funkyCyberShot(d, t, v.gain);
+      return;
+    }
     this.noiseBurst(d, t, v.dur, v.gain, 'lowpass', v.lp);
     this.noiseBurst(d, t, 0.03, v.gain * 0.6, 'highpass', 4000);
     this.tone(d, t, v.dur * 0.8, v.gain * 0.9, v.thump, v.thump * 0.4);
+  }
+
+  /** 펑키한 사이버틱 총성: 펀치 서브 킥 + 오토와(wah) 공명 신스 펄스 + 디지털 하이 어택 */
+  private funkyCyberShot(dest: AudioNode, t: number, gain: number): void {
+    const ctx = this.ctx!;
+    // 연사할 때 그루비한 리듬감이 살도록 미세 피치 지터(±2.5%)
+    const jitter = 0.975 + ((t * 137) % 0.05);
+
+    // 1) 묵직한 펀치 서브 킥
+    this.tone(dest, t, 0.095, gain * 0.85, 210 * jitter, 48, 'sine');
+
+    // 2) 펑키 오토와(wah) 공명 신스 펄스 (sawtooth → 공명 bandpass 스윕)
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(340 * jitter, t);
+    osc.frequency.exponentialRampToValueAtTime(145 * jitter, t + 0.11);
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 4.6;
+    bp.frequency.setValueAtTime(2400 * jitter, t);
+    bp.frequency.exponentialRampToValueAtTime(520 * jitter, t + 0.085);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain * 0.72, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    osc.connect(bp).connect(g).connect(dest);
+    osc.start(t);
+    osc.stop(t + 0.13);
+
+    // 3) 사이버 옥타브 칩 하모닉 + 크리스프 디지털 크랙
+    this.tone(dest, t, 0.055, gain * 0.34, 880 * jitter, 320 * jitter, 'triangle');
+    this.noiseBurst(dest, t, 0.028, gain * 0.48, 'highpass', 4800, 1.2);
   }
 
   swing(): void {

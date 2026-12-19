@@ -394,12 +394,40 @@
   color: rgb(236 232 225 / 75%);
 }
 
-/* 설정 버튼(§F-2 F2-2) */
-#menu .menu-settings {
+/* 하단 무기고 · 설정 버튼 */
+#menu .menu-footer-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-top: 10px;
+}
+
+#menu .menu-armory {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 2px;
+  border: 1px solid rgb(232 62 212 / 55%);
+  background: linear-gradient(110deg, rgb(217 38 196 / 22%), rgb(6 214 230 / 20%));
+  font-size: 14px;
+  font-weight: 800;
+  color: #f8fafc;
+  cursor: pointer;
+}
+
+#menu .menu-armory .ma-dot {
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #f032d2, #2cf2ff);
+  box-shadow: 0 0 8px rgb(44 242 255 / 70%);
+}
+
+#menu .menu-settings {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 8px 12px;
   border-radius: 2px;
   border: 1px solid rgb(236 232 225 / 20%);
@@ -408,7 +436,6 @@
   font-weight: 700;
   color: rgb(236 232 225 / 85%);
   cursor: pointer;
-  align-self: flex-start;
 }
 #menu .menu-settings svg { width: 18px; height: 18px; }
 

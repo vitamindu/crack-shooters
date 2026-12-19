@@ -1,6 +1,7 @@
 /** HUD: 탄약, 명중 표시, 피해 숫자, 조준점 퍼짐, 스코프, 섬광, 연습용 무기 선택 창 */
 import { DESIGN_HEIGHT } from '../config';
 import { DUMMY } from '../data/practice';
+import type { SkinAdsReticle } from '../data/skins';
 import { WEAPONS, WEAPON_ORDER, type WeaponClass, type WeaponId } from '../data/weapons';
 import type { DesignFit } from './layout';
 import { Crosshair } from './crosshair';
@@ -9,6 +10,28 @@ import { setText } from './dom';
 
 const CLASS_NAME: Record<WeaponClass, string> = {
   pistol: '권총', rifle: '소총', smg: 'SMG', sniper: '저격', shotgun: '샷건', knife: '근접',
+};
+
+/** 스킨별 소총 ADS 홀로그래픽 레티클 SVG */
+export const ADS_RETICLE_SVG: Record<SkinAdsReticle, string> = {
+  default: `<svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" data-reticle="default" aria-hidden="true">
+    <path d="M36 22 A 46 46 0 0 0 36 98" stroke="#111111" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M84 22 A 46 46 0 0 1 84 98" stroke="#111111" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M31 32 A 39 39 0 0 0 31 88" stroke="rgba(17,17,17,0.55)" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M89 32 A 39 39 0 0 1 89 88" stroke="rgba(17,17,17,0.55)" stroke-width="1.3" stroke-linecap="round"/>
+    <line x1="12" y1="60" x2="22" y2="60" stroke="#111111" stroke-width="2.2" stroke-linecap="round"/>
+    <line x1="98" y1="60" x2="108" y2="60" stroke="#111111" stroke-width="2.2" stroke-linecap="round"/>
+  </svg>`,
+  neon_punk: `<svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" data-reticle="neon_punk" aria-hidden="true">
+    <path d="M38 20 L20 38 L20 82 L38 100" stroke="#f032d2" stroke-width="2.8" stroke-linecap="square" stroke-linejoin="miter"/>
+    <path d="M82 20 L100 38 L100 82 L82 100" stroke="#2cf2ff" stroke-width="2.8" stroke-linecap="square" stroke-linejoin="miter"/>
+    <path d="M41 31 L29 43 L29 77 L41 89" stroke="#2cf2ff" stroke-width="1.4" opacity="0.85"/>
+    <path d="M79 31 L91 43 L91 77 L79 89" stroke="#f032d2" stroke-width="1.4" opacity="0.85"/>
+    <line x1="10" y1="60" x2="20" y2="60" stroke="#f0c252" stroke-width="2.4"/>
+    <line x1="100" y1="60" x2="110" y2="60" stroke="#f0c252" stroke-width="2.4"/>
+    <line x1="60" y1="14" x2="60" y2="23" stroke="#f0c252" stroke-width="2.0"/>
+    <line x1="60" y1="97" x2="60" y2="106" stroke="#f0c252" stroke-width="2.0"/>
+  </svg>`,
 };
 
 /** 화면 효과 시간(화면 전용) */
@@ -42,6 +65,8 @@ export class Hud {
   private hitmark: HTMLDivElement;
   private hitLeft = 0;
   private scope: HTMLDivElement;
+  private scopeHolo: HTMLDivElement;
+  private scopeReticle: SkinAdsReticle = 'default';
   private flash: HTMLDivElement;
   private nums: FloatNum[] = [];
   private numLayer: HTMLDivElement;
@@ -57,15 +82,8 @@ export class Hud {
     this.scope = div(document.body, 'scope-overlay hidden');
     div(this.scope, 'scope-line scope-h');
     div(this.scope, 'scope-line scope-v');
-    const holo = div(this.scope, 'scope-holo');
-    holo.innerHTML = `<svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <path d="M36 22 A 46 46 0 0 0 36 98" stroke="#111111" stroke-width="2.6" stroke-linecap="round"/>
-      <path d="M84 22 A 46 46 0 0 1 84 98" stroke="#111111" stroke-width="2.6" stroke-linecap="round"/>
-      <path d="M31 32 A 39 39 0 0 0 31 88" stroke="rgba(17,17,17,0.55)" stroke-width="1.3" stroke-linecap="round"/>
-      <path d="M89 32 A 39 39 0 0 1 89 88" stroke="rgba(17,17,17,0.55)" stroke-width="1.3" stroke-linecap="round"/>
-      <line x1="12" y1="60" x2="22" y2="60" stroke="#111111" stroke-width="2.2" stroke-linecap="round"/>
-      <line x1="98" y1="60" x2="108" y2="60" stroke="#111111" stroke-width="2.2" stroke-linecap="round"/>
-    </svg>`;
+    this.scopeHolo = div(this.scope, 'scope-holo');
+    this.scopeHolo.innerHTML = ADS_RETICLE_SVG.default;
     div(this.scope, 'scope-dot');
     this.flash = div(document.body, 'flash-overlay');
     // 스코프·섬광은 HUD보다 아래, 입력층보다 위에 둔다
@@ -165,10 +183,15 @@ export class Hud {
   }
 
   /** 스코프 원 위의 조준선(원 크기는 화면 높이 비율). null이면 숨긴다 */
-  setScope(style: 'sniper' | 'full' | null, size: number): void {
+  setScope(style: 'sniper' | 'full' | null, size: number, reticle: SkinAdsReticle = 'default'): void {
     this.scope.classList.toggle('hidden', style === null);
     if (!style) return;
     this.scope.dataset.style = style;
+    this.scope.dataset.reticle = reticle;
+    if (reticle !== this.scopeReticle) {
+      this.scopeReticle = reticle;
+      this.scopeHolo.innerHTML = ADS_RETICLE_SVG[reticle];
+    }
     this.scope.style.width = this.scope.style.height = `${(size * 100).toFixed(2)}vh`;
   }
 

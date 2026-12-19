@@ -1,5 +1,6 @@
 /** 1인칭 무기 장면: 월드와 따로 그려 벽에 파묻히지 않게 한다. 반동·재장전·교체·걷기 흔들림·폭탄 설치 동작 */
 import * as THREE from 'three';
+import { equippedSkinFor, WEAPON_SKINS, type EquippedSkins, type SkinId, type SkinMuzzleStyle } from '../data/skins';
 import { WEAPONS, type WeaponId } from '../data/weapons';
 import type { PlayerState } from '../game/player';
 import { currentWeapon, type Loadout } from '../game/weapons';
@@ -40,21 +41,74 @@ function bump(t: number, a: number, b: number): number {
   return u > 0 && u < 1 ? Math.sin(u * Math.PI) : 0;
 }
 
-function flashTexture(): THREE.Texture {
+const flashTexCache = new Map<SkinMuzzleStyle, THREE.Texture>();
+function flashTexture(style: SkinMuzzleStyle): THREE.Texture {
+  const cached = flashTexCache.get(style);
+  if (cached) return cached;
   const c = document.createElement('canvas');
-  c.width = c.height = 64;
+  const size = style === 'neon_punk' ? 128 : 64;
+  c.width = c.height = size;
   const g = c.getContext('2d')!;
-  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.3, 'rgba(150,200,255,0.9)');
-  grad.addColorStop(1, 'rgba(59,130,246,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
+  const half = size / 2;
+  if (style === 'neon_punk') {
+    // 외곽 마젠타 네온 글로우
+    const outer = g.createRadialGradient(half, half, 0, half, half, half);
+    outer.addColorStop(0, 'rgba(255,255,255,1)');
+    outer.addColorStop(0.22, 'rgba(72,248,255,0.95)');
+    outer.addColorStop(0.52, 'rgba(244,44,214,0.75)');
+    outer.addColorStop(1, 'rgba(217,38,196,0)');
+    g.fillStyle = outer;
+    g.fillRect(0, 0, size, size);
+
+    // 4각 사이버 스타 플레어(시안·마젠타 교차)
+    g.save();
+    g.translate(half, half);
+    const rays = [
+      { angle: 0, len: half * 0.96, w: 9, color: 'rgba(255, 62, 224, 0.92)' },
+      { angle: Math.PI / 2, len: half * 0.96, w: 9, color: 'rgba(255, 62, 224, 0.92)' },
+      { angle: Math.PI / 4, len: half * 0.72, w: 7, color: 'rgba(56, 246, 255, 0.92)' },
+      { angle: (Math.PI * 3) / 4, len: half * 0.72, w: 7, color: 'rgba(56, 246, 255, 0.92)' },
+    ];
+    for (const r of rays) {
+      g.save();
+      g.rotate(r.angle);
+      g.fillStyle = r.color;
+      g.beginPath();
+      g.moveTo(-r.len, 0);
+      g.lineTo(0, -r.w);
+      g.lineTo(r.len, 0);
+      g.lineTo(0, r.w);
+      g.closePath();
+      g.fill();
+      g.restore();
+    }
+    // 중심 화이트-골드 코어
+    const core = g.createRadialGradient(0, 0, 0, 0, 0, 18);
+    core.addColorStop(0, 'rgba(255,255,255,1)');
+    core.addColorStop(0.6, 'rgba(255,232,140,0.85)');
+    core.addColorStop(1, 'rgba(255,232,140,0)');
+    g.fillStyle = core;
+    g.beginPath();
+    g.arc(0, 0, 18, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  } else {
+    const grad = g.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.3, 'rgba(150,200,255,0.9)');
+    grad.addColorStop(1, 'rgba(59,130,246,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  flashTexCache.set(style, tex);
+  return tex;
 }
 
 export interface ViewModelPose {
   weapon: WeaponId;
+  skin?: SkinId;
   reloading: boolean;
   /** 꺼내는 중 남은 비율 0..1 */
   equipFrac: number;
@@ -83,9 +137,12 @@ export class ViewModel {
   private holder = new THREE.Group();
   private bombHolder = new THREE.Group();
   private bombModel: THREE.Group | null = null;
-  private models = new Map<WeaponId, THREE.Group>();
-  private current: WeaponId | null = null;
+  private models = new Map<string, THREE.Group>();
+  private currentKey: string | null = null;
+  /** 지금 손에 보이는 무기(교체 중 내리는 동안은 이전 무기) */
+  private currentWeapon: WeaponId | null = null;
   private flash: THREE.Sprite;
+  private flashStyle: SkinMuzzleStyle = 'default';
   private flashLeft = 0;
   private kick = 0;
   private kickTarget = 0;
@@ -120,7 +177,7 @@ export class ViewModel {
     this.bombHolder.visible = false;
     this.camera.add(this.holder, this.bombHolder);
     this.scene.add(this.camera);
-    this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTexture('default'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     this.flash.scale.set(0.16, 0.16, 1);
     this.flash.visible = false;
     for (let i = 0; i < CASINGS; i++) {
@@ -134,12 +191,16 @@ export class ViewModel {
     }
   }
 
+  private shown(): THREE.Group | undefined {
+    return this.currentKey ? this.models.get(this.currentKey) : undefined;
+  }
+
   private rig(): GunRig | null {
-    return this.current ? (this.model(this.current).userData.rig as GunRig) : null;
+    return (this.shown()?.userData.rig as GunRig | undefined) ?? null;
   }
 
   private partOf(name: string): THREE.Object3D | undefined {
-    return this.current ? this.model(this.current).getObjectByName(name) : undefined;
+    return this.shown()?.getObjectByName(name);
   }
 
   /** 배출구에서 탄피를 오른쪽 위로 튕긴다(카메라 좌표) */
@@ -185,11 +246,12 @@ export class ViewModel {
     return this.bombModel;
   }
 
-  private model(id: WeaponId): THREE.Group {
-    let m = this.models.get(id);
+  private model(id: WeaponId, skin: SkinId = 'default'): THREE.Group {
+    const key = `${id}:${skin}`;
+    let m = this.models.get(key);
     if (!m) {
-      m = buildViewModel(id, WEAPONS[id].cls);
-      this.models.set(id, m);
+      m = buildViewModel(id, WEAPONS[id].cls, skin);
+      this.models.set(key, m);
     }
     return m;
   }
@@ -198,14 +260,15 @@ export class ViewModel {
    * 모든 무기·폭탄 모델을 미리 만들어 숨겨 둔다(셰이더를 경기 시작 때 한꺼번에 만들려고).
    * 처음 줍거나 사거나 폭탄을 들 때 화면이 멈추지 않게 한다.
    */
-  prepareAll(): void {
+  prepareAll(equipped?: EquippedSkins): void {
     // 숨기면 셰이더 미리 만들기(compile)가 건너뛴다: 보이게 두되 카메라 뒤 멀리 둔다
     const spare = new THREE.Group();
     spare.position.set(0, 0, 8);
     spare.scale.setScalar(SCALE);
     this.camera.add(spare);
     for (const id of Object.keys(WEAPONS) as WeaponId[]) {
-      const m = this.model(id);
+      const skin = equipped ? equippedSkinFor(equipped, id).id : 'default';
+      const m = this.model(id, skin);
       if (!m.parent) spare.add(m);
     }
     this.ensureBomb();
@@ -213,7 +276,8 @@ export class ViewModel {
 
   fire(): void {
     this.kickTarget = 1;
-    this.flashLeft = 0.05;
+    this.flashLeft = this.flashStyle === 'neon_punk' ? 0.065 : 0.05;
+    (this.flash.material as THREE.SpriteMaterial).rotation = Math.random() * Math.PI * 2;
     const rig = this.rig();
     if (!rig) return;
     if (rig.cycle === 'auto' || rig.cycle === 'slide') {
@@ -233,7 +297,7 @@ export class ViewModel {
 
   /** 총구의 월드 위치(예광 시작점): 월드 카메라 기준으로 환산 */
   muzzleWorld(worldCamera: THREE.Camera, out: THREE.Vector3): THREE.Vector3 {
-    const m = this.current ? this.models.get(this.current)?.getObjectByName('muzzle') : undefined;
+    const m = this.currentKey ? this.models.get(this.currentKey)?.getObjectByName('muzzle') : undefined;
     if (!m) return out.copy(worldCamera.position);
     this.camera.updateMatrixWorld(true);
     m.getWorldPosition(out);
@@ -243,13 +307,19 @@ export class ViewModel {
   }
 
   update(pose: ViewModelPose, worldCamera: THREE.Camera, aspect: number, dt: number): void {
-    // 교체(§H1-6): 꺼내는 시간 앞부분은 이전 총을 내리고, 그다음 새 총으로 바꿔 올린다
+    // 교체(§H1-6): 꺼내는 시간 앞부분은 이전 총을 내리고, 그다음 새 총으로 바꿔 올린다(스킨만 바뀌면 바로)
+    const skin: SkinId = pose.skin ?? 'default';
+    const key = `${pose.weapon}:${skin}`;
     const e = pose.equipFrac;
-    const lowering = pose.weapon !== this.current && this.current !== null && pose.visible && e > 1 - SWAP_SPLIT;
-    if (pose.weapon !== this.current && !lowering) {
-      if (this.current) this.holder.remove(this.model(this.current));
-      this.current = pose.weapon;
-      const m = this.model(pose.weapon);
+    const lowering = key !== this.currentKey && this.currentWeapon !== pose.weapon && this.currentKey !== null && pose.visible && e > 1 - SWAP_SPLIT;
+    if (key !== this.currentKey && !lowering) {
+      if (this.currentKey) {
+        const prev = this.models.get(this.currentKey);
+        if (prev) this.holder.remove(prev);
+      }
+      this.currentKey = key;
+      this.currentWeapon = pose.weapon;
+      const m = this.model(pose.weapon, skin);
       this.holder.add(m);
       m.getObjectByName('muzzle')?.add(this.flash);
       this.cycleT = -1;
@@ -258,6 +328,15 @@ export class ViewModel {
     // 내리는 정도(0..1): 이전 총은 앞부분 동안 내려가고, 새 총은 나머지 동안 올라온다
     const down = lowering ? span(1 - e, 0, SWAP_SPLIT) : span(e, 0, 1 - SWAP_SPLIT);
     const downS = smooth(down);
+    const muzzleStyle = WEAPON_SKINS[skin].muzzleStyle;
+    if (muzzleStyle !== this.flashStyle) {
+      this.flashStyle = muzzleStyle;
+      const mat = this.flash.material as THREE.SpriteMaterial;
+      mat.map = flashTexture(muzzleStyle);
+      mat.needsUpdate = true;
+      const s = muzzleStyle === 'neon_punk' ? 0.25 : 0.16;
+      this.flash.scale.set(s, s, 1);
+    }
     this.camera.position.copy(worldCamera.position);
     this.camera.quaternion.copy(worldCamera.quaternion);
     this.camera.aspect = aspect;
@@ -530,15 +609,22 @@ export interface ViewModelSource {
  * 1인칭 뷰모델 포즈 결정: 본인이 살아 있으면 본인, 죽은 뒤 아군을 관전 중이면 아군의 무기와 손을 표시한다.
  * 관전할 아군도 없으면 숨긴다(탑뷰 관전).
  */
-export function resolveViewModelPose(self: ViewModelSource, ally: ViewModelSource | null): ViewModelPose {
-  const src = self.p.alive ? self : ally;
+export function resolveViewModelPose(
+  self: ViewModelSource,
+  ally: ViewModelSource | null,
+  equipped?: EquippedSkins,
+): ViewModelPose {
+  const isSelf = self.p.alive;
+  const src = isSelf ? self : ally;
   const target = src ?? self;
   const w = currentWeapon(target.loadout);
   const def = WEAPONS[w.id];
   const scoped = target.loadout.scopeLevel > 0;
   const ads = scoped && def.scopeStyle === 'full';
+  const skin: SkinId = isSelf && equipped ? equippedSkinFor(equipped, w.id).id : 'default';
   return {
     weapon: w.id,
+    skin,
     reloading: w.reloading,
     equipFrac: def.equipTime > 0 ? target.loadout.equipLeft / def.equipTime : 0,
     speed: Math.hypot(target.p.vx, target.p.vz),

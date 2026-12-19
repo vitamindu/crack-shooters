@@ -35,7 +35,9 @@ import { WorldEffects } from './render/effects';
 import { lobbyCameraPose } from './render/lobby-backdrop';
 import { createGameView, type CameraPose } from './render/scene';
 import { StepSmoother } from './render/step-smoother';
+import { equippedSkinFor, loadEquippedSkins, saveEquippedSkins } from './data/skins';
 import { resolveViewModelPose, ViewModel } from './render/viewmodel';
+import { ArmoryScreen } from './ui/armory-screen';
 import { waitForFirstTouch } from './ui/boot';
 import { decorateBootScreen } from './ui/boot-screen';
 import { Hud } from './ui/hud';
@@ -149,6 +151,24 @@ const settingsScreen = new SettingsScreen(settings, {
   },
   onEditButtons: () => buttonEditor.open(),
   onClick: () => sound.click(),
+});
+let equippedSkins = loadEquippedSkins();
+const armoryScreen = new ArmoryScreen({
+  getEquipped: () => equippedSkins,
+  onEquip: (weapon, skin) => {
+    equippedSkins = { ...equippedSkins, [weapon]: skin };
+    saveEquippedSkins(equippedSkins);
+    sound.click();
+    needWarm = true;
+  },
+  onPreviewSound: (weapon, skin) => {
+    sound.shot(WEAPONS[weapon].cls, null, skin.soundPreset);
+  },
+});
+menu.armoryButton.addEventListener('pointerup', (e) => {
+  e.stopPropagation();
+  sound.click();
+  armoryScreen.open('viper');
 });
 menu.settingsButton.addEventListener('pointerup', (e) => {
   e.stopPropagation();
@@ -599,13 +619,14 @@ function handle(e: MatchEvent): void {
   const m = match();
   switch (e.type) {
     case 'shot': {
+      const skin = equippedSkinFor(equippedSkins, e.weapon);
       viewModel.fire();
-      sound.shot(WEAPONS[e.weapon].cls, null);
+      sound.shot(WEAPONS[e.weapon].cls, null, skin.soundPreset);
       viewModel.muzzleWorld(view.camera, muzzle);
       e.pellets.forEach((pl, i) => {
         for (const h of pl.holes) effects.addImpact(h.point, h.normal);
         if (pl.normal) effects.addImpact(pl.end, pl.normal);
-        if (e.tracer && i === 0) effects.addTracer(muzzle, pl.end);
+        if (e.tracer && i === 0) effects.addTracer(muzzle, pl.end, false, skin.tracerColor);
       });
       break;
     }
@@ -619,6 +640,8 @@ function handle(e: MatchEvent): void {
       sound.hit(head, e.killed);
       if (e.killed) {
         killStreak += 1;
+        const activeSkin = equippedSkinFor(equippedSkins, currentWeapon(st.loadout).id);
+        killBanner.setSkin(activeSkin.killBanner);
         killBanner.show(killStreak, head);
       }
       if (m) botsView.flashHit(e.targetId);
@@ -977,18 +1000,19 @@ function frame(now: number): void {
   const vmPose = resolveViewModelPose(
     { p, loadout: l, plantingProgress: plantingNow ? m.bomb.plantProgress / BOMB_MODE.plantTime : null },
     ally ? { p: ally.p, loadout: ally.loadout, plantingProgress: allyPlanting ? m.bomb.plantProgress / BOMB_MODE.plantTime : null } : null,
+    equippedSkins,
   );
   viewModel.update(vmPose, view.camera, window.innerWidth / Math.max(1, window.innerHeight), elapsed);
   if (needWarm) {
     needWarm = false;
-    viewModel.prepareAll();
+    viewModel.prepareAll(equippedSkins);
     view.warm({ scene: viewModel.scene, camera: viewModel.camera });
   }
   view.render({ scene: viewModel.scene, camera: viewModel.camera }, zoom && !fullZoom ? { zoom, size: def.scopeSize } : null);
 
   hud.setWeapon(w.id, w.mag, w.reserve, w.reloading);
   hud.setSpread(currentSpread(l, p), fov, p.alive && !scoped && def.cls !== 'knife');
-  hud.setScope(zoom ? def.scopeStyle : null, def.scopeSize);
+  hud.setScope(zoom ? def.scopeStyle : null, def.scopeSize, equippedSkinFor(equippedSkins, w.id).adsReticle);
   hud.setFlash(Math.min(1, st.flashLeft / 0.7));
   hud.update(elapsed);
   killBanner.update(elapsed);

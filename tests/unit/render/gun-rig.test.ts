@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // 나뭇결 텍스처는 캔버스가 필요하다(테스트 환경에는 없다)
-vi.mock('../../../src/render/textures', () => ({ woodGrainTexture: () => null }));
+vi.mock('../../../src/render/textures', () => ({ woodGrainTexture: () => null, neonPunkTexture: () => null, neonPunkMagTexture: () => null }));
 import { WEAPONS, type WeaponId } from '../../../src/data/weapons';
 import { buildViewModel, type GunRig } from '../../../src/render/models/weapons';
 
@@ -16,6 +16,11 @@ describe('1인칭 총 모델 부품(§H1-5, §H1-6)', () => {
       if (id !== 'breacher') expect(g.getObjectByName('mag')).toBeTruthy();
     });
   }
+
+  it('바이퍼 네온 펑크 스킨도 같은 부품을 가진다', () => {
+    const g = buildViewModel('viper', 'rifle', 'neon_punk');
+    for (const name of ['muzzle', 'eject', 'bolt', 'mag', 'leftArm']) expect(g.getObjectByName(name), name).toBeTruthy();
+  });
 
   it('움직이는 방식: 볼트액션·펌프·권총 슬라이드·연사', () => {
     const cycle = (id: WeaponId) => (buildViewModel(id, WEAPONS[id].cls).userData.rig as GunRig).cycle;

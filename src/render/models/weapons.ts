@@ -3,8 +3,9 @@
  * 반환 그룹에는 총구 위치를 나타내는 'muzzle' 자식이 있다.
  */
 import * as THREE from 'three';
+import type { SkinId } from '../../data/skins';
 import type { WeaponClass, WeaponId } from '../../data/weapons';
-import { woodGrainTexture } from '../textures';
+import { neonPunkMagTexture, neonPunkTexture, woodGrainTexture } from '../textures';
 
 const GUNMETAL = new THREE.MeshStandardMaterial({ color: 0x5c6673, metalness: 0.3, roughness: 0.42 });
 const DARK_METAL = new THREE.MeshStandardMaterial({ color: 0x353c45, metalness: 0.28, roughness: 0.48 });
@@ -21,6 +22,13 @@ const SKIN = new THREE.MeshStandardMaterial({ color: 0xd8a380, metalness: 0.0, r
 const SLEEVE = new THREE.MeshStandardMaterial({ color: 0x263c59, metalness: 0.04, roughness: 0.88 });
 const CUFF = new THREE.MeshStandardMaterial({ color: 0x1c222b, metalness: 0.08, roughness: 0.78 });
 
+// 네온 펑크 시그니처 스킨 전용 재질
+const NP_CARBON = new THREE.MeshStandardMaterial({ color: 0x171a22, metalness: 0.32, roughness: 0.42 });
+const NP_WHITE = new THREE.MeshStandardMaterial({ color: 0xeef3fa, metalness: 0.22, roughness: 0.34 });
+const NP_GOLD = new THREE.MeshStandardMaterial({ color: 0xe8b852, emissive: 0x3a2606, metalness: 0.78, roughness: 0.24 });
+const NP_CYAN_GLOW = new THREE.MeshStandardMaterial({ color: 0x5ef8ff, emissive: 0x16d9f5, emissiveIntensity: 1.4, metalness: 0.1, roughness: 0.2 });
+const NP_MAGENTA_GLOW = new THREE.MeshStandardMaterial({ color: 0xff5ce6, emissive: 0xd91eb8, emissiveIntensity: 1.25, metalness: 0.1, roughness: 0.22 });
+
 let woodMatCache: THREE.MeshStandardMaterial | null = null;
 function woodMat(): THREE.MeshStandardMaterial {
   if (!woodMatCache) {
@@ -31,6 +39,34 @@ function woodMat(): THREE.MeshStandardMaterial {
     });
   }
   return woodMatCache;
+}
+
+let npBodyMatCache: THREE.MeshStandardMaterial | null = null;
+function npBodyMat(): THREE.MeshStandardMaterial {
+  if (!npBodyMatCache) {
+    npBodyMatCache = new THREE.MeshStandardMaterial({
+      map: neonPunkTexture(),
+      emissive: 0x2a0c38,
+      emissiveIntensity: 0.45,
+      metalness: 0.34,
+      roughness: 0.32,
+    });
+  }
+  return npBodyMatCache;
+}
+
+let npMagMatCache: THREE.MeshStandardMaterial | null = null;
+function npMagMat(): THREE.MeshStandardMaterial {
+  if (!npMagMatCache) {
+    npMagMatCache = new THREE.MeshStandardMaterial({
+      map: neonPunkMagTexture(),
+      emissive: 0x38083a,
+      emissiveIntensity: 0.4,
+      metalness: 0.28,
+      roughness: 0.34,
+    });
+  }
+  return npMagMatCache;
 }
 
 function box(
@@ -235,6 +271,87 @@ function buildViper(g: THREE.Group): Built {
   gripAndTrigger(g, wood, 0.05, -0.04);
   leftSupportArm(part(g, 'leftArm'), -0.012, -0.044, -0.24);
   return { muzzleZ: -0.6, muzzleY: 0.006, cycle: 'auto', travel: 0.03 };
+}
+
+/**
+ * 바이퍼 네온 펑크 스킨: 마젠타→시안 홀로 리시버 + 골드 육각 핸드가드 + 화이트 각진 트림 +
+ * 시안 네온 발광 라인 + 톱니 버트패드 오픈 프레임 스톡 + 곡선 마젠타 탄창.
+ */
+function buildViperNeonPunk(g: THREE.Group): Built {
+  const body = npBodyMat();
+  const mag = npMagMat();
+
+  // 리시버 본체(마젠타↔시안 홀로 그라데이션) + 카본/화이트 상단 프레임
+  box(g, body, 0.058, 0.064, 0.255, 0, -0.006, -0.02);
+  box(g, NP_CARBON, 0.054, 0.024, 0.245, 0, 0.032, -0.016);
+  // 상단 화이트 엣지 레일 & 마젠타·시안 듀얼 홀로 배지(1인칭 시야 중앙 상단 포인트)
+  box(g, NP_WHITE, 0.044, 0.009, 0.23, 0, 0.046, -0.014);
+  box(g, NP_MAGENTA_GLOW, 0.022, 0.012, 0.034, -0.008, 0.053, -0.035);
+  box(g, NP_CYAN_GLOW, 0.022, 0.012, 0.034, 0.008, 0.053, 0.002);
+  // 측면 골드 회로 라인 & 시안 발광 슬릿
+  box(g, NP_GOLD, 0.062, 0.008, 0.16, 0, 0.024, 0.005);
+  box(g, NP_CYAN_GLOW, 0.061, 0.006, 0.14, 0, 0.036, -0.035);
+  // 우측 장전 손잡이(쏠 때 뒤로 튄다) & 골드 셀렉터 + 배출구
+  box(part(g, 'bolt'), NP_GOLD, 0.026, 0.012, 0.02, 0.04, 0.018, -0.05);
+  ejectionPort(g, 0.03, 0.012, -0.02, 0.055);
+  box(g, NP_CARBON, 0.008, 0.012, 0.072, 0.032, 0.002, 0.012, 0.08);
+  // 후방 가늠자 블록(카본 + 시안 포인트)
+  box(g, NP_CARBON, 0.042, 0.022, 0.052, 0, 0.046, -0.148);
+  box(g, NP_CYAN_GLOW, 0.016, 0.006, 0.02, 0, 0.059, -0.148);
+
+  // 각진 사이버 핸드가드(매트 블랙 하단 + 화이트 상단 프레임 + 브러시드 골드 육각 아머 3연속)
+  box(g, NP_CARBON, 0.056, 0.05, 0.19, 0, -0.006, -0.255);
+  box(g, NP_WHITE, 0.048, 0.026, 0.18, 0, 0.03, -0.252);
+  // 골드 육각 스타일 측면 아머 플레이트 3개(좌/우) + 하단 골드 스트립
+  for (let i = 0; i < 3; i++) {
+    const z = -0.195 - i * 0.054;
+    box(g, NP_GOLD, 0.062, 0.024, 0.036, 0, 0.014, z, 0, 0, 0);
+    box(g, NP_CARBON, 0.064, 0.008, 0.012, 0, 0.014, z - 0.024);
+  }
+  box(g, NP_GOLD, 0.06, 0.01, 0.17, 0, -0.022, -0.255);
+  // 핸드가드 내부 시안 네온 발광 코어 & 전방 시안 팁
+  box(g, NP_CYAN_GLOW, 0.052, 0.008, 0.165, 0, 0.044, -0.255);
+  box(g, NP_CYAN_GLOW, 0.032, 0.012, 0.024, 0, -0.014, -0.352);
+  // 핸드가드 전방 화이트 칼라
+  box(g, NP_WHITE, 0.058, 0.054, 0.016, 0, 0.008, -0.348);
+
+  // 날렵한 카본 총열 + 다중 슬롯 사이버 컴펜세이터 + 화이트/시안 앞 가늠쇠
+  cylZ(g, NP_CARBON, 0.012, 0.013, 0.24, 8, 0, 0.006, -0.45);
+  cylZ(g, NP_WHITE, 0.009, 0.009, 0.11, 8, 0, 0.03, -0.39);
+  // 다중 슬롯 컴펜세이터
+  box(g, NP_CARBON, 0.024, 0.024, 0.095, 0, 0.006, -0.56);
+  for (let i = 0; i < 3; i++) {
+    box(g, NP_CYAN_GLOW, 0.026, 0.006, 0.01, 0, 0.006, -0.53 - i * 0.024);
+  }
+  // 전방 각진 가늠쇠 프레임(화이트 외곽 + 시안 포스트)
+  box(g, NP_CARBON, 0.02, 0.052, 0.028, 0, 0.03, -0.46, -0.26);
+  box(g, NP_WHITE, 0.007, 0.026, 0.014, -0.009, 0.054, -0.465);
+  box(g, NP_WHITE, 0.007, 0.026, 0.014, 0.009, 0.054, -0.465);
+  box(g, NP_CYAN_GLOW, 0.004, 0.018, 0.005, 0, 0.052, -0.465);
+
+  // 다단 곡선 바나나 탄창(마젠타 네온 펑크 텍스처 + 골드 하단 캡)
+  const magPart = part(g, 'mag');
+  curvedMag(magPart, mag, 0, -0.04, -0.095, 0.035, 0.06, 4, 0.042, 0.14, 0.14);
+  box(magPart, NP_GOLD, 0.038, 0.014, 0.062, 0, -0.195, -0.158, 0.42);
+
+  // 오픈 프레임 사이버 개머리판(카본 상/하 빔 + 하단 시안 네온 발광 + 골드 육각 인레이 + 실버 톱니 버트패드)
+  box(g, NP_CARBON, 0.044, 0.03, 0.21, 0, 0.006, 0.2, -0.06);
+  box(g, NP_CARBON, 0.038, 0.02, 0.19, 0, -0.046, 0.205, 0.14);
+  box(g, NP_CYAN_GLOW, 0.04, 0.007, 0.18, 0, -0.058, 0.205, 0.14);
+  box(g, NP_WHITE, 0.046, 0.007, 0.16, 0, 0.022, 0.19, -0.06);
+  box(g, NP_GOLD, 0.048, 0.022, 0.028, 0, 0.004, 0.27);
+  // 실버 톱니 버트패드(4단)
+  box(g, NP_CARBON, 0.046, 0.084, 0.02, 0, -0.024, 0.304, -0.06);
+  for (let i = 0; i < 4; i++) {
+    box(g, STEEL, 0.042, 0.012, 0.014, 0, 0.006 - i * 0.02, 0.318, 0.35);
+  }
+
+  // 카본 그립 + 골드/화이트 트리거 가드 & 시안 그립 엔드캡
+  gripAndTrigger(g, NP_CARBON, 0.05, -0.04);
+  box(g, NP_GOLD, 0.04, 0.014, 0.05, 0, -0.05, 0.056, 0.28);
+  box(g, NP_CYAN_GLOW, 0.038, 0.012, 0.048, 0, -0.125, 0.075, 0.28);
+  leftSupportArm(part(g, 'leftArm'), -0.012, -0.044, -0.24);
+  return { muzzleZ: -0.61, muzzleY: 0.008, cycle: 'auto', travel: 0.03 };
 }
 
 /** 랜서: 전술 카빈(피카티니 레일 + 도트 하우징 + 소염기 + 조절식 스톡) */
@@ -472,11 +589,11 @@ interface Built {
   shell?: boolean;
 }
 
-export function buildViewModel(id: WeaponId, cls: WeaponClass): THREE.Group {
+export function buildViewModel(id: WeaponId, cls: WeaponClass, skin: SkinId = 'default'): THREE.Group {
   const g = new THREE.Group();
   let res: Built;
 
-  if (id === 'viper') res = buildViper(g);
+  if (id === 'viper') res = skin === 'neon_punk' ? buildViperNeonPunk(g) : buildViper(g);
   else if (id === 'lancer') res = buildLancer(g);
   else if (id === 'buzz') res = buildBuzz(g);
   else if (id === 'longshot') res = buildLongshot(g);

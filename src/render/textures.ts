@@ -229,3 +229,152 @@ export function woodGrainTexture(): THREE.CanvasTexture {
   woodTexCache = tex;
   return tex;
 }
+
+let neonPunkTexCache: THREE.CanvasTexture | null = null;
+/** 네온 펑크 리시버 텍스처: 마젠타→시안 그라데이션 + 골드 회로선 + 오리지널 스트리트 펑크 스텐실 */
+export function neonPunkTexture(): THREE.CanvasTexture {
+  if (neonPunkTexCache) return neonPunkTexCache;
+  const w = 256;
+  const h = 256;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  if (g) {
+    // 1) 마젠타 → 퍼플 → 시안 대각 그라데이션
+    const grad = g.createLinearGradient(0, 0, w, h * 0.45);
+    grad.addColorStop(0, '#e024c3');
+    grad.addColorStop(0.46, '#8b2cf5');
+    grad.addColorStop(0.76, '#1498d8');
+    grad.addColorStop(1, '#12d8e8');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, w, h);
+
+    // 2) 어두운 사이버 패널 컷 & 하프톤 도트
+    g.fillStyle = 'rgba(18, 22, 32, 0.24)';
+    g.beginPath();
+    g.moveTo(0, h * 0.72);
+    g.lineTo(w * 0.45, h * 0.58);
+    g.lineTo(w, h * 0.78);
+    g.lineTo(w, h);
+    g.lineTo(0, h);
+    g.closePath();
+    g.fill();
+
+    g.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    for (let y = 18; y < h; y += 22) {
+      for (let x = 14; x < w; x += 22) {
+        if ((x + y) % 44 === 0) {
+          g.beginPath();
+          g.arc(x, y, 2.2, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+    }
+
+    // 3) 오리지널 스트리트 펑크 화이트/시안 셰브론 & 번개 스텐실
+    g.strokeStyle = 'rgba(248, 252, 255, 0.86)';
+    g.lineWidth = 4;
+    for (let i = 0; i < 3; i++) {
+      const ox = 36 + i * 22;
+      g.beginPath();
+      g.moveTo(ox, 42);
+      g.lineTo(ox + 16, 76);
+      g.lineTo(ox, 110);
+      g.stroke();
+    }
+    // 중앙 번개 아이콘
+    g.fillStyle = '#38f6ff';
+    g.beginPath();
+    g.moveTo(148, 44);
+    g.lineTo(124, 96);
+    g.lineTo(146, 96);
+    g.lineTo(132, 146);
+    g.lineTo(176, 84);
+    g.lineTo(152, 84);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 2.5;
+    g.stroke();
+
+    // 4) 브러시드 골드 기하학 배선 라인
+    g.strokeStyle = '#ecc05a';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(0, 24);
+    g.lineTo(74, 24);
+    g.lineTo(96, 46);
+    g.lineTo(w, 46);
+    g.stroke();
+
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(0, 208);
+    g.lineTo(110, 208);
+    g.lineTo(136, 184);
+    g.lineTo(w, 184);
+    g.stroke();
+
+    // 5) 대각 해치 스트라이프 포인트
+    g.fillStyle = '#ffffff';
+    for (let i = 0; i < 4; i++) {
+      const x = 186 + i * 16;
+      g.beginPath();
+      g.moveTo(x, 122);
+      g.lineTo(x + 8, 122);
+      g.lineTo(x - 4, 152);
+      g.lineTo(x - 12, 152);
+      g.closePath();
+      g.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  neonPunkTexCache = tex;
+  return tex;
+}
+
+let neonPunkMagTexCache: THREE.CanvasTexture | null = null;
+/** 네온 펑크 곡선 탄창 텍스처: 딥 마젠타-퍼플 + 시안 스텐실 + 골드/화이트 스트립 */
+export function neonPunkMagTexture(): THREE.CanvasTexture {
+  if (neonPunkMagTexCache) return neonPunkMagTexCache;
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  if (g) {
+    const grad = g.createLinearGradient(0, 0, 0, size);
+    grad.addColorStop(0, '#e326c8');
+    grad.addColorStop(0.55, '#a823db');
+    grad.addColorStop(1, '#5819a8');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+
+    // 시안 사이버 태그 스트라이프
+    g.fillStyle = 'rgba(34, 238, 255, 0.78)';
+    g.fillRect(72, 42, 112, 22);
+    g.fillRect(92, 76, 76, 14);
+    g.fillRect(64, 104, 128, 10);
+
+    // 화이트 + 골드 엣지 프레임
+    g.strokeStyle = '#f8fafc';
+    g.lineWidth = 10;
+    g.strokeRect(12, 12, size - 24, size - 24);
+    g.strokeStyle = '#eab74e';
+    g.lineWidth = 6;
+    g.beginPath();
+    g.moveTo(28, 170);
+    g.lineTo(106, 170);
+    g.lineTo(132, 198);
+    g.lineTo(228, 198);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  neonPunkMagTexCache = tex;
+  return tex;
+}
+
