@@ -699,3 +699,111 @@ html, body {
 #online .on-member.movable:active { background: rgb(255 255 255 / 22%); }
 #online .on-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: auto; }
 #online .on-start { flex: 1; }
+
+/* ---- 6단계: 구매 창, 돈·방어, 작은 버튼(§E-2) ---- */
+.shop-btn {
+  position: absolute;
+  left: 140px;
+  top: 20px;
+  padding: 10px 18px;
+  border-radius: 8px;
+  border: 2px solid rgb(255 210 120 / 85%);
+  background: rgb(120 80 10 / 45%);
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 18px;
+  pointer-events: auto;
+}
+.shop-btn.hidden, .shop-panel.hidden, .hud-money.hidden, .hud-armor.hidden, .item-btn.hidden, .shop-grid.hidden, .shop-sell.hidden { display: none; }
+.hud-money {
+  position: absolute;
+  left: 24px;
+  top: 76px;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 20px;
+  color: #ffd36a;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 80%);
+}
+.hud-armor {
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 18px;
+  color: #8fc4ff;
+  margin-left: 6px;
+}
+.shop-panel {
+  position: absolute;
+  left: 170px;
+  top: 84px;
+  width: 940px;
+  padding: 20px 24px;
+  border-radius: 14px;
+  background: rgb(14 17 22 / 94%);
+  border: 2px solid rgb(255 255 255 / 22%);
+  pointer-events: auto;
+  font-family: 'Noto Sans KR', sans-serif;
+}
+.shop-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.shop-title { font-size: 22px; color: #ffd36a; }
+.shop-tabs { display: flex; gap: 8px; }
+.shop-tab {
+  padding: 10px 22px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 8%);
+  border: 2px solid rgb(255 255 255 / 18%);
+  font-size: 18px;
+}
+.shop-tab.on { background: rgb(59 130 246 / 45%); border-color: #fff; }
+.shop-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+.shop-item {
+  position: relative;
+  padding: 10px 8px 12px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 8%);
+  border: 2px solid rgb(255 255 255 / 20%);
+  text-align: center;
+  min-height: 150px;
+}
+.shop-item:active { background: rgb(59 130 246 / 40%); }
+.shop-item.off { opacity: 0.4; }
+.shop-item.owned { opacity: 1; border-color: rgb(120 200 140 / 85%); background: rgb(60 140 70 / 25%); }
+.shop-icon { height: 52px; display: flex; align-items: center; justify-content: center; color: #e8edf3; }
+.shop-icon svg { max-width: 90%; height: 100%; }
+.shop-name { font-size: 19px; margin-top: 6px; }
+.shop-sub { font-size: 13px; opacity: 0.7; margin-top: 2px; }
+.shop-price { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 24px; color: #ffd36a; margin-top: 4px; }
+.shop-sell {
+  margin-top: 6px;
+  padding: 5px 0;
+  border-radius: 6px;
+  background: rgb(220 80 60 / 45%);
+  border: 1px solid rgb(255 160 140 / 80%);
+  font-size: 14px;
+}
+.shop-close {
+  margin: 16px auto 0;
+  width: 160px;
+  padding: 10px;
+  text-align: center;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 12%);
+  font-size: 18px;
+}
+.item-btn {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 8px;
+  border: 1.5px solid rgb(255 255 255 / 55%);
+  background: rgb(0 0 0 / 40%);
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 13px;
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+.item-btn:active { background: rgb(59 130 246 / 45%); }
+.item-dropBomb { flex-direction: column; gap: 0; border-color: rgb(255 210 120 / 85%); background: rgb(120 80 10 / 45%); font-size: 11px; }
+.item-dropBomb svg { width: 20px; height: 20px; }
+.item-pickup { border-color: rgb(255 211 106 / 90%); background: rgb(90 70 10 / 55%); flex-direction: column; gap: 0; font-size: 14px; }
+.item-pickup-icon { width: 90px; height: 26px; display: flex; justify-content: center; }
+.item-pickup-icon svg { height: 100%; }

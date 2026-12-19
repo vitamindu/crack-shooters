@@ -100,6 +100,46 @@ export function giveWeapon(l: Loadout, id: WeaponId): void {
   equip(l, def.slot);
 }
 
+/** 그 칸의 무기 */
+export function slotWeapon(l: Loadout, slot: WeaponSlot): WeaponState | null {
+  return slot === 'primary' ? l.primary : slot === 'secondary' ? l.secondary : l.melee;
+}
+
+/**
+ * 무기를 칸에 넣고 꺼낸다(줍기·구매). 그 칸에 있던 무기를 돌려준다.
+ * 칼 칸에는 넣지 않는다.
+ */
+export function putWeapon(l: Loadout, w: WeaponState): WeaponState | null {
+  const slot = WEAPONS[w.id].slot;
+  if (slot === 'melee') return null;
+  const old = slotWeapon(l, slot);
+  if (slot === 'primary') l.primary = w;
+  else l.secondary = w;
+  w.reloading = false;
+  w.reloadLeft = 0;
+  l.throwReady = false;
+  l.throwArmed = false;
+  equip(l, slot);
+  return old;
+}
+
+/**
+ * 칸의 무기를 빼낸다(버리기·죽을 때·되팔기). 손에 들고 있었으면 주무기 → 보조 → 칼 순으로 바꾼다.
+ */
+export function takeWeapon(l: Loadout, slot: Exclude<WeaponSlot, 'melee'>): WeaponState | null {
+  const w = slotWeapon(l, slot);
+  if (!w) return null;
+  w.reloading = false;
+  w.reloadLeft = 0;
+  if (slot === 'primary') l.primary = null;
+  else l.secondary = null;
+  if (l.current === slot) {
+    l.current = 'melee';
+    equip(l, l.primary ? 'primary' : l.secondary ? 'secondary' : 'melee');
+  }
+  return w;
+}
+
 function equip(l: Loadout, slot: WeaponSlot): void {
   const old = currentWeapon(l);
   old.reloading = false;

@@ -34,11 +34,13 @@ test('폭파(공격): 구매 단계 → 지점에서 설치 버튼 3초 → 폭�
   await expect(page.locator('.sb-pips.us .pip')).toHaveCount(1);
   await expect(page.locator('.sb-timer')).toContainText('구매');
   await expect(page.locator('.sb-round')).toContainText('라운드 1 · 공격');
-  await expect(page.locator('.weapon-menu-btn')).toBeVisible();
+  // 폭파 모드는 무기 선택 창 대신 구매(§E-2)
+  await expect(page.locator('.shop-btn')).toBeVisible();
+  await expect(page.locator('.weapon-menu-btn')).toBeHidden();
 
   await skipPhase(page);
   await expect.poll(() => page.evaluate(() => window.__cs!.match()!.phase)).toBe('live');
-  await expect(page.locator('.weapon-menu-btn')).toBeHidden();
+  await expect(page.locator('.shop-btn')).toBeHidden();
   await expect(page.locator('.btn-bomb')).toBeHidden();
 
   // A 지점으로 옮기면 설치 버튼이 생긴다

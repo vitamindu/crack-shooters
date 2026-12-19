@@ -4,7 +4,8 @@
  * 결정적(시드 난수).
  */
 import { BOT, BOT_NAMES, BOT_WEAPONS, type BotDifficulty } from '../data/bots';
-import { BOMB_MODE, OVERTIME, START_MONEY, TDM, TEAM_SIZE } from '../data/match';
+import { DROPS, ECONOMY, type ShopItem } from '../data/economy';
+import { BOMB_MODE, TDM, TEAM_SIZE } from '../data/match';
 import { HITBOX } from '../data/hitbox';
 import { SHOOTING, WEAPONS, damageAt, type WeaponId } from '../data/weapons';
 import { botFired, botMuzzle, createBrain, hearSound, resetBrain, thinkBot, type Bot, type BotContext, type Fighter } from './bots';
@@ -18,7 +19,9 @@ import { dirFromAngles } from './ray';
 import { createRng, type Rng } from './rng';
 import { matchWinner, otherSide, sideFor, type Score, type Team } from './score';
 import { explosionDamage, flashDuration, grenadeDamage, launch } from './throwables';
-import { createLoadout, stepWeapons, type Loadout, type WeaponAction } from './weapons';
+import { createLoadout, stepWeapons, takeWeapon, type Loadout, type WeaponAction, type WeaponState } from './weapons';
+import { botBuy, buy, createWallet, earn, lossReward, sell, teamPlan, type Wallet } from './economy';
+import { addDrop, aheadPos, floorBelow, stepDrops, type Drop, type DropEvent } from './drops';
 
 export type MatchMode = 'bomb' | 'tdm';
 export type Phase = 'buy' | 'live' | 'planted' | 'end' | 'over';
@@ -37,6 +40,9 @@ export interface BombState {
   carrier: number | null;
   /** 해체 중인 사람·봇 id */
   defuser: number | null;
+  /** 직접 버린 사람은 잠깐 다시 줍지 않는다(§E-2-1) */
+  lockId: number | null;
+  lockLeft: number;
 }
 
 export interface KillEntry {
@@ -81,8 +87,12 @@ export interface MatchState extends PracticeState {
   roundResult: { winner: Team; reason: RoundReason } | null;
   winner: Team | 'draw' | null;
   bomb: BombState;
-  /** 6단계 경제 전까지 자리만 */
-  money: number;
+  /** 내 돈과 이번 구매 단계에 산 것(§E-2) */
+  wallet: Wallet;
+  /** 팀별 연패 수(진 팀 보상) */
+  lossStreak: Record<Team, number>;
+  /** 바닥에 떨어진 무기(§E-2-1) */
+  drops: Drop[];
   /** 데스매치 부활까지 남은 시간(살아 있으면 0) */
   respawnLeft: number;
   /** 지난 틱에 플레이어가 살아 있었는가(죽음 감지용) */
@@ -97,7 +107,17 @@ export interface MatchState extends PracticeState {
 export interface MatchInput extends PracticeInput {
   /** 설치·해체 버튼을 누르고 있는가 */
   bombHeld: boolean;
+  /** 구매 창에서 사기·되팔기(한 번, 구매 단계만) */
+  buy: ShopItem | null;
+  sell: ShopItem | null;
+  /** 손에 든 총 버리기 / 폭탄 버리기 / 칸이 찬 채로 줍기(한 번) */
+  drop: boolean;
+  dropBomb: boolean;
+  pickup: boolean;
 }
+
+/** 입력 중 한 번짜리(구매·버리기·줍기)를 뺀 기본값 */
+export const NO_ITEM_INPUT = { buy: null, sell: null, drop: false, dropBomb: false, pickup: false } as const;
 
 export type MatchEvent =
   | GameEvent
@@ -114,7 +134,13 @@ export type MatchEvent =
   | { type: 'respawn' }
   /** 봇이 쐈다(화면: 총구 화염·예광·소리) */
   | { type: 'botShot'; id: number; weapon: WeaponId; origin: Vec3; pellets: Pellet[]; tracer: boolean }
-  | { type: 'botRespawn'; id: number };
+  | { type: 'botRespawn'; id: number }
+  /** 무기를 주웠다 */
+  | DropEvent
+  /** 무기를 버렸다 / 샀다 / 되팔았다 */
+  | { type: 'weaponDrop'; id: number; weapon: WeaponState['id'] }
+  | { type: 'buy'; id: number; item: ShopItem }
+  | { type: 'sell'; id: number; item: ShopItem };
 
 export const PLAYER_NAME = '나';
 export const PLAYER_ID = 0;
@@ -152,15 +178,21 @@ function layoutOf(map: MapData): MatchLayout {
 }
 
 function emptyBomb(): BombState {
-  return { status: 'none', pos: [0, 0, 0], site: null, timer: 0, plantProgress: 0, defuseProgress: 0, carrier: null, defuser: null };
+  return {
+    status: 'none', pos: [0, 0, 0], site: null, timer: 0, plantProgress: 0, defuseProgress: 0, carrier: null, defuser: null,
+    lockId: null, lockLeft: 0,
+  };
 }
 
-function defaultLoadout(): Loadout {
-  return createLoadout(null, 'spark', false);
+/** 기본 무기(스파크 + 칼). 폭파 모드는 투척물을 사야 하므로 0개(§E-2 E2-7) */
+function defaultLoadout(mode: MatchMode = 'tdm'): Loadout {
+  const l = createLoadout(null, 'spark', false);
+  if (mode === 'bomb') l.throwables = { grenade: 0, smoke: 0, flash: 0 };
+  return l;
 }
 
-/** 라운드 사이: 탄을 가득 채우고 투척물을 다시 준다(D2-11) */
-function refill(l: Loadout): void {
+/** 라운드 사이·부활: 탄을 가득 채운다. 데스매치는 투척물도 다시 준다(D2-11, 폭파는 산 것을 가진다) */
+function refill(l: Loadout, mode: MatchMode = 'tdm'): void {
   for (const w of [l.primary, l.secondary, l.melee]) {
     if (!w) continue;
     const def = WEAPONS[w.id];
@@ -174,8 +206,7 @@ function refill(l: Loadout): void {
     w.kickPitch = 0;
     w.kickYaw = 0;
   }
-  const fresh = defaultLoadout();
-  l.throwables = fresh.throwables;
+  if (mode === 'tdm') l.throwables = defaultLoadout().throwables;
   l.throwArmed = false;
   l.throwReady = false;
   l.throwCooldown = 0;
@@ -208,12 +239,17 @@ function otherTeam(t: Team): Team {
 
 /** 사람(나)을 봇과 같은 모양으로 본다. 상태는 st.player·st.loadout을 그대로 가리킨다 */
 function humanFighter(st: MatchState): Fighter {
-  return { id: PLAYER_ID, name: PLAYER_NAME, team: 'us', p: st.player, loadout: st.loadout, killedBy: st.playerKilledBy };
+  return { id: PLAYER_ID, name: PLAYER_NAME, team: 'us', p: st.player, loadout: st.loadout, killedBy: st.playerKilledBy, wallet: st.wallet };
 }
 
 /** 이 기기에서 조종하는 사람(id 0)이 있는가(온라인 서버에는 없다) */
 function hasLocal(st: MatchState): boolean {
   return !st.opts.online;
+}
+
+/** 이 기기의 나(구매 창·줍기 버튼용) */
+export function meFighter(st: MatchState): Fighter {
+  return humanFighter(st);
 }
 
 export function fighters(st: MatchState): Fighter[] {
@@ -243,9 +279,11 @@ export function fighterName(st: MatchState, id: number): string {
 }
 
 function placeBot(st: MatchState, bot: Bot, spawn: Spawn, keepWeapon: boolean): void {
-  // 사람은 나처럼: 살아남았으면 무기 유지, 아니면 기본 무기(D2-11). 봇은 라운드마다 고른다(K1-7)
-  const keep = bot.remote ? keepWeapon && bot.p.alive : keepWeapon;
+  // 폭파: 살아남았으면 무기·방어구 유지, 아니면 기본(D2-11, §E-2). 데스매치 부활은 무기를 그대로 가진다
+  const keep = keepWeapon && (st.mode === 'tdm' || bot.p.alive);
+  const armor = keep && st.mode === 'bomb' ? bot.p.armor : 0;
   bot.p = createPlayer(spawn);
+  bot.p.armor = armor;
   bot.killedBy = null;
   bot.flashLeft = 0;
   bot.respawnLeft = 0;
@@ -257,8 +295,12 @@ function placeBot(st: MatchState, bot: Bot, spawn: Spawn, keepWeapon: boolean): 
     bot.seenAlive = false;
     return;
   }
-  if (!keep) bot.loadout = bot.remote ? defaultLoadout() : createLoadout(pickWeapon(st.rng), 'spark', false);
-  refill(bot.loadout);
+  if (!keep) {
+    bot.loadout = defaultLoadout(st.mode);
+    // 데스매치 봇은 주무기를 고른다(폭파 봇은 돈으로 산다, §E-2 E2-13)
+    if (st.mode === 'tdm' && !bot.remote) bot.loadout = createLoadout(pickWeapon(st.rng), 'spark', false);
+  }
+  refill(bot.loadout, st.mode);
   resetBrain(bot.brain, spawn.yaw);
 }
 
@@ -268,8 +310,9 @@ function createBots(st: MatchState): void {
   const make = (team: Team, name: string): Bot => ({
     id: id++, name, team,
     p: createPlayer({ pos: [0, 0, 0], yaw: 0 }),
-    loadout: defaultLoadout(),
+    loadout: defaultLoadout(st.mode),
     killedBy: null,
+    wallet: createWallet(),
     brain: createBrain(st.opts.difficulty, 0),
     flashLeft: 0, respawnLeft: 0, seenAlive: true,
   });
@@ -289,7 +332,7 @@ export function createMatch(map: MapData, mode: MatchMode, startSide: Side, seed
   const st: MatchState = {
     time: 0,
     player: createPlayer(spawn),
-    loadout: defaultLoadout(),
+    loadout: defaultLoadout(mode),
     dummies: [],
     projectiles: [],
     smokes: [],
@@ -309,7 +352,9 @@ export function createMatch(map: MapData, mode: MatchMode, startSide: Side, seed
     roundResult: null,
     winner: null,
     bomb: emptyBomb(),
-    money: START_MONEY,
+    wallet: createWallet(),
+    lossStreak: { us: 0, them: 0 },
+    drops: [],
     respawnLeft: 0,
     seenAlive: true,
     playerKilledBy: null,
@@ -325,7 +370,7 @@ export function createMatch(map: MapData, mode: MatchMode, startSide: Side, seed
     st.round = 1;
     st.phase = 'live';
     st.phaseLeft = TDM.timeLimit;
-    placeTeams(layout, st);
+    placeTeams(layout, st, false);
   }
   return st;
 }
@@ -338,7 +383,7 @@ function hideLocal(st: MatchState): void {
 }
 
 /** 스폰 줄에 나와 봇을 세운다(나는 우리 줄 첫 자리) */
-function placeTeams(layout: MatchLayout, st: MatchState): void {
+function placeTeams(layout: MatchLayout, st: MatchState, keep: boolean): void {
   const ours = layout.spawns[st.side];
   const theirs = layout.spawns[otherSide(st.side)];
   let ui = hasLocal(st) ? 1 : 0;
@@ -346,27 +391,39 @@ function placeTeams(layout: MatchLayout, st: MatchState): void {
   for (const b of st.bots) {
     const list = b.team === 'us' ? ours : theirs;
     const sp = list[(b.team === 'us' ? ui++ : ti++) % list.length]!;
-    placeBot(st, b, sp, false);
+    placeBot(st, b, sp, keep);
   }
 }
 
 /** round번째 라운드를 시작한다(폭파 모드) */
 export function startRound(map: MapData, st: MatchState, round: number): MatchEvent[] {
   const layout = layoutOf(map);
-  const keep = round > 1 && st.player.alive;
+  // 전반이 끝나 진영을 바꿀 때와 연장 시작: 돈·무기·방어구를 처음부터(§E-2 E2-4)
+  const reset = round === BOMB_MODE.halfRounds + 1 || round === BOMB_MODE.regulationRounds + 1;
+  const keep = round > 1 && !reset && st.player.alive;
   st.round = round;
   st.side = sideFor(round, st.startSide);
-  if (round === BOMB_MODE.regulationRounds + 1) st.money = OVERTIME.money;
-  if (!keep) st.loadout = defaultLoadout();
-  refill(st.loadout);
+  const all = fighters(st);
+  for (const f of all) f.wallet.buys = [];
+  if (reset) {
+    for (const f of all) f.wallet.money = ECONOMY.startMoney;
+    st.lossStreak = { us: 0, them: 0 };
+  }
+  if (round > BOMB_MODE.regulationRounds) for (const f of all) f.wallet.money = ECONOMY.overtimeMoney;
+  if (!keep) st.loadout = defaultLoadout(st.mode);
+  refill(st.loadout, st.mode);
   const spawn = layout.spawns[st.side][0];
   if (!spawn) throw new Error('스폰이 없다');
+  const armor = keep ? st.player.armor : 0;
   st.player = createPlayer(spawn);
+  st.player.armor = armor;
   st.seenAlive = true;
   st.playerKilledBy = null;
   st.respawnLeft = 0;
   if (!hasLocal(st)) hideLocal(st);
-  placeTeams(layout, st);
+  if (reset) for (const b of st.bots) b.p.alive = false;
+  placeTeams(layout, st, round > 1);
+  st.drops = [];
   st.dummies = [];
   st.projectiles = [];
   st.smokes = [];
@@ -408,7 +465,22 @@ export function startRound(map: MapData, st: MatchState, round: number): MatchEv
   st.phaseLeft = BOMB_MODE.buyTime;
   st.liveTime = 0;
   st.roundResult = null;
+  botsBuy(st, round === 1 || reset);
   return [{ type: 'roundStart', round, side: st.side }];
+}
+
+/** 봇 구매(E2-13): 팀 평균 돈으로 팀 전체가 같은 방식으로 산다. 바꿔 산 무기는 발밑에 */
+function botsBuy(st: MatchState, firstOfHalf: boolean): void {
+  for (const team of ['us', 'them'] as const) {
+    const members = fighters(st).filter((f) => f.team === team && !(f as Bot).gone);
+    const shoppers = members.filter((f) => 'brain' in f && !(f as Bot).remote && f.p.alive);
+    if (shoppers.length === 0) continue;
+    const avg = members.reduce((a, f) => a + f.wallet.money, 0) / members.length;
+    const plan = teamPlan(avg, st.round, firstOfHalf);
+    for (const f of shoppers) {
+      for (const w of botBuy(f, plan, st.rng)) addDrop(st, w, [f.p.x, f.p.y, f.p.z], f.id);
+    }
+  }
 }
 
 function inZone(site: BombSite, x: number, y: number, z: number): boolean {
@@ -441,9 +513,14 @@ export function canDefuse(st: MatchState): boolean {
   return defusableBy(st, humanFighter(st)) && (st.bomb.defuser === null || st.bomb.defuser === PLAYER_ID);
 }
 
-/** 구매 단계에 무기 선택 창을 쓸 수 있는가(데스매치는 언제나) */
+/** 무기 선택 창(무료)을 쓸 수 있는가: 데스매치만. 폭파 모드는 구매(§E-2) */
 export function canChooseWeapon(st: MatchState): boolean {
-  return st.mode === 'tdm' ? true : st.phase === 'buy';
+  return st.mode === 'tdm';
+}
+
+/** 구매 창을 쓸 수 있는가(폭파 모드 구매 단계, 살아 있을 때) */
+export function canShop(st: MatchState): boolean {
+  return st.mode === 'bomb' && st.phase === 'buy' && st.player.alive;
 }
 
 /** 팀의 살아 있는 인원(나 포함) */
@@ -464,6 +541,15 @@ export function aliveEnemies(st: MatchState): number {
 
 function endRound(st: MatchState, winner: Team, reason: RoundReason, out: MatchEvent[]): void {
   st.score[winner] += 1;
+  // 라운드 보상(E2-2): 이긴 팀 3000, 진 팀 1900 + 연패마다 500
+  const loser = otherTeam(winner);
+  const lose = lossReward(st.lossStreak[loser]);
+  for (const f of fighters(st)) {
+    if ((f as Bot).gone) continue;
+    earn(f.wallet, f.team === winner ? ECONOMY.winReward : lose);
+  }
+  st.lossStreak[loser] += 1;
+  st.lossStreak[winner] = 0;
   st.roundResult = { winner, reason };
   st.phase = 'end';
   st.phaseLeft = BOMB_MODE.endTime;
@@ -530,17 +616,24 @@ function plantBomb(st: MatchState, site: BombSite, pos: Vec3, by: number, out: M
   st.phase = 'planted';
   st.phaseLeft = BOMB_MODE.bombTimer;
   out.push({ type: 'planted', site: site.id, pos, by });
+  // 설치 보상(E2-3): 공격팀 전원
+  const atk = attackTeam(st);
+  for (const f of fighters(st)) if (f.team === atk && !(f as Bot).gone) earn(f.wallet, ECONOMY.plantReward);
 }
 
 /** 설치·해체 중에는 움직이거나 쏠 수 없다 */
 function frozenInput(input: MatchInput): MatchInput {
-  return { ...input, moveX: 0, moveY: 0, jump: false, fire: false, throwHeld: false, switchWeapon: false, selectSlot: null, selectThrow: null, reload: false, scope: false };
+  return {
+    ...input, ...NO_ITEM_INPUT, moveX: 0, moveY: 0, jump: false, fire: false, throwHeld: false, switchWeapon: false,
+    selectSlot: null, selectThrow: null, reload: false, scope: false,
+  };
 }
 
 function idleInput(p: PlayerState): MatchInput {
   return {
     moveX: 0, moveY: 0, yaw: p.yaw, pitch: p.pitch, jump: false, crouch: p.crouched,
     fire: false, reload: false, switchWeapon: false, selectSlot: null, scope: false, throwHeld: false, selectThrow: null, bombHeld: false,
+    ...NO_ITEM_INPUT,
   };
 }
 
@@ -548,7 +641,7 @@ function botContext(map: MapData, worlds: MatchWorlds, st: MatchState, team: Tea
   return {
     world: worlds.world, nav: worlds.nav, layout: layoutOf(map), plantNode: worlds.plantNode,
     mode: st.mode, phase: st.phase, side: sideOfTeam(st, team), fighters: all, smokes: st.smokes,
-    bomb: st.bomb, targetSite: st.targetSite, time: st.time, rng: st.rng,
+    bomb: st.bomb, drops: st.drops, targetSite: st.targetSite, time: st.time, rng: st.rng,
   };
 }
 
@@ -608,6 +701,7 @@ export function stepMatch(
     }
     if (planting && site) planter = { f, site };
     if (defusing) defuser = f;
+    items(worlds.world, st, f, inp, out);
     inputs.set(f, inp);
   }
 
@@ -710,6 +804,11 @@ export function stepMatch(
   st.flashLeft = Math.max(0, st.flashLeft - dt);
   for (const b of st.bots) b.flashLeft = Math.max(0, b.flashLeft - dt);
 
+  // ── 4-1. 떨어진 무기 줍기(§E-2-1)
+  const swaps = new Set<Fighter>();
+  for (const [f, inp] of inputs) if (inp.pickup) swaps.add(f);
+  out.push(...stepDrops(st, all, (f) => swaps.has(f), dt));
+
   // ── 5. 죽음: 킬피드, 폭탄 떨어뜨리기, 데스매치 점수
   st.playerKilledBy = me.killedBy;
   const deaths: Fighter[] = [];
@@ -728,6 +827,9 @@ export function stepMatch(
       type: 'kill', victimId: f.id, pos: [f.p.x, f.p.y, f.p.z],
       entry: { killer: killer ? killer.name : f.name, victim: f.name, killerTeam: killer ? killer.team : null, victimTeam: f.team, weapon: k.weapon, head: k.head },
     });
+    // 킬 보상(E2-3)과 무기 떨어뜨리기(§E-2-1): 주무기, 없으면 기본이 아닌 권총
+    if (st.mode === 'bomb' && killer && killer.team !== f.team) earn(killer.wallet, ECONOMY.killReward);
+    deathDrop(worlds.world, st, f);
     if (st.mode === 'tdm') {
       if (st.phase === 'live' && k.weapon !== 'left') st.score[otherTeam(f.team)] += 1;
       if (f.id === PLAYER_ID) st.respawnLeft = TDM.respawnDelay;
@@ -747,9 +849,11 @@ export function stepMatch(
 
   // ── 폭파 모드
   const atk = attackTeam(st);
+  st.bomb.lockLeft = Math.max(0, st.bomb.lockLeft - dt);
   if (st.bomb.status === 'dropped') {
     const [bx, by, bz] = st.bomb.pos;
-    const taker = all.find((f) => f.team === atk && f.p.alive && Math.hypot(f.p.x - bx, f.p.z - bz) <= BOMB_MODE.pickupRange && Math.abs(f.p.y - by) < 1.5);
+    const taker = all.find((f) => f.team === atk && f.p.alive && Math.hypot(f.p.x - bx, f.p.z - bz) <= BOMB_MODE.pickupRange && Math.abs(f.p.y - by) < 1.5
+      && !(f.id === st.bomb.lockId && st.bomb.lockLeft > 0));
     if (taker) {
       st.bomb.status = 'carried';
       st.bomb.carrier = taker.id;
@@ -821,6 +925,56 @@ export function stepMatch(
       break;
   }
   return out;
+}
+
+/** 구매·되팔기(폭파 구매 단계), 총 버리기, 폭탄 버리기 */
+function items(world: World, st: MatchState, f: Fighter, inp: MatchInput, out: MatchEvent[]): void {
+  if (st.mode === 'bomb' && st.phase === 'buy') {
+    if (inp.sell && sell(f, inp.sell)) out.push({ type: 'sell', id: f.id, item: inp.sell });
+    if (inp.buy) {
+      const r = buy(f, inp.buy);
+      if (r.ok) out.push({ type: 'buy', id: f.id, item: inp.buy });
+      if (r.replaced) addDrop(st, r.replaced, [f.p.x, floorBelow(world, f.p.x, f.p.y, f.p.z), f.p.z], f.id, dropLife(st));
+    }
+  }
+  if (inp.drop && !f.loadout.throwReady && (f.loadout.current === 'primary' || f.loadout.current === 'secondary')) {
+    const w = takeWeapon(f.loadout, f.loadout.current);
+    if (w) {
+      addDrop(st, w, aheadPos(world, f.p), f.id, dropLife(st));
+      out.push({ type: 'weaponDrop', id: f.id, weapon: w.id });
+    }
+  }
+  if (inp.dropBomb && st.mode === 'bomb' && st.bomb.status === 'carried' && st.bomb.carrier === f.id) {
+    st.bomb.status = 'dropped';
+    st.bomb.carrier = null;
+    st.bomb.pos = aheadPos(world, f.p);
+    st.bomb.lockId = f.id;
+    st.bomb.lockLeft = DROPS.relock;
+    out.push({ type: 'bombDrop', pos: st.bomb.pos });
+  }
+}
+
+function dropLife(st: MatchState): number {
+  return st.mode === 'tdm' ? DROPS.tdmLife : Infinity;
+}
+
+/**
+ * 죽으면 주무기(없으면 해머 같은 기본이 아닌 권총)를 발밑에 떨어뜨린다.
+ * 폭파: 실제로 손에서 빠진다. 데스매치: 부활하면 같은 무기를 다시 가지므로 복사본을 떨어뜨린다.
+ */
+function deathDrop(world: World, st: MatchState, f: Fighter): void {
+  if ((f as Bot).gone && f.killedBy?.weapon === 'left') return;
+  const l = f.loadout;
+  const slot = l.primary ? 'primary' : l.secondary && l.secondary.id !== 'spark' ? 'secondary' : null;
+  if (!slot) return;
+  const pos: Vec3 = [f.p.x, floorBelow(world, f.p.x, f.p.y, f.p.z), f.p.z];
+  if (st.mode === 'tdm') {
+    const w = l[slot]!;
+    addDrop(st, { ...w, reloading: false, reloadLeft: 0 }, pos, null, DROPS.tdmLife);
+  } else {
+    const w = takeWeapon(l, slot);
+    if (w) addDrop(st, w, pos, null);
+  }
 }
 
 function stepTdm(layout: MatchLayout, st: MatchState, dt: number, out: MatchEvent[]): void {

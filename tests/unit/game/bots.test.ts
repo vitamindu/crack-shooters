@@ -5,7 +5,7 @@ import type { BotDifficulty } from '../../../src/data/bots';
 import { canSee } from '../../../src/game/bots';
 import { worldFromMap } from '../../../src/game/map';
 import { createPlayer, emptyInput } from '../../../src/game/player';
-import { createMatch, matchWorlds, stepMatch, type MatchEvent, type MatchOptions, type MatchState } from '../../../src/game/match';
+import { NO_ITEM_INPUT, createMatch, matchWorlds, stepMatch, type MatchEvent, type MatchOptions, type MatchState } from '../../../src/game/match';
 import { createSmoke } from '../../../src/game/throwables';
 import { emptyCombatInput } from '../../../src/game/weapons';
 import { DT } from './helpers';
@@ -25,7 +25,7 @@ function runUntil(st: MatchState, seconds: number, until: (e: MatchEvent) => boo
   const n = Math.round(seconds / DT);
   for (let i = 0; i < n; i++) {
     each?.();
-    const out = stepMatch(MAP, WORLDS, st, { ...emptyInput(), ...emptyCombatInput(), bombHeld: false, yaw: st.player.yaw, pitch: st.player.pitch }, DT);
+    const out = stepMatch(MAP, WORLDS, st, { ...emptyInput(), ...emptyCombatInput(), ...NO_ITEM_INPUT, bombHeld: false, yaw: st.player.yaw, pitch: st.player.pitch }, DT);
     ev.push(...out);
     if (out.some(until)) return { t: (i + 1) * DT, ev };
   }

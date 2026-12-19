@@ -18,7 +18,9 @@ import { createPlayer, eyeHeight, stepPlayer, type DeathCause } from '../game/pl
 import { resolveFire, type GameEvent } from '../game/practice';
 import { createRng, type Rng } from '../game/rng';
 import { otherSide, type Team } from '../game/score';
-import { createLoadout, giveWeapon, stepWeapons } from '../game/weapons';
+import { createLoadout, createWeapon, giveWeapon, stepWeapons } from '../game/weapons';
+import { createWallet } from '../game/economy';
+import type { ShopItem } from '../data/economy';
 import { SHOOTING, type WeaponId } from '../data/weapons';
 import { encodeInput, type MatchStartInfo, type NetInput, type SnapFighter, type Snapshot, type WireInput } from './protocol';
 
@@ -53,6 +55,8 @@ export class NetMatch {
   private readonly rng: Rng;
   /** 무기 선택 창에서 고른 무기(다음 입력에 실어 보낸다) */
   pick: WeaponId | null = null;
+  /** 되팔 수 있는 것(서버가 알려 준다, §E-2) */
+  sellable: ShopItem[] = [];
   ended = false;
   /** 스냅샷을 한 번이라도 받았나 */
   synced = false;
@@ -76,7 +80,7 @@ export class NetMatch {
       this.toLocal.set(r.id, r.id);
       const b: Bot = {
         id: r.id, name: r.name, team: this.team(r.team),
-        p: createPlayer({ pos: [0, -100, 0], yaw: 0 }), loadout: createLoadout(null, 'spark', false), killedBy: null,
+        p: createPlayer({ pos: [0, -100, 0], yaw: 0 }), loadout: createLoadout(null, 'spark', false), killedBy: null, wallet: createWallet(),
         brain: createBrain('normal', 0), flashLeft: 0, respawnLeft: 0, seenAlive: true, remote: true,
       };
       return b;
@@ -181,7 +185,11 @@ export class NetMatch {
     st.roundResult = g.roundResult ? { winner: this.team(g.roundResult.winner), reason: g.roundResult.reason } : null;
     st.winner = g.winner === null || g.winner === 'draw' ? g.winner : this.team(g.winner);
     st.bomb = { ...g.bomb, carrier: this.id(g.bomb.carrier), defuser: this.id(g.bomb.defuser) };
-    st.money = g.money;
+    st.wallet.money = g.money;
+    this.sellable = g.sellable;
+    st.drops = s.drops.map((d) => ({
+      id: d.id, weapon: createWeapon(d.weapon), pos: d.pos, owner: this.id(d.owner), lockLeft: d.lockLeft, life: Infinity,
+    }));
     st.projectiles = s.projectiles;
     st.smokes = s.smokes;
     st.time = s.time;
@@ -261,6 +269,10 @@ export class NetMatch {
       case 'defused':
         return [{ ...e, by: this.id(e.by)! }];
       case 'bombPickup':
+      case 'pickup':
+      case 'weaponDrop':
+      case 'buy':
+      case 'sell':
         return [{ ...e, id: this.id(e.id)! }];
       case 'botShot':
         return [{ ...e, id: this.id(e.id)! }];

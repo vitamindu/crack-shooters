@@ -4,7 +4,7 @@ import { WEAPONS } from '../../../src/data/weapons';
 import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
 import { damagePlayer, emptyInput } from '../../../src/game/player';
 import {
-  aliveCount, createMatch, matchWorlds, stepMatch, teamCount, type MatchEvent, type MatchInput, type MatchOptions, type MatchState,
+  NO_ITEM_INPUT, aliveCount, createMatch, matchWorlds, stepMatch, teamCount, type MatchEvent, type MatchInput, type MatchOptions, type MatchState,
 } from '../../../src/game/match';
 import { emptyCombatInput, giveWeapon } from '../../../src/game/weapons';
 import { DT } from './helpers';
@@ -19,7 +19,7 @@ function run(st: MatchState, seconds: number, input: Partial<MatchInput> = {}, e
   const n = Math.round(seconds / DT);
   for (let i = 0; i < n; i++) {
     out.push(...stepMatch(MAP, WORLDS, st, {
-      ...emptyInput(), ...emptyCombatInput(), bombHeld: false, yaw: st.player.yaw, pitch: st.player.pitch, ...input,
+      ...emptyInput(), ...emptyCombatInput(), ...NO_ITEM_INPUT, bombHeld: false, yaw: st.player.yaw, pitch: st.player.pitch, ...input,
     }, DT));
     each?.();
   }
@@ -75,7 +75,7 @@ describe('구매 단계 (D2-5)', () => {
     const ev = run(st, 3, { moveY: 1, fire: true });
     expect(st.player.z).toBeGreaterThan(18.2);
     expect(has(ev, 'shot')).toBe(false);
-    const ev2 = run(st, 8, { moveY: 1 });
+    const ev2 = run(st, BOMB_MODE.buyTime - 3 + 1, { moveY: 1 });
     expect(has(ev2, 'live')).toBe(true);
     expect(st.player.z).toBeLessThan(17);
   });

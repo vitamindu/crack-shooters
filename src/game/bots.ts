@@ -16,6 +16,9 @@ import type { Rng } from './rng';
 import type { Team } from './score';
 import type { Smoke } from './throwables';
 import { currentWeapon, type Loadout } from './weapons';
+import type { Wallet } from './economy';
+import type { Drop } from './drops';
+import { DROPS, WEAPON_PRICE, type BuyableWeapon } from '../data/economy';
 import type { WeaponId } from '../data/weapons';
 
 const DEG = Math.PI / 180;
@@ -29,6 +32,8 @@ export interface Fighter {
   loadout: Loadout;
   /** 죽은 원인(죽기 전엔 null): 누가(null이면 스스로·환경), 무엇으로, 머리였나 */
   killedBy: { by: number | null; weapon: WeaponId | DeathCause; head: boolean } | null;
+  /** 돈과 이번 구매 단계에 산 것(폭파 모드, §E-2) */
+  wallet: Wallet;
 }
 
 export interface Bot extends Fighter {
@@ -121,6 +126,8 @@ export interface BotContext {
   fighters: readonly Fighter[];
   smokes: readonly Smoke[];
   bomb: BombState;
+  /** 바닥에 떨어진 무기(§E-2-1) */
+  drops: readonly Drop[];
   /** 공격팀이 노리는 지점 */
   targetSite: BombSite['id'];
   time: number;
@@ -241,6 +248,14 @@ function objective(ctx: BotContext, bot: Bot): Goal {
     return { key: `roam${pick}-${ctx.time.toFixed(2)}`, node: pick, point: null, holdYaw: null, action: null };
   }
 
+  // 싸우는 중이 아니면 가까이 떨어진 더 좋은 무기를 주우러 간다(§E-2-1). 폭탄 운반·해체가 먼저
+  const busy = (ctx.bomb.status === 'carried' && ctx.bomb.carrier === bot.id) || (ctx.bomb.status === 'planted' && ctx.side === 'defend');
+  const fighting = bot.brain.target !== null && bot.brain.targetVisible;
+  if (!busy && !fighting) {
+    const grab = betterDrop(ctx, bot);
+    if (grab) return { key: `grab${grab.id}`, node: nearestNode(ctx.nav, ctx.world, ...grab.pos), point: grab.pos, holdYaw: null, action: null };
+  }
+
   const bomb = ctx.bomb;
   const sites = ctx.layout.sites;
   if (ctx.side === 'attack') {
@@ -295,6 +310,28 @@ function objective(ctx: BotContext, bot: Bot): Goal {
   return { key: `hold${node}`, node, point: null, holdYaw: nd.hold?.yaw ?? null, action: null };
 }
 
+function gunPrice(id: WeaponId | undefined): number {
+  return id ? WEAPON_PRICE[id as BuyableWeapon] ?? 0 : -1;
+}
+
+/** 가까이(10m) 떨어진, 지금 그 칸 무기보다 비싼 무기 */
+function betterDrop(ctx: BotContext, bot: Bot): Drop | null {
+  const p = bot.p;
+  let best: Drop | null = null;
+  let bestD = Infinity;
+  for (const d of ctx.drops) {
+    if (d.owner === bot.id && d.lockLeft > 0) continue;
+    const dist = Math.hypot(d.pos[0] - p.x, d.pos[2] - p.z);
+    if (dist > DROPS.botSeek || Math.abs(d.pos[1] - p.y) > 3 || dist >= bestD) continue;
+    const slot = WEAPONS[d.weapon.id].slot;
+    const cur = slot === 'primary' ? bot.loadout.primary : bot.loadout.secondary;
+    if (gunPrice(d.weapon.id) <= gunPrice(cur?.id)) continue;
+    best = d;
+    bestD = dist;
+  }
+  return best;
+}
+
 function setGoal(ctx: BotContext, bot: Bot, g: Goal): void {
   const b = bot.brain;
   if (b.goalKey === g.key) return;
@@ -341,6 +378,7 @@ export function thinkBot(ctx: BotContext, bot: Bot, dt: number): MatchInput {
   const out: MatchInput = {
     moveX: 0, moveY: 0, yaw: b.yaw, pitch: b.pitch, jump: false, crouch: false,
     fire: false, reload: false, switchWeapon: false, selectSlot: null, scope: false, throwHeld: false, selectThrow: null, bombHeld: false,
+    buy: null, sell: null, drop: false, dropBomb: false, pickup: false,
   };
   b.lastSeenAge += dt;
   b.heardAge += dt;

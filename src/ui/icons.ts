@@ -52,4 +52,14 @@ export function throwIcon(id: ThrowableId): string {
   return svg('0 0 48 48', THROW[id]);
 }
 
-export const ICON = { bullet: BULLET, reload: RELOAD } as const;
+/** 조끼(방어구): 가벼운 것은 얇게, 무거운 것은 판을 덧댄다 */
+const VEST_LIGHT = svg('0 0 48 48',
+  '<path d="M16 6h5q3 6 6 0h5l8 8-4 6v22H12V20l-4-6z"/><path d="M21 6q3 7 6 0" fill="none" stroke="#111" stroke-width="1.5" opacity=".5"/>');
+const VEST_HEAVY = svg('0 0 48 48',
+  '<path d="M15 5h6q3 6 6 0h6l9 9-4 7v23H10V21l-4-7z"/><path d="M16 22h16v8H16zM16 32h16v8H16z" fill="#111" opacity=".35"/>');
+
+/** 폭탄(버리기 버튼) */
+const BOMB = svg('0 0 48 48',
+  '<path d="M8 16h32v24H8z"/><path d="M12 20h10v6H12z" fill="#111" opacity=".55"/><path d="M26 20h10v2H26zM26 24h10v2H26z" fill="#111" opacity=".55"/><path d="M20 8h8v8h-8z"/>');
+
+export const ICON = { bullet: BULLET, reload: RELOAD, vestLight: VEST_LIGHT, vestHeavy: VEST_HEAVY, bomb: BOMB } as const;

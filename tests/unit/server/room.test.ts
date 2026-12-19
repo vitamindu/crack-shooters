@@ -5,7 +5,8 @@ import { encodeInput, type NetInput, type ServerMsg, type Snapshot } from '../..
 function idle(over: Partial<NetInput> = {}): NetInput {
   return {
     moveX: 0, moveY: 0, yaw: 0, pitch: 0, jump: false, crouch: false, fire: false, reload: false, switchWeapon: false,
-    selectSlot: null, scope: false, throwHeld: false, selectThrow: null, bombHeld: false, pick: null, ...over,
+    selectSlot: null, scope: false, throwHeld: false, selectThrow: null, bombHeld: false, pick: null,
+    buy: null, sell: null, drop: false, dropBomb: false, pickup: false, ...over,
   };
 }
 
@@ -104,11 +105,22 @@ describe('서버 경기 방(§J-3)', () => {
     expect(events('a0').some((e) => e.type === 'botShot')).toBe(false);
   });
 
-  it('구매 단계에는 무기 선택 창으로 고른 무기를 받는다', () => {
+  it('폭파 모드는 돈으로 사고(무기 선택 창은 무시), 데스매치는 무기 선택 창으로 받는다', () => {
     const { r } = room(1);
-    r.input('a0', [encodeInput(1, idle({ pick: 'lancer' }))]);
+    r.input('a0', [encodeInput(1, idle({ pick: 'lancer' })), encodeInput(2, idle({ buy: 'hammer' }))]);
     r.step();
-    expect(r.st.bots[0]!.loadout.primary?.id).toBe('lancer');
+    r.step();
+    const me = r.st.bots[0]!;
+    expect(me.loadout.primary).toBeNull();
+    expect(me.loadout.secondary?.id).toBe('hammer');
+    expect(me.wallet.money).toBe(800 - 700);
+    const snap = r.snapshot([...(r as unknown as { players: Map<string, Parameters<typeof r.snapshot>[0]> }).players.values()][0]!);
+    expect(snap.game.money).toBe(100);
+    expect(snap.game.sellable).toEqual(['hammer']);
+    const t = room(1, 'tdm').r;
+    t.input('a0', [encodeInput(1, idle({ pick: 'lancer' }))]);
+    t.step();
+    expect(t.st.bots[0]!.loadout.primary?.id).toBe('lancer');
   });
 
   it('탈주: 킬피드에 "탈주", 팀 인원에서 빠지고, 한 팀이 모두 나가면 남은 팀 승리', () => {

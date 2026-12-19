@@ -14,6 +14,7 @@ import { eyeHeight } from '../../src/game/player';
 import { firstBlock } from '../../src/game/ray';
 import type { Team } from '../../src/game/score';
 import { currentWeapon, giveWeapon } from '../../src/game/weapons';
+import { sellableItems } from '../../src/game/economy';
 import {
   decodeInput, type MatchStartInfo, type NetInput, type ServerMsg, type SnapFighter, type Snapshot,
 } from '../../src/net/protocol';
@@ -48,13 +49,17 @@ interface Player extends RoomMember {
 
 /** 한 번만 쓰는 입력(누른 순간)은 큐가 비었을 때 되풀이하지 않는다 */
 function held(i: NetInput): NetInput {
-  return { ...i, jump: false, reload: false, scope: false, switchWeapon: false, selectSlot: null, selectThrow: null, pick: null };
+  return {
+    ...i, jump: false, reload: false, scope: false, switchWeapon: false, selectSlot: null, selectThrow: null, pick: null,
+    buy: null, sell: null, drop: false, dropBomb: false, pickup: false,
+  };
 }
 
 function idle(yaw: number, pitch: number): NetInput {
   return {
     moveX: 0, moveY: 0, yaw, pitch, jump: false, crouch: false, fire: false, reload: false, switchWeapon: false,
     selectSlot: null, scope: false, throwHeld: false, selectThrow: null, bombHeld: false, pick: null,
+    buy: null, sell: null, drop: false, dropBomb: false, pickup: false,
   };
 }
 
@@ -65,6 +70,8 @@ function mergeOnce(into: NetInput, from: NetInput): NetInput {
     jump: into.jump || from.jump, reload: into.reload || from.reload, scope: into.scope || from.scope,
     switchWeapon: into.switchWeapon || from.switchWeapon,
     selectSlot: into.selectSlot ?? from.selectSlot, selectThrow: into.selectThrow ?? from.selectThrow, pick: into.pick ?? from.pick,
+    buy: into.buy ?? from.buy, sell: into.sell ?? from.sell,
+    drop: into.drop || from.drop, dropBomb: into.dropBomb || from.dropBomb, pickup: into.pickup || from.pickup,
   };
 }
 
@@ -205,7 +212,7 @@ export class MatchRoom {
       ack: p.ack,
       game: {
         phase: st.phase, phaseLeft: st.phaseLeft, liveTime: st.liveTime, round: st.round, side: st.side,
-        score: st.score, roundResult: st.roundResult, winner: st.winner, bomb: st.bomb, money: st.money,
+        score: st.score, roundResult: st.roundResult, winner: st.winner, bomb: st.bomb, money: me.wallet.money, sellable: sellableItems(me),
         alive: st.bots.filter((b) => b.p.alive).map((b) => b.id),
         gone: st.bots.filter((b) => b.gone).map((b) => b.id),
       },
@@ -216,6 +223,7 @@ export class MatchRoom {
       fighters,
       projectiles: st.projectiles,
       smokes: st.smokes,
+      drops: st.drops.map((d) => ({ id: d.id, weapon: d.weapon.id, pos: d.pos, owner: d.owner, lockLeft: d.lockLeft })),
       events: p.events.filter((e) => this.forPlayer(p, me, e)).map((e) => (e.type === 'flash' ? { ...e, duration: me.flashLeft } : e)),
     };
   }

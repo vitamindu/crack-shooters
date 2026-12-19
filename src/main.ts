@@ -19,7 +19,7 @@ import { WEAPONS, type WeaponId } from './data/weapons';
 import type { Bot } from './game/bots';
 import { worldFromMap, type MapData, type World } from './game/map';
 import {
-  PLAYER_ID, canChooseWeapon, canDefuse, createMatch, matchWorlds, plantableSite, stepMatch,
+  NO_ITEM_INPUT, PLAYER_ID, canChooseWeapon, canShop, meFighter, canDefuse, createMatch, matchWorlds, plantableSite, stepMatch,
   type MatchEvent, type MatchState, type MatchWorlds, type RoundReason,
 } from './game/match';
 import { eyeHeight, type DeathCause } from './game/player';
@@ -44,6 +44,12 @@ import { MatchHud } from './ui/match-hud';
 import { Menu, type MenuChoice, type MenuOptions } from './ui/menu';
 import { TouchControls } from './ui/touch';
 import { SlotBar } from './ui/slot-bar';
+import { Shop } from './ui/shop';
+import { ItemButtons } from './ui/item-buttons';
+import { DropsView } from './render/drops-view';
+import { canBuy, sellableItems } from './game/economy';
+import { swapCandidate } from './game/drops';
+import { isThrowable } from './data/economy';
 import { ICON, throwIcon } from './ui/icons';
 import { OnlineScreen } from './ui/online';
 import { NetClient } from './net/client';
@@ -67,6 +73,10 @@ decorateBootScreen(boot, GAME_VERSION);
 el('hud-version').textContent = `v${GAME_VERSION}`;
 const fpsLabel = el('hud-fps');
 const healthLabel = el('hud-health-value');
+// 방어구(§E-2 E2-6): 체력 옆에 작게
+const armorLabel = document.createElement('span');
+armorLabel.className = 'hud-armor hidden';
+healthLabel.parentElement?.appendChild(armorLabel);
 const deathLabel = el('hud-death');
 const damageVignette = el('damage-vignette');
 
@@ -97,9 +107,12 @@ const effects = new WorldEffects();
 const dummiesView = new DummiesView();
 const bombView = new BombView();
 const botsView = new BotsView();
-view.scene.add(effects.group, dummiesView.group, bombView.group, botsView.group);
+const dropsView = new DropsView();
+view.scene.add(effects.group, dummiesView.group, bombView.group, botsView.group, dropsView.group);
 const controls = new TouchControls(input, hudRoot, () => fit);
 const slotBar = new SlotBar(hudRoot);
+const itemButtons = new ItemButtons(hudRoot);
+const shop = new Shop(hudRoot, () => sound.click());
 const sound = new SoundEngine();
 const hud = new Hud(hudRoot, (id) => {
   const m = match();
@@ -361,15 +374,17 @@ function tick(dt: number): void {
     selectThrow: slotBar.takeThrow(),
   };
   const m = match();
+  // 구매·되팔기·버리기·줍기(한 번짜리)
+  const items = { ...NO_ITEM_INPUT, ...shop.take(), ...itemButtons.take() };
   let events: MatchEvent[];
   if (net) {
-    events = net.tick({ ...inp, bombHeld: controls.isHeld('bomb') }, dt);
+    events = net.tick({ ...inp, ...items, bombHeld: controls.isHeld('bomb') }, dt);
     netClient.sendInputs(net.takeOutbox());
     events.push(...net.takeEvents());
     net.interpolate(performance.now() / 1000);
   } else {
     events = m && worlds
-      ? stepMatch(map, worlds, m, { ...inp, bombHeld: controls.isHeld('bomb') }, dt)
+      ? stepMatch(map, worlds, m, { ...inp, ...items, bombHeld: controls.isHeld('bomb') }, dt)
       : stepPractice(world, st, inp, dt);
   }
   for (const e of events) {
@@ -582,7 +597,13 @@ function handle(e: MatchEvent): void {
       sound.explode(e.pos);
       break;
     case 'bombPickup':
+    case 'pickup':
       if (e.id === PLAYER_ID) sound.click(1400, 0.3);
+      break;
+    case 'buy':
+    case 'sell':
+    case 'weaponDrop':
+      if (e.id === PLAYER_ID) sound.click(e.type === 'sell' ? 1100 : 1600, 0.25);
       break;
     default:
       break;
@@ -767,10 +788,28 @@ function frame(now: number): void {
         sound.bombTick();
       }
     }
-    hud.setWeaponMenu(canChooseWeapon(m), m.mode === 'tdm' ? '무기 선택' : '무기 선택 (구매 단계 · 무료)');
+    hud.setWeaponMenu(canChooseWeapon(m), '무기 선택');
+    // 구매 창(폭파 구매 단계), 돈, 버리기·폭탄 버리기·줍기 버튼(§E-2)
+    const me = meFighter(m);
+    shop.update(canShop(m) ? {
+      allowed: true, money: m.wallet.money, timeLeft: m.phaseLeft,
+      check: (item) => canBuy(me, item),
+      sellable: net ? net.sellable : sellableItems(me),
+      count: (item) => (isThrowable(item) ? l.throwables[item] : null),
+    } : null, m.mode === 'bomb' ? m.wallet.money : null);
+    const cand = swapCandidate(m, me);
+    itemButtons.update(
+      p.alive && !l.throwReady && (l.current === 'primary' || l.current === 'secondary'),
+      p.alive && m.mode === 'bomb' && m.bomb.status === 'carried' && m.bomb.carrier === PLAYER_ID,
+      cand ? cand.weapon.id : null,
+    );
+    dropsView.update(m.drops, elapsed);
   } else {
     controls.setButtonVisible('bomb', false);
     hud.setWeaponMenu(true, '연습용 무기 선택');
+    shop.update(null, null);
+    itemButtons.update(false, false, null);
+    dropsView.update([], elapsed);
   }
 
   const bombShown = m && (m.bomb.status === 'dropped' || m.bomb.status === 'planted') ? m.bomb.pos : null;
@@ -780,6 +819,8 @@ function frame(now: number): void {
   damageFlash = Math.max(0, damageFlash - (elapsed * DAMAGE_FX.maxOpacity) / DAMAGE_FX.fadeTime);
   damageVignette.style.opacity = damageFlash.toFixed(3);
   healthLabel.textContent = String(p.health);
+  armorLabel.textContent = `방어 ${p.armor}`;
+  armorLabel.classList.toggle('hidden', p.armor <= 0 || !p.alive);
 
   frames++;
   if (now - fpsWindowStart >= 500) {

@@ -6,7 +6,8 @@ export const BOMB_MODE = {
   winRounds: 7,
   /** 이 라운드 수 뒤 진영 교대 */
   halfRounds: 6,
-  buyTime: 10,
+  /** 구매 단계(초, §E-2 E2-8) */
+  buyTime: 15,
   roundTime: 105,
   endTime: 5,
   plantTime: 3,
@@ -26,8 +27,6 @@ export const OVERTIME = {
   lead: 2,
   /** 연장에서 진영 교대 간격(라운드) */
   swapEvery: 3,
-  /** 연장 시작 돈(경제는 6단계, 지금은 자리만) */
-  money: 10000,
 } as const;
 
 export const TDM = {
@@ -40,6 +39,3 @@ export const TDM = {
 /** 한 팀 최대 인원(B2). 메뉴에서 1·3·5대로 고른다 */
 export const TEAM_SIZE = 5;
 export const TEAM_SIZES: readonly number[] = [1, 3, 5];
-
-/** 시작 돈(6단계 경제 전까지 자리만) */
-export const START_MONEY = 800;

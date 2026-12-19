@@ -50,3 +50,13 @@ export const SLOT_BAR = {
   /** 무기 칸과 투척물 칸 사이 */
   groupGap: 16,
 } as const;
+
+/**
+ * 작은 버튼(§E-2-1): 총 버리기, 폭탄 버리기(들고 있을 때만), 칸이 찬 채로 줍기(가까이 무기가 있을 때만).
+ * 설계 좌표의 왼쪽 위 + 크기. 실수로 누르지 않도록 작게 둔다.
+ */
+export const ITEM_BUTTONS = {
+  drop: { left: 334, top: 742, w: 52, h: 40, label: '버리기' },
+  dropBomb: { left: 276, top: 742, w: 52, h: 40, label: '폭탄' },
+  pickup: { left: 394, top: 660, w: 150, h: 54, label: '줍기' },
+} as const;

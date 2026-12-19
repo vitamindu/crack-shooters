@@ -40,6 +40,8 @@ export interface PlayerState {
   gait: Gait;
   /** 남은 무적 시간(초, 데스매치 부활 직후). 이 동안 피해를 받지 않는다 */
   invulnerable: number;
+  /** 방어구 수치(§E-2 E2-6). 피해를 먼저 받는다(낙하 피해는 제외) */
+  armor: number;
 }
 
 export type Gait = 'idle' | 'walk' | 'run' | 'crouch';
@@ -65,7 +67,7 @@ export function createPlayer(spawn: Spawn): PlayerState {
     yaw: spawn.yaw, pitch: 0,
     crouched: false, grounded: true, onLadder: false, ladderLock: 0,
     peakY: spawn.pos[1],
-    health: PLAYER_STATS.maxHealth, alive: true, gait: 'idle', invulnerable: 0,
+    health: PLAYER_STATS.maxHealth, alive: true, gait: 'idle', invulnerable: 0, armor: 0,
   };
 }
 
@@ -114,6 +116,13 @@ function approach(vx: number, vz: number, tx: number, tz: number, maxDelta: numb
 /** 플레이어에게 피해를 준다(낙하 외: 수류탄 등). 죽으면 death 이벤트 */
 export function damagePlayer(s: PlayerState, damage: number, cause: DeathCause): PlayerEvent[] {
   if (!s.alive || damage <= 0 || s.invulnerable > 0) return [];
+  // 방어구가 먼저 받는다(다 깎이면 체력). 낙하는 방어구가 막지 않는다
+  if (s.armor > 0 && cause !== 'fall') {
+    const a = Math.min(s.armor, damage);
+    s.armor -= a;
+    damage -= a;
+    if (damage <= 0) return [];
+  }
   s.health = Math.max(0, s.health - damage);
   if (s.health > 0) return [];
   s.alive = false;
