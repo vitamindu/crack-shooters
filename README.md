@@ -17,7 +17,7 @@
 | [`docs/02-roadmap.md`](docs/02-roadmap.md) | 개발 단계 |
 | [`docs/patch-notes.md`](docs/patch-notes.md) | 패치 노트 |
 
-현재 단계: 1단계 이동·시점·충돌 완료(v0.1.0). 다음은 2단계(사격).
+현재 단계: 1단계 이동·시점·충돌 완료(v0.1.1). 다음은 2단계(사격).
 
 ## 시작하기
 ```bash
