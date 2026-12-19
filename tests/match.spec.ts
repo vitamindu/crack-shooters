@@ -24,6 +24,7 @@ async function skipPhase(page: Page): Promise<void> {
 }
 
 test('폭파(공격): 구매 단계 → 지점에서 설치 버튼 3초 → 폭발 → 라운드 승리', async ({ page }) => {
+  test.setTimeout(90_000); // 화면 없는 브라우저가 느리면 30초를 넘긴다
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   // 1대1, 내가 봇에게 죽지 않게 해서 규칙 흐름만 본다

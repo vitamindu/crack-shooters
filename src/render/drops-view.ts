@@ -19,8 +19,15 @@ const SHAPE: Record<Exclude<WeaponClass, 'knife'>, { body: number; barrel: numbe
   shotgun: { body: 0.4, barrel: 0.42, stock: 0.24, mag: 0 },
 };
 
+/** 같은 크기 상자는 지오메트리를 같이 쓴다(떨어질 때마다 새로 만들지 않게) */
+const BOXES = new Map<string, THREE.BoxGeometry>();
+const RING_GEO = new THREE.RingGeometry(0.32, 0.4, 24);
+
 function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  const key = `${w},${h},${d}`;
+  let geo = BOXES.get(key);
+  if (!geo) BOXES.set(key, (geo = new THREE.BoxGeometry(w, h, d)));
+  const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
   m.castShadow = true;
   return m;
@@ -42,7 +49,7 @@ function buildDropModel(id: WeaponId): THREE.Group {
   gun.rotation.x = Math.PI / 2;
   gun.position.y = 0.04;
   g.add(gun);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.4, 24), RING);
+  const ring = new THREE.Mesh(RING_GEO, RING);
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.02;
   ring.name = 'ring';
@@ -54,6 +61,13 @@ export class DropsView {
   readonly group = new THREE.Group();
   private readonly shown = new Map<number, { obj: THREE.Group; weapon: WeaponId }>();
   private t = 0;
+
+  constructor() {
+    // 셰이더를 미리 만들기 위한 숨은 견본(처음 떨어질 때 멈추지 않게)
+    const sample = buildDropModel('lancer');
+    sample.visible = false;
+    this.group.add(sample);
+  }
 
   update(drops: readonly Drop[], dt: number): void {
     this.t += dt;
@@ -76,9 +90,6 @@ export class DropsView {
     for (const [id, s] of this.shown) {
       if (keep.has(id)) continue;
       this.group.remove(s.obj);
-      s.obj.traverse((o) => {
-        if (o instanceof THREE.Mesh) o.geometry.dispose();
-      });
       this.shown.delete(id);
     }
   }

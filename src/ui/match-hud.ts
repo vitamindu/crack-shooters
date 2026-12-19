@@ -3,6 +3,7 @@ import { TDM } from '../data/match';
 import { WEAPONS, type WeaponId } from '../data/weapons';
 import { aliveCount, teamCount, type KillEntry, type MatchState } from '../game/match';
 import type { DeathCause } from '../game/player';
+import { setText } from './dom';
 
 const FEED_LIFE = 5;
 const FEED_MAX = 5;
@@ -110,21 +111,21 @@ export class MatchHud {
   }
 
   update(st: MatchState, dt: number): void {
-    this.usScore.textContent = String(st.score.us);
-    this.themScore.textContent = String(st.score.them);
+    setText(this.usScore, String(st.score.us));
+    setText(this.themScore, String(st.score.them));
     const planted = st.phase === 'planted';
     this.timer.classList.toggle('planted', planted);
     this.timer.classList.toggle('buy', st.phase === 'buy');
     if (st.mode === 'tdm') {
-      this.timer.textContent = clock(st.phaseLeft);
-      this.roundLine.textContent = `팀 데스매치 · 먼저 ${TDM.killTarget}킬`;
-      this.usPips.textContent = '';
-      this.themPips.textContent = '';
+      setText(this.timer, clock(st.phaseLeft));
+      setText(this.roundLine, `팀 데스매치 · 먼저 ${TDM.killTarget}킬`);
+      setText(this.usPips, '');
+      setText(this.themPips, '');
     } else {
-      this.timer.textContent = planted ? `폭탄 ${clock(st.phaseLeft)}` : st.phase === 'buy' ? `구매 ${clock(st.phaseLeft)}` : clock(st.phaseLeft);
+      setText(this.timer, planted ? `폭탄 ${clock(st.phaseLeft)}` : st.phase === 'buy' ? `구매 ${clock(st.phaseLeft)}` : clock(st.phaseLeft));
       const side = st.side === 'attack' ? '공격' : '수비';
       const bomb = st.bomb.status === 'carried' ? ' · 폭탄 소지' : st.bomb.status === 'dropped' ? ' · 폭탄 떨어짐' : '';
-      this.roundLine.textContent = `라운드 ${st.round} · ${side}${bomb}`;
+      setText(this.roundLine, `라운드 ${st.round} · ${side}${bomb}`);
       this.pips(this.usPips, aliveCount(st, 'us'), teamCount(st, 'us'));
       this.pips(this.themPips, aliveCount(st, 'them'), teamCount(st, 'them'));
     }

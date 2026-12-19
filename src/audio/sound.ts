@@ -23,6 +23,9 @@ const SHOT: Record<Exclude<WeaponClass, 'knife'>, ShotVoice> = {
   shotgun: { lp: 1800, dur: 0.32, thump: 85, gain: 0.85 },
 };
 
+/** 동시에 울리는 남의 총소리 최대 수 */
+const MAX_WORLD_SHOTS = 10;
+
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -68,8 +71,14 @@ export class SoundEngine {
     }
   }
 
-  /** pos가 없으면 내 소리(위치 없음) */
-  private out(pos: Pos | null): AudioNode | null {
+  /** 지금 울리는 남의 총소리 수(교전 중 소리 노드가 끝없이 늘지 않게 묶는다) */
+  private worldShots = 0;
+
+  /**
+   * pos가 없으면 내 소리(위치 없음). 위치 소리는 life초 뒤 패너를 떼어 낸다
+   * (떼지 않으면 교전 중 초당 수십 개씩 쌓여 오디오 처리가 점점 무거워진다).
+   */
+  private out(pos: Pos | null, life = 0.5): AudioNode | null {
     const ctx = this.ctx;
     if (!ctx || !this.master) return null;
     if (!pos) return this.master;
@@ -82,6 +91,7 @@ export class SoundEngine {
     p.positionY.value = pos[1];
     p.positionZ.value = pos[2];
     p.connect(this.master);
+    setTimeout(() => p.disconnect(), (life + 0.15) * 1000);
     return p;
   }
 
@@ -118,9 +128,14 @@ export class SoundEngine {
 
   shot(cls: WeaponClass, pos: Pos | null): void {
     if (!this.ready || cls === 'knife') return;
-    const d = this.out(pos);
-    if (!d) return;
     const v = SHOT[cls];
+    if (pos) {
+      if (this.worldShots >= MAX_WORLD_SHOTS) return;
+      this.worldShots++;
+      setTimeout(() => this.worldShots--, v.dur * 1000);
+    }
+    const d = this.out(pos, v.dur);
+    if (!d) return;
     const t = this.ctx!.currentTime;
     this.noiseBurst(d, t, v.dur, v.gain, 'lowpass', v.lp);
     this.noiseBurst(d, t, 0.03, v.gain * 0.6, 'highpass', 4000);
@@ -194,7 +209,7 @@ export class SoundEngine {
 
   explode(pos: Pos): void {
     if (!this.ready) return;
-    const d = this.out(pos);
+    const d = this.out(pos, 1.1);
     if (!d) return;
     const t = this.ctx!.currentTime;
     this.noiseBurst(d, t, 1.1, 1.2, 'lowpass', 900);
@@ -211,7 +226,7 @@ export class SoundEngine {
 
   smoke(pos: Pos): void {
     if (!this.ready) return;
-    const d = this.out(pos);
+    const d = this.out(pos, 1.5);
     if (!d) return;
     this.noiseBurst(d, this.ctx!.currentTime, 1.5, 0.35, 'highpass', 3000);
   }

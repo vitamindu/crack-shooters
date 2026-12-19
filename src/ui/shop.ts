@@ -8,6 +8,7 @@ import { THROWABLE_NAME } from '../data/throwables';
 import { WEAPONS } from '../data/weapons';
 import type { BuyCheck } from '../game/economy';
 import { ICON, throwIcon, weaponIcon } from './icons';
+import { setText } from './dom';
 
 type Tab = 'pistol' | 'primary' | 'gear';
 
@@ -148,7 +149,7 @@ export class Shop {
   /** money: 폭파 모드면 돈 표시(null이면 숨김) */
   update(v: ShopView | null, money: number | null): void {
     this.moneyEl.classList.toggle('hidden', money === null);
-    if (money !== null) this.moneyEl.textContent = `돈 ${money}`;
+    if (money !== null) setText(this.moneyEl, `돈 ${money}`);
     const allowed = v?.allowed ?? false;
     this.btn.classList.toggle('hidden', !allowed);
     if (!allowed || !v) {
@@ -165,9 +166,9 @@ export class Shop {
       c.el.classList.toggle('off', chk !== 'ok');
       c.sell.classList.toggle('hidden', !sellable);
       const n = v.count(item);
-      if (n !== null && isThrowable(item)) c.sub.textContent = `${n} / ${THROW_MAX[item]}개`;
-      else if (chk === 'owned') c.sub.textContent = '가짐';
-      else c.sub.textContent = itemSub(item);
+      if (n !== null && isThrowable(item)) setText(c.sub, `${n} / ${THROW_MAX[item]}개`);
+      else if (chk === 'owned') setText(c.sub, '가짐');
+      else setText(c.sub, itemSub(item));
     }
   }
 }

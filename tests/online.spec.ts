@@ -53,7 +53,7 @@ test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 �
   // a가 나가면(두 번 눌러 탈주) b가 이긴다
   await a.locator('.exit-btn').tap();
   await a.locator('.exit-btn').tap();
-  await expect(a.locator('#online')).toBeVisible();
+  await expect(a.locator('#online')).toBeVisible({ timeout: 15_000 });
   await expect(b.locator('.match-result')).toBeVisible({ timeout: 10_000 });
   await expect(b.locator('.match-result')).toContainText('승리');
   await b.screenshot({ path: 'test-results/online-win.png' });

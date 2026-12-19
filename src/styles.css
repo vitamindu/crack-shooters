@@ -45,6 +45,8 @@ html, body {
   inset: 0;
   pointer-events: none;
   opacity: 0;
+  /* 피격 순간 화면 전체를 다시 칠하지 않게 따로 합성 */
+  will-change: opacity;
   background: radial-gradient(ellipse at center, rgb(200 0 0 / 0%) 45%, rgb(200 0 0 / 55%) 80%, rgb(160 0 0 / 90%) 100%);
 }
 

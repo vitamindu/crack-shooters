@@ -56,6 +56,7 @@ import { OnlineScreen } from './ui/online';
 import { NetClient } from './net/client';
 import { NetMatch } from './net/online-match';
 import type { MatchStartInfo } from './net/protocol';
+import { setText } from './ui/dom';
 
 function el<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -643,6 +644,8 @@ let acc = 0;
 let last = performance.now();
 let frames = 0;
 let fpsWindowStart = last;
+/** 메뉴→경기로 넘어온 첫 프레임에 셰이더를 미리 만든다(교전 시작 순간 멈춤 방지) */
+let needWarm = true;
 
 function frame(now: number): void {
   const elapsed = Math.min(0.25, (now - last) / 1000);
@@ -657,6 +660,7 @@ function frame(now: number): void {
     botsView.group.visible = false;
     view.setPose(bg.pose, bg.fov);
     view.render();
+    needWarm = true;
     requestAnimationFrame(frame);
     return;
   }
@@ -773,6 +777,11 @@ function frame(now: number): void {
     visible: p.alive,
     plantingProgress: plantingNow ? m.bomb.plantProgress / BOMB_MODE.plantTime : null,
   }, view.camera, window.innerWidth / Math.max(1, window.innerHeight), elapsed);
+  if (needWarm) {
+    needWarm = false;
+    viewModel.prepareAll();
+    view.warm({ scene: viewModel.scene, camera: viewModel.camera });
+  }
   view.render({ scene: viewModel.scene, camera: viewModel.camera }, zoom && !fullZoom ? { zoom, size: def.scopeSize } : null);
 
   hud.setWeapon(w.id, w.mag, w.reserve, w.reloading);
@@ -839,14 +848,16 @@ function frame(now: number): void {
   mapOverlay.update({ player: { x: p.x, z: p.z, yaw: controls.yaw, alive: p.alive }, allies, bomb: bombShown });
 
   damageFlash = Math.max(0, damageFlash - (elapsed * DAMAGE_FX.maxOpacity) / DAMAGE_FX.fadeTime);
+  // 안 보일 때는 아예 숨겨서 화면 전체 레이어를 합성하지 않는다
+  damageVignette.style.visibility = damageFlash > 0 ? 'visible' : 'hidden';
   damageVignette.style.opacity = damageFlash.toFixed(3);
-  healthLabel.textContent = String(p.health);
-  armorLabel.textContent = `방어 ${p.armor}`;
+  setText(healthLabel, String(p.health));
+  setText(armorLabel, `방어 ${p.armor}`);
   armorLabel.classList.toggle('hidden', p.armor <= 0 || !p.alive);
 
   frames++;
   if (now - fpsWindowStart >= 500) {
-    fpsLabel.textContent = `${Math.round((frames * 1000) / (now - fpsWindowStart))} FPS`;
+    setText(fpsLabel, `${Math.round((frames * 1000) / (now - fpsWindowStart))} FPS`);
     frames = 0;
     fpsWindowStart = now;
   }
@@ -871,6 +882,8 @@ declare global {
       bots: () => Bot[];
       reset: () => void;
       showKill: (kills: number, head?: boolean) => void;
+      /** 렌더러 통계(셰이더 수·그리기 호출) */
+      gpu: () => { programs: number; geometries: number; textures: number; calls: number; names: string[] };
     };
   }
 }
@@ -883,4 +896,8 @@ window.__cs = {
   bots: () => match()?.bots ?? [],
   reset: () => startSession(lastChoice, lastOptions),
   showKill: (kills, head = false) => killBanner.show(kills, head),
+  gpu: () => {
+    const i = view.renderer.info;
+    return { programs: i.programs?.length ?? 0, geometries: i.memory.geometries, textures: i.memory.textures, calls: i.render.calls, names: (i.programs ?? []).map((x) => `${x.name}:${x.cacheKey}`) };
+  },
 };

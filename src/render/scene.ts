@@ -31,6 +31,11 @@ export interface GameView {
    * overlay(1인칭 무기)를 깊이를 비우고 덧그린다
    */
   render(overlay?: { scene: THREE.Scene; camera: THREE.Camera }, scope?: ScopeView | null): void;
+  /**
+   * 셰이더를 미리 만든다(숨은 물체 포함). 경기를 시작할 때 한 번 부른다.
+   * 안 하면 처음 총을 쏘고 맞는 순간(=교전 시작) 셰이더 컴파일로 화면이 멈춘다.
+   */
+  warm(overlay?: { scene: THREE.Scene; camera: THREE.Camera }): void;
 }
 
 export function createGameView(canvas: HTMLCanvasElement, map: MapData): GameView {
@@ -119,6 +124,11 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData): GameVie
         camera.updateProjectionMatrix();
       }
       camera.updateMatrixWorld();
+    },
+    warm(overlay) {
+      renderer.compile(scene, camera);
+      if (overlay) renderer.compile(overlay.scene, overlay.camera);
+      renderer.compile(scopeScene, ortho);
     },
     render(overlay, scope) {
       renderer.autoClear = true;

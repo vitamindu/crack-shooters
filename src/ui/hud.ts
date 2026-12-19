@@ -3,6 +3,7 @@ import { DESIGN_HEIGHT } from '../config';
 import { DUMMY } from '../data/practice';
 import { WEAPONS, WEAPON_ORDER, type WeaponClass, type WeaponId } from '../data/weapons';
 import type { DesignFit } from './layout';
+import { setText } from './dom';
 
 const CLASS_NAME: Record<WeaponClass, string> = {
   pistol: '권총', rifle: '소총', smg: 'SMG', sniper: '저격', shotgun: '샷건', knife: '근접',
@@ -119,10 +120,10 @@ export class Hud {
   setWeapon(id: WeaponId, mag: number, reserve: number, reloading: boolean): void {
     const def = WEAPONS[id];
     const melee = def.cls === 'knife';
-    this.ammoMain.textContent = melee ? '-' : String(mag);
-    this.ammoReserve.textContent = melee ? '' : `/ ${reserve}`;
+    setText(this.ammoMain, melee ? '-' : String(mag));
+    setText(this.ammoReserve, melee ? '' : `/ ${reserve}`);
     this.ammoMain.classList.toggle('low', !melee && mag <= Math.ceil(def.magSize * 0.25));
-    this.weaponName.textContent = def.name;
+    setText(this.weaponName, def.name);
     this.reloadLabel.classList.toggle('hidden', !reloading);
   }
 

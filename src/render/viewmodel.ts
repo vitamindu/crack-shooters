@@ -90,6 +90,22 @@ export class ViewModel {
     return m;
   }
 
+  /**
+   * 모든 무기·폭탄 모델을 미리 만들어 숨겨 둔다(셰이더를 경기 시작 때 한꺼번에 만들려고).
+   * 처음 줍거나 사거나 폭탄을 들 때 화면이 멈추지 않게 한다.
+   */
+  prepareAll(): void {
+    const spare = new THREE.Group();
+    spare.visible = false;
+    spare.scale.setScalar(SCALE);
+    this.camera.add(spare);
+    for (const id of Object.keys(WEAPONS) as WeaponId[]) {
+      const m = this.model(id);
+      if (!m.parent) spare.add(m);
+    }
+    this.ensureBomb();
+  }
+
   fire(): void {
     this.kickTarget = 1;
     this.flashLeft = 0.05;
