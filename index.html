@@ -11,12 +11,15 @@
   </head>
   <body>
     <canvas id="game"></canvas>
+    <div id="input"></div>
     <div id="hud">
-      <div class="hud-title" id="hud-title"></div>
       <div class="hud-info">
         <div id="hud-version"></div>
         <div id="hud-fps">-- FPS</div>
       </div>
+      <div class="crosshair"></div>
+      <div class="hud-health"><span class="hud-health-label">체력</span><span id="hud-health-value">100</span></div>
+      <div class="hud-death hidden" id="hud-death"></div>
     </div>
     <div id="boot">
       <div class="boot-title" id="boot-title"></div>
