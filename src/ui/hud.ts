@@ -143,7 +143,8 @@ export class Hud {
     this.scope.classList.toggle('hidden', style === null);
     if (!style) return;
     this.scope.dataset.style = style;
-    this.scope.style.width = this.scope.style.height = `${(size * 100).toFixed(2)}vh`;
+    // 화면 전체 줌은 가운데 빨간 점만 그린다(작은 틀)
+    this.scope.style.width = this.scope.style.height = style === 'full' ? '12px' : `${(size * 100).toFixed(2)}vh`;
   }
 
   setFlash(opacity: number): void {
