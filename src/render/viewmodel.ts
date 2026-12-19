@@ -51,10 +51,13 @@ export class ViewModel {
   private bobPhase = 0;
 
   constructor() {
-    this.scene.add(new THREE.HemisphereLight(0xe4f0ff, 0x5a5046, 1.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.2);
-    sun.position.set(1, 2, 1);
-    this.scene.add(sun);
+    this.scene.add(new THREE.HemisphereLight(0xdfeeff, 0x7c6248, 1.35));
+    const key = new THREE.DirectionalLight(0xfff1dc, 2.0);
+    key.position.set(1.5, 2.4, 1.4);
+    this.scene.add(key);
+    const rim = new THREE.DirectionalLight(0x9bc8ff, 0.9);
+    rim.position.set(-1.8, 1.0, -1.5);
+    this.scene.add(rim);
     this.holder.scale.setScalar(SCALE);
     this.camera.add(this.holder);
     this.scene.add(this.camera);
