@@ -18,6 +18,8 @@ export interface GameView {
   resize(width: number, height: number): void;
   /** 카메라만 옮긴다(이펙트가 카메라 위치를 쓰기 전에 부른다) */
   setPose(pose: CameraPose, fovY: number): void;
+  /** 맵을 바꾼다(메뉴에서 모드를 고를 때) */
+  setMap(map: MapData): void;
   /** 월드를 그리고, overlay(1인칭 무기)를 깊이를 비운 뒤 덧그린다 */
   render(overlay?: { scene: THREE.Scene; camera: THREE.Camera }): void;
 }
@@ -40,7 +42,8 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData): GameVie
   sun.position.set(12, 20, 7);
   scene.add(sun);
 
-  scene.add(buildMapView(map));
+  let mapGroup = buildMapView(map);
+  scene.add(mapGroup);
 
   return {
     renderer,
@@ -50,6 +53,15 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData): GameVie
       renderer.setSize(width, height, false);
       camera.aspect = width / Math.max(1, height);
       camera.updateProjectionMatrix();
+    },
+    setMap(next) {
+      if (mapGroup.name === `map:${next.id}`) return;
+      scene.remove(mapGroup);
+      mapGroup.traverse((o) => {
+        if (o instanceof THREE.Mesh) o.geometry.dispose();
+      });
+      mapGroup = buildMapView(next);
+      scene.add(mapGroup);
     },
     setPose(pose, fovY) {
       camera.position.set(pose.x, pose.y, pose.z);

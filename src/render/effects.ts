@@ -60,6 +60,7 @@ export class WorldEffects {
       this.group.add(d);
     }
     this.decalNext = (this.decalNext + 1) % MAX_DECALS;
+    d.visible = true;
     d.position.set(point[0], point[1], point[2]).addScaledVector(n, 0.004);
     d.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
     const spark = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), this.sparkMat.clone());
@@ -70,15 +71,20 @@ export class WorldEffects {
     });
   }
 
-  addExplosion(pos: Vec3): void {
+  /** 라운드·모드가 바뀔 때 탄흔을 지운다 */
+  clearDecals(): void {
+    for (const d of this.decals) d.visible = false;
+  }
+
+  addExplosion(pos: Vec3, scale = 1): void {
     const mat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), mat);
     ball.position.set(pos[0], pos[1], pos[2]);
-    const light = new THREE.PointLight(0xffa060, 40, 14);
+    const light = new THREE.PointLight(0xffa060, 40, 14 * scale);
     light.position.copy(ball.position);
     this.group.add(light);
-    this.add(ball, EXPLOSION_LIFE, (k) => {
-      ball.scale.setScalar(0.3 + (1 - k) * 2.6);
+    this.add(ball, EXPLOSION_LIFE * Math.sqrt(scale), (k) => {
+      ball.scale.setScalar((0.3 + (1 - k) * 2.6) * scale);
       mat.opacity = k;
       light.intensity = 40 * k * k;
       if (k <= 0) this.group.remove(light);

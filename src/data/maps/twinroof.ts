@@ -30,12 +30,13 @@ function stairs(
   return out;
 }
 
-function row(xs: number[], z: number, yaw: number): Spawn[] {
-  return xs.map((x) => ({ pos: [x, 0, z] as const, yaw }));
+function row(xs: number[], z: number, yaw: (x: number) => number): Spawn[] {
+  return xs.map((x) => ({ pos: [x, 0, z] as const, yaw: yaw(x) }));
 }
 
-const ATTACK_SPAWNS = row([-4, -2, 0, 2, 4], 22, 0);
-const DEFEND_SPAWNS = row([-4, -2, 0, 2, 4], -22, Math.PI);
+const ATTACK_SPAWNS = row([-4, -2, 0, 2, 4], 22, () => 0);
+// 수비 스폰 앞은 중앙 건물 벽이라, 서쪽 절반은 A(서), 동쪽 절반은 B(동)를 본다
+const DEFEND_SPAWNS = row([-4, -2, 0, 2, 4], -22, (x) => (x <= 0 ? Math.PI / 2 : -Math.PI / 2));
 
 export const TWINROOF_MAP: MapData = {
   id: 'twinroof',

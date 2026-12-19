@@ -9,16 +9,23 @@ import { SoundEngine } from './audio/sound';
 import { GAME_TITLE, GAME_VERSION } from './config';
 import { VIEW } from './data/controls';
 import { CAMERA_FX, DAMAGE_FX, RECOIL_FX, damageFlashOpacity } from './data/effects';
+import { BOMB_MODE, TDM } from './data/match';
 import { TEST_BOX_MAP } from './data/maps/test-box';
+import { TWINROOF_MAP } from './data/maps/twinroof';
 import { SIM } from './data/movement';
 import { PRACTICE } from './data/practice';
 import { THROWABLE_NAME } from './data/throwables';
 import { WEAPONS } from './data/weapons';
-import { worldFromMap } from './game/map';
-import { eyeHeight } from './game/player';
-import { createPractice, respawnPlayer, stepPractice, type GameEvent, type PracticeState } from './game/practice';
+import { worldFromMap, type MapData, type World } from './game/map';
+import {
+  canChooseWeapon, canDefuse, createMatch, matchWorlds, plantableSite, stepMatch,
+  type MatchEvent, type MatchState, type MatchWorlds, type RoundReason,
+} from './game/match';
+import { eyeHeight, type DeathCause } from './game/player';
+import { createPractice, respawnPlayer, stepPractice, type PracticeInput, type PracticeState } from './game/practice';
 import { launch, previewPath } from './game/throwables';
 import { currentSpread, currentWeapon, giveWeapon, scopeFov } from './game/weapons';
+import { BombView } from './render/bomb-view';
 import { DummiesView } from './render/dummies-view';
 import { WorldEffects } from './render/effects';
 import { createGameView } from './render/scene';
@@ -27,6 +34,8 @@ import { ViewModel } from './render/viewmodel';
 import { waitForFirstTouch } from './ui/boot';
 import { Hud } from './ui/hud';
 import { applyDesignFit, fitDesign, type DesignFit } from './ui/layout';
+import { MatchHud } from './ui/match-hud';
+import { Menu, type MenuChoice } from './ui/menu';
 import { TouchControls } from './ui/touch';
 
 function el<T extends HTMLElement>(id: string): T {
@@ -48,57 +57,139 @@ const healthLabel = el('hud-health-value');
 const deathLabel = el('hud-death');
 const damageVignette = el('damage-vignette');
 
-const map = TEST_BOX_MAP;
-const world = worldFromMap(map);
+type Mode = 'practice' | 'bomb' | 'tdm';
+
+let mode: Mode = 'practice';
+let map: MapData = TEST_BOX_MAP;
+let world: World = worldFromMap(map);
+let worlds: MatchWorlds | null = null;
 let st: PracticeState = createPractice(map, 1);
+/** 메뉴가 떠 있는 동안은 시뮬레이션을 멈춘다 */
+let paused = true;
+let lastChoice: MenuChoice = 'practice';
+let seed = 1;
+
+function match(): MatchState | null {
+  return mode === 'practice' ? null : (st as MatchState);
+}
 
 let fit: DesignFit = fitDesign(window.innerWidth, window.innerHeight);
 const view = createGameView(canvas, map);
 const viewModel = new ViewModel();
 const effects = new WorldEffects();
 const dummiesView = new DummiesView();
-view.scene.add(effects.group, dummiesView.group);
+const bombView = new BombView();
+view.scene.add(effects.group, dummiesView.group, bombView.group);
 const controls = new TouchControls(input, hudRoot, () => fit);
 const sound = new SoundEngine();
 const hud = new Hud(hudRoot, (id) => {
+  const m = match();
+  if (m && !canChooseWeapon(m)) return;
   giveWeapon(st.loadout, id);
   sound.click();
 });
+const menu = new Menu(GAME_TITLE);
+const matchHud = new MatchHud(hudRoot, () => startSession(lastChoice), () => openMenu());
+
+const exitBtn = document.createElement('div');
+exitBtn.className = 'exit-btn';
+exitBtn.textContent = '나가기';
+exitBtn.addEventListener('pointerup', (e) => {
+  e.stopPropagation();
+  openMenu();
+});
+hudRoot.appendChild(exitBtn);
 
 let prev = { x: st.player.x, y: st.player.y, z: st.player.z };
 let prevDummies = st.dummies.map((d) => ({ x: d.x, z: d.z }));
-controls.setView(st.player.yaw, st.player.pitch);
 let deadFor = 0;
 let shownEye = eyeHeight(st.player);
 let shownKickPitch = 0;
 let shownKickYaw = 0;
+/** 폭파 모드 관전 시점 전환(0 → 1) */
+let spectate = 0;
 const stepSmoother = new StepSmoother();
 let damageFlash = 0;
 let footDist = 0;
-let queued: GameEvent[] = [];
+let queued: MatchEvent[] = [];
+let bombTickLeft = 0;
 
-function respawn(): void {
-  respawnPlayer(st, map);
-  prev = { x: st.player.x, y: st.player.y, z: st.player.z };
-  controls.reset();
-  controls.setView(st.player.yaw, st.player.pitch);
-  shownEye = eyeHeight(st.player);
+/** 플레이어가 새로 놓였을 때(부활·라운드 시작) 카메라 관련 상태를 맞춘다 */
+function resetView(full: boolean): void {
+  const p = st.player;
+  prev = { x: p.x, y: p.y, z: p.z };
+  prevDummies = st.dummies.map((d) => ({ x: d.x, z: d.z }));
+  if (full) controls.reset();
+  controls.crouch = false;
+  controls.setView(p.yaw, p.pitch);
+  shownEye = eyeHeight(p);
+  shownKickPitch = 0;
+  shownKickYaw = 0;
+  spectate = 0;
   stepSmoother.reset();
   damageFlash = 0;
   deadFor = 0;
   deathLabel.classList.add('hidden');
 }
 
+function startSession(choice: MenuChoice): void {
+  lastChoice = choice;
+  mode = choice === 'practice' ? 'practice' : choice === 'tdm' ? 'tdm' : 'bomb';
+  map = mode === 'practice' ? TEST_BOX_MAP : TWINROOF_MAP;
+  world = worldFromMap(map);
+  view.setMap(map);
+  seed += 1;
+  if (mode === 'practice') {
+    worlds = null;
+    st = createPractice(map, seed);
+  } else {
+    worlds = matchWorlds(map);
+    st = createMatch(map, mode, choice === 'bomb-defend' ? 'defend' : 'attack', seed);
+  }
+  const m = match();
+  if (m && map.match) bombView.setBarriers(map.match.barriers[m.side]);
+  effects.clearDecals();
+  hud.closeWeaponPanel();
+  matchHud.setVisible(mode !== 'practice');
+  matchHud.hideResult();
+  queued = [];
+  resetView(true);
+  paused = false;
+  if (m) {
+    if (m.mode === 'bomb') {
+      matchHud.showBanner('라운드 1', sideHint(m), 'info', 3);
+    } else {
+      matchHud.showBanner('팀 데스매치', `먼저 ${TDM.killTarget}킬 · ${Math.round(TDM.timeLimit / 60)}분`, 'info', 3);
+    }
+    sound.roundStart();
+  }
+}
+
+function openMenu(): void {
+  paused = true;
+  hud.closeWeaponPanel();
+  matchHud.hideResult();
+  menu.show(startSession);
+}
+
+function sideHint(m: MatchState): string {
+  return m.side === 'attack' ? '공격 — 폭탄을 지점에 설치하라' : '수비 — 지점을 지키고 폭탄을 해체하라';
+}
+
 function tick(dt: number): void {
+  if (paused) return;
   const p = st.player;
   prev = { x: p.x, y: p.y, z: p.z };
   prevDummies = st.dummies.map((d) => ({ x: d.x, z: d.z }));
-  if (!p.alive) {
+  if (mode === 'practice' && !p.alive) {
     deadFor += dt;
-    if (deadFor >= PRACTICE.respawnDelay) respawn();
+    if (deadFor >= PRACTICE.respawnDelay) {
+      respawnPlayer(st, map);
+      resetView(true);
+    }
   }
   const alive = st.player.alive;
-  const events = stepPractice(world, st, {
+  const inp: PracticeInput = {
     moveX: alive ? controls.moveX : 0,
     moveY: alive ? controls.moveY : 0,
     yaw: controls.yaw,
@@ -111,15 +202,20 @@ function tick(dt: number): void {
     scope: controls.takePressed('scope'),
     throwHeld: controls.heldForTick('throw'),
     cycleThrow: controls.takePressed('throwCycle'),
-  }, dt);
+  };
+  const m = match();
+  const events: MatchEvent[] = m && worlds
+    ? stepMatch(map, worlds, m, { ...inp, bombHeld: controls.isHeld('bomb') }, dt)
+    : stepPractice(world, st, inp, dt);
   for (const e of events) {
     if (e.type === 'step') {
       // 보간 기준점도 같은 높이로 옮겨서, 계단 한 칸이 보간으로 튀지 않게 한다
       prev.y += e.dy;
       stepSmoother.onStep(e.dy);
-    } else {
-      queued.push(e);
+      continue;
     }
+    if (e.type === 'roundStart' || e.type === 'respawn') resetView(false);
+    queued.push(e);
   }
   // 발소리: 달릴 때만(F5, F1-3)
   if (st.player.alive && st.player.gait === 'run' && st.player.grounded) {
@@ -134,11 +230,28 @@ function tick(dt: number): void {
 const tmpV = new THREE.Vector3();
 const muzzle = new THREE.Vector3();
 
+/** 사망 원인 + 조사 */
+const CAUSE: Record<DeathCause, string> = { fall: '낙하로', grenade: '수류탄으로', bomb: '폭탄으로' };
+
 function hurt(damage: number): void {
   damageFlash = Math.max(damageFlash, damageFlashOpacity(damage));
 }
 
-function handle(e: GameEvent): void {
+function reasonText(reason: RoundReason, win: boolean): string {
+  switch (reason) {
+    case 'elimination':
+      return win ? '적 전멸' : '전멸';
+    case 'time':
+      return '시간 종료';
+    case 'bomb':
+      return '폭탄 폭발';
+    case 'defuse':
+      return '폭탄 해체';
+  }
+}
+
+function handle(e: MatchEvent): void {
+  const m = match();
   switch (e.type) {
     case 'shot': {
       viewModel.fire();
@@ -209,9 +322,57 @@ function handle(e: GameEvent): void {
       if (e.damage > 0) hurt(e.damage);
       if (e.drop > 0.6) sound.land(e.drop);
       break;
-    case 'death':
-      deathLabel.textContent = `${e.cause === 'fall' ? '낙하' : '수류탄'}로 사망 · 잠시 후 다시 시작`;
+    case 'death': {
+      const tail = mode === 'practice' ? '잠시 후 다시 시작' : mode === 'tdm' ? `${TDM.respawnDelay}초 뒤 부활` : '라운드가 끝날 때까지 관전';
+      deathLabel.textContent = `${CAUSE[e.cause]} 사망 · ${tail}`;
       deathLabel.classList.remove('hidden');
+      if (mode === 'bomb') controls.setView(controls.yaw, -0.55);
+      break;
+    }
+    case 'kill':
+      matchHud.kill(e.entry);
+      break;
+    case 'roundStart':
+      if (!m) break;
+      if (map.match) bombView.setBarriers(map.match.barriers[m.side]);
+      effects.clearDecals();
+      sound.roundStart();
+      matchHud.showBanner(
+        e.round > BOMB_MODE.regulationRounds ? `연장 라운드 ${e.round}` : `라운드 ${e.round}`,
+        e.round === BOMB_MODE.halfRounds + 1 ? `진영 교대 · ${sideHint(m)}` : sideHint(m),
+        'info', 3,
+      );
+      break;
+    case 'live':
+      matchHud.showBanner('시작', '', 'info', 1.2);
+      break;
+    case 'roundEnd': {
+      const win = e.winner === 'us';
+      sound.roundEnd(win);
+      matchHud.showBanner(win ? '라운드 승리' : '라운드 패배', reasonText(e.reason, win), win ? 'win' : 'lose', BOMB_MODE.endTime - 0.3);
+      break;
+    }
+    case 'matchEnd': {
+      if (!m) break;
+      const unit = m.mode === 'tdm' ? '킬' : '라운드';
+      const title = e.winner === 'draw' ? '무승부' : e.winner === 'us' ? '승리' : '패배';
+      matchHud.showResult(title, `${m.score.us} : ${m.score.them} ${unit}`, e.winner === 'draw' ? null : e.winner === 'us');
+      sound.roundEnd(e.winner === 'us');
+      break;
+    }
+    case 'planted':
+      sound.planted();
+      matchHud.showBanner('폭탄 설치됨', `${e.site} 지점 · ${BOMB_MODE.bombTimer}초 뒤 폭발`, 'info', 2.5);
+      break;
+    case 'defused':
+      sound.defused();
+      break;
+    case 'bombExplode':
+      effects.addExplosion(e.pos, 3.5);
+      sound.explode(e.pos);
+      break;
+    case 'bombPickup':
+      sound.click(1400, 0.3);
       break;
     default:
       break;
@@ -244,11 +405,12 @@ function frame(now: number): void {
     steps++;
   }
   if (steps === 8) acc = 0;
-  const a = acc / STEP;
+  const a = paused ? 1 : acc / STEP;
   const p = st.player;
   const l = st.loadout;
   const w = currentWeapon(l);
   const def = WEAPONS[w.id];
+  const m = match();
 
   shownEye += (eyeHeight(p) - shownEye) * (1 - Math.exp(-elapsed / CAMERA_FX.crouchSmoothTime));
   stepSmoother.update(elapsed);
@@ -257,12 +419,16 @@ function frame(now: number): void {
   shownKickYaw += (w.kickYaw - shownKickYaw) * kr;
   const fov = scopeFov(l) ?? VIEW.fovY;
   controls.lookScale = fov / VIEW.fovY;
-  const yaw = p.alive ? controls.yaw : p.yaw;
-  const pitch = p.alive ? controls.pitch : p.pitch;
+  // 폭파 모드에서 죽으면 죽은 자리 위에서 내려다본다(D2-14). 끌어서 둘러볼 수 있다
+  const spectating = mode === 'bomb' && !p.alive;
+  spectate = spectating ? Math.min(1, spectate + elapsed / 0.6) : 0;
+  const yaw = p.alive || spectating ? controls.yaw : p.yaw;
+  const pitch = p.alive || spectating ? controls.pitch : p.pitch;
+  const lift = spectate * spectate * (3 - 2 * spectate);
   const cam = {
-    x: prev.x + (p.x - prev.x) * a,
-    y: prev.y + (p.y - prev.y) * a + shownEye + stepSmoother.offset,
-    z: prev.z + (p.z - prev.z) * a,
+    x: prev.x + (p.x - prev.x) * a + Math.sin(yaw) * 2.5 * lift,
+    y: prev.y + (p.y - prev.y) * a + shownEye + stepSmoother.offset + 4 * lift,
+    z: prev.z + (p.z - prev.z) * a + Math.cos(yaw) * 2.5 * lift,
     yaw: yaw + shownKickYaw,
     pitch: pitch + shownKickPitch,
   };
@@ -284,6 +450,8 @@ function frame(now: number): void {
   } else {
     effects.showTrajectory(null);
   }
+  if (bombView.update(m ? m.bomb : null, elapsed) && m) sound.bombBeep(m.bomb.pos, m.bomb.timer < 10);
+  bombView.showBarriers(m !== null && m.mode === 'bomb' && m.phase === 'buy');
 
   const scoped = l.scopeLevel > 0;
   viewModel.update({
@@ -307,6 +475,30 @@ function frame(now: number): void {
   controls.setLabel('throw', l.infiniteThrowables ? THROWABLE_NAME[l.throwType] : `${THROWABLE_NAME[l.throwType]} ${l.throwables[l.throwType]}`);
   controls.buttons.scope.classList.toggle('on', scoped);
 
+  // 경기: 점수판, 설치·해체 버튼과 진행, 무기 선택 창
+  if (m) {
+    matchHud.update(m, elapsed);
+    const site = plantableSite(map, m);
+    const defusable = canDefuse(m);
+    controls.setButtonVisible('bomb', site !== null || defusable);
+    controls.setLabel('bomb', defusable ? '해체' : '설치');
+    const held = controls.isHeld('bomb');
+    if (site && held) matchHud.setProgress(`${site.id} 지점에 설치 중`, m.bomb.plantProgress / BOMB_MODE.plantTime);
+    else if (defusable && held) matchHud.setProgress('해체 중', m.bomb.defuseProgress / BOMB_MODE.defuseTime);
+    else matchHud.setProgress(null, 0);
+    if ((site || defusable) && held) {
+      bombTickLeft -= elapsed;
+      if (bombTickLeft <= 0) {
+        bombTickLeft = 0.25;
+        sound.bombTick();
+      }
+    }
+    hud.setWeaponMenu(canChooseWeapon(m), m.mode === 'tdm' ? '무기 선택' : '무기 선택 (구매 단계 · 무료)');
+  } else {
+    controls.setButtonVisible('bomb', false);
+    hud.setWeaponMenu(true, '연습용 무기 선택');
+  }
+
   damageFlash = Math.max(0, damageFlash - (elapsed * DAMAGE_FX.maxOpacity) / DAMAGE_FX.fadeTime);
   damageVignette.style.opacity = damageFlash.toFixed(3);
   healthLabel.textContent = String(p.health);
@@ -323,20 +515,27 @@ requestAnimationFrame(frame);
 
 void waitForFirstTouch(boot).then((r) => {
   if (r.audio) sound.attach(r.audio);
+  openMenu();
 });
 
 // E2E·디버그용
 declare global {
   interface Window {
-    __cs?: { state: () => PracticeState; player: () => PracticeState['player']; controls: TouchControls; reset: () => void };
+    __cs?: {
+      state: () => PracticeState;
+      match: () => MatchState | null;
+      player: () => PracticeState['player'];
+      controls: TouchControls;
+      start: (choice: MenuChoice) => void;
+      reset: () => void;
+    };
   }
 }
 window.__cs = {
   state: () => st,
+  match,
   player: () => st.player,
   controls,
-  reset: () => {
-    st = createPractice(map, 1);
-    respawn();
-  },
+  start: startSession,
+  reset: () => startSession(lastChoice),
 };

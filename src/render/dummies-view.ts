@@ -51,6 +51,7 @@ export class DummiesView {
 
   /** 위치는 보간한 값을 넘긴다 */
   update(dummies: readonly Dummy[], positions: readonly { x: number; z: number }[], dt: number): void {
+    for (const e of this.entries.values()) e.group.visible = false;
     dummies.forEach((d, i) => {
       let e = this.entries.get(d.id);
       if (!e) {

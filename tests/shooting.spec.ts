@@ -33,6 +33,7 @@ test('발사 버튼으로 허수아비를 쏘면 피해·명중 표시·탄약�
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await page.locator('#boot').tap();
+  await page.locator('.menu-item[data-choice="practice"]').tap();
   const cdp = await page.context().newCDPSession(page);
   await aimAtFirstDummy(page);
   await expect(page.locator('.ammo-main')).toHaveText('30');
@@ -55,6 +56,7 @@ test('발사 버튼으로 허수아비를 쏘면 피해·명중 표시·탄약�
 test('무기 선택 창에서 롱샷을 고르면 조준 버튼이 생기고 스코프가 켜진다', async ({ page }) => {
   await page.goto('/');
   await page.locator('#boot').tap();
+  await page.locator('.menu-item[data-choice="practice"]').tap();
   const cdp = await page.context().newCDPSession(page);
   await expect(page.locator('.btn-scope')).toBeHidden();
   await page.locator('.weapon-menu-btn').tap();
@@ -73,6 +75,7 @@ test('무기 선택 창에서 롱샷을 고르면 조준 버튼이 생기고 스
 test('투척 버튼: 누르면 궤적, 떼면 던지고 3초 뒤 폭발', async ({ page }) => {
   await page.goto('/');
   await page.locator('#boot').tap();
+  await page.locator('.menu-item[data-choice="practice"]').tap();
   const cdp = await page.context().newCDPSession(page);
   await touch(cdp, 'touchStart', [{ x: 975, y: 425, id: 1 }]);
   await expect.poll(() => page.evaluate(() => window.__cs!.state().loadout.throwArmed)).toBe(true);

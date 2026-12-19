@@ -15,6 +15,11 @@ test('빈 3D 장면이 태블릿 크기에서 뜬다', async ({ page }) => {
   await page.locator('#boot').tap();
   await expect(page.locator('#boot')).toBeHidden();
 
+  // 시작 메뉴: 폭파(공격·수비), 팀 데스매치, 연습장(D2-4)
+  await expect(page.locator('#menu .menu-item')).toHaveCount(4);
+  await page.locator('.menu-item[data-choice="practice"]').tap();
+  await expect(page.locator('#menu')).toBeHidden();
+
   // WebGL 캔버스가 화면 전체를 채운다
   const box = await page.locator('#game').boundingBox();
   expect(box?.width).toBe(1280);

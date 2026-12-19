@@ -1,0 +1,170 @@
+/** 경기 HUD(3단계): 점수판, 킬피드, 라운드 배너, 설치·해체 진행, 경기 결과 화면. docs/00-spec.md D2-15 */
+import { TDM } from '../data/match';
+import { WEAPONS, type WeaponId } from '../data/weapons';
+import { aliveEnemies, type KillEntry, type MatchState } from '../game/match';
+import type { DeathCause } from '../game/player';
+
+const FEED_LIFE = 5;
+const FEED_MAX = 5;
+
+const CAUSE_NAME: Record<DeathCause, string> = { fall: '낙하', grenade: '수류탄', bomb: '폭탄' };
+
+function div(parent: HTMLElement, className: string, text = ''): HTMLDivElement {
+  const el = document.createElement('div');
+  el.className = className;
+  if (text) el.textContent = text;
+  parent.appendChild(el);
+  return el;
+}
+
+export function clock(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function weaponLabel(w: WeaponId | DeathCause): string {
+  return w in WEAPONS ? WEAPONS[w as WeaponId].name : CAUSE_NAME[w as DeathCause];
+}
+
+export class MatchHud {
+  private root: HTMLDivElement;
+  private usScore: HTMLDivElement;
+  private themScore: HTMLDivElement;
+  private timer: HTMLDivElement;
+  private roundLine: HTMLDivElement;
+  private usPips: HTMLDivElement;
+  private themPips: HTMLDivElement;
+  private feed: HTMLDivElement;
+  private feedItems: { el: HTMLDivElement; left: number }[] = [];
+  private banner: HTMLDivElement;
+  private bannerTitle: HTMLDivElement;
+  private bannerSub: HTMLDivElement;
+  private bannerLeft = 0;
+  private progress: HTMLDivElement;
+  private progressLabel: HTMLDivElement;
+  private progressFill: HTMLDivElement;
+  private result: HTMLDivElement;
+  private resultTitle: HTMLDivElement;
+  private resultSub: HTMLDivElement;
+
+  constructor(hud: HTMLElement, onRetry: () => void, onMenu: () => void) {
+    this.root = div(hud, 'match-hud hidden');
+    const board = div(this.root, 'scoreboard');
+    const row = div(board, 'sb-row');
+    this.usPips = div(row, 'sb-pips us');
+    this.usScore = div(row, 'sb-score us', '0');
+    this.timer = div(row, 'sb-timer', '0:00');
+    this.themScore = div(row, 'sb-score them', '0');
+    this.themPips = div(row, 'sb-pips them');
+    this.roundLine = div(board, 'sb-round');
+    this.feed = div(this.root, 'killfeed');
+    this.banner = div(this.root, 'round-banner hidden');
+    this.bannerTitle = div(this.banner, 'rb-title');
+    this.bannerSub = div(this.banner, 'rb-sub');
+    this.progress = div(this.root, 'bomb-progress hidden');
+    this.progressLabel = div(this.progress, 'bp-label');
+    this.progressFill = div(div(this.progress, 'bp-bar'), 'bp-fill');
+
+    this.result = div(hud, 'match-result hidden');
+    this.resultTitle = div(this.result, 'mr-title');
+    this.resultSub = div(this.result, 'mr-sub');
+    const btns = div(this.result, 'mr-buttons');
+    const retry = div(btns, 'mr-btn', '다시 하기');
+    const menu = div(btns, 'mr-btn', '메뉴로');
+    retry.addEventListener('pointerup', (e) => {
+      e.stopPropagation();
+      onRetry();
+    });
+    menu.addEventListener('pointerup', (e) => {
+      e.stopPropagation();
+      onMenu();
+    });
+  }
+
+  setVisible(on: boolean): void {
+    this.root.classList.toggle('hidden', !on);
+    if (!on) {
+      this.result.classList.add('hidden');
+      this.banner.classList.add('hidden');
+      for (const f of this.feedItems) f.el.remove();
+      this.feedItems = [];
+    }
+  }
+
+  private pips(el: HTMLDivElement, alive: number, total: number): void {
+    if (el.childElementCount !== total) {
+      el.textContent = '';
+      for (let i = 0; i < total; i++) div(el, 'pip');
+    }
+    Array.from(el.children).forEach((c, i) => c.classList.toggle('dead', i >= alive));
+  }
+
+  update(st: MatchState, dt: number): void {
+    this.usScore.textContent = String(st.score.us);
+    this.themScore.textContent = String(st.score.them);
+    const planted = st.phase === 'planted';
+    this.timer.classList.toggle('planted', planted);
+    this.timer.classList.toggle('buy', st.phase === 'buy');
+    if (st.mode === 'tdm') {
+      this.timer.textContent = clock(st.phaseLeft);
+      this.roundLine.textContent = `팀 데스매치 · 먼저 ${TDM.killTarget}킬`;
+      this.usPips.textContent = '';
+      this.themPips.textContent = '';
+    } else {
+      this.timer.textContent = planted ? `폭탄 ${clock(st.phaseLeft)}` : st.phase === 'buy' ? `구매 ${clock(st.phaseLeft)}` : clock(st.phaseLeft);
+      const side = st.side === 'attack' ? '공격' : '수비';
+      const bomb = st.bomb.status === 'carried' ? ' · 폭탄 소지' : st.bomb.status === 'dropped' ? ' · 폭탄 떨어짐' : '';
+      this.roundLine.textContent = `라운드 ${st.round} · ${side}${bomb}`;
+      this.pips(this.usPips, st.player.alive ? 1 : 0, 1);
+      this.pips(this.themPips, aliveEnemies(st), st.dummies.length);
+    }
+
+    for (const f of [...this.feedItems]) {
+      f.left -= dt;
+      f.el.style.opacity = String(Math.min(1, f.left));
+      if (f.left <= 0) {
+        f.el.remove();
+        this.feedItems.splice(this.feedItems.indexOf(f), 1);
+      }
+    }
+    if (this.bannerLeft > 0) {
+      this.bannerLeft -= dt;
+      if (this.bannerLeft <= 0) this.banner.classList.add('hidden');
+    }
+  }
+
+  kill(e: KillEntry): void {
+    const el = div(this.feed, 'kf-item');
+    const killer = div(el, `kf-name ${e.killerTeam ?? 'world'}`, e.killer === e.victim ? '' : e.killer);
+    if (!killer.textContent) killer.remove();
+    div(el, 'kf-weapon', `[${weaponLabel(e.weapon)}${e.head ? ' · 머리' : ''}]`);
+    div(el, `kf-name ${e.victim === '나' ? 'us' : 'them'}`, e.victim);
+    this.feedItems.push({ el, left: FEED_LIFE });
+    while (this.feedItems.length > FEED_MAX) this.feedItems.shift()?.el.remove();
+  }
+
+  showBanner(title: string, sub: string, kind: 'win' | 'lose' | 'info', seconds: number): void {
+    this.bannerTitle.textContent = title;
+    this.bannerSub.textContent = sub;
+    this.banner.className = `round-banner ${kind}`;
+    this.bannerLeft = seconds;
+  }
+
+  /** 설치·해체 진행(0~1). null이면 숨긴다 */
+  setProgress(label: string | null, frac: number): void {
+    this.progress.classList.toggle('hidden', label === null);
+    if (label === null) return;
+    this.progressLabel.textContent = label;
+    this.progressFill.style.width = `${Math.min(100, frac * 100).toFixed(1)}%`;
+  }
+
+  showResult(title: string, sub: string, win: boolean | null): void {
+    this.resultTitle.textContent = title;
+    this.resultSub.textContent = sub;
+    this.result.className = `match-result ${win === null ? '' : win ? 'win' : 'lose'}`;
+  }
+
+  hideResult(): void {
+    this.result.classList.add('hidden');
+  }
+}

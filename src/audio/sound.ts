@@ -221,4 +221,46 @@ export class SoundEngine {
     if (!this.ready || duration <= 0) return;
     this.tone(this.master!, this.ctx!.currentTime, duration, 0.12, 3800, 3600);
   }
+
+  /** 폭탄 삐 소리(설치된 폭탄 위치) */
+  bombBeep(pos: Pos, urgent: boolean): void {
+    if (!this.ready) return;
+    const d = this.out(pos);
+    if (!d) return;
+    this.tone(d, this.ctx!.currentTime, 0.09, 0.35, urgent ? 2600 : 2000, urgent ? 2600 : 2000, 'square');
+  }
+
+  /** 설치·해체 진행 중 짧은 딸깍 */
+  bombTick(): void {
+    if (!this.ready) return;
+    this.tone(this.master!, this.ctx!.currentTime, 0.04, 0.12, 1200, 1100, 'square');
+  }
+
+  planted(): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    this.tone(this.master!, t, 0.18, 0.3, 880, 880, 'square');
+    this.tone(this.master!, t + 0.2, 0.25, 0.3, 660, 660, 'square');
+  }
+
+  defused(): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    this.tone(this.master!, t, 0.12, 0.3, 660, 660, 'triangle');
+    this.tone(this.master!, t + 0.14, 0.3, 0.3, 990, 990, 'triangle');
+  }
+
+  /** 라운드 결과: 이기면 오르는 화음, 지면 내려가는 음 */
+  roundEnd(win: boolean): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    const notes = win ? [523, 659, 784] : [523, 415, 330];
+    notes.forEach((f, i) => this.tone(this.master!, t + i * 0.16, 0.35, 0.25, f, f, 'triangle'));
+  }
+
+  roundStart(): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    this.tone(this.master!, t, 0.25, 0.25, 440, 440, 'triangle');
+  }
 }

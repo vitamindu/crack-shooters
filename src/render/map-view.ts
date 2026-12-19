@@ -81,5 +81,40 @@ export function buildMapView(map: MapData): THREE.Group {
     const merged = mergeGeometries(rungGeos);
     if (merged) group.add(new THREE.Mesh(merged, materialFor('metal')));
   }
+
+  // 폭파 지점 표시: 바닥에 설치 구역 테두리와 큰 글자(판정 구역 데이터로 그린다)
+  for (const site of map.match?.sites ?? []) {
+    const w = site.zone.max[0] - site.zone.min[0];
+    const d = site.zone.max[2] - site.zone.min[2];
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({
+      map: siteTexture(site.id, w / d), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+    }));
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.set((site.zone.min[0] + site.zone.max[0]) / 2, 0.01, (site.zone.min[2] + site.zone.max[2]) / 2);
+    group.add(plane);
+  }
   return group;
+}
+
+function siteTexture(letter: string, aspect: number): THREE.CanvasTexture {
+  const h = 256;
+  const w = Math.round(h * aspect);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  if (g) {
+    g.strokeStyle = 'rgba(255, 196, 60, 0.85)';
+    g.lineWidth = 6;
+    g.setLineDash([24, 14]);
+    g.strokeRect(4, 4, w - 8, h - 8);
+    g.fillStyle = 'rgba(255, 196, 60, 0.55)';
+    g.font = `900 ${Math.round(h * 0.6)}px sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(letter, w / 2, h / 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }

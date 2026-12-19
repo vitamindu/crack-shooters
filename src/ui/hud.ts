@@ -40,6 +40,8 @@ export class Hud {
   private nums: FloatNum[] = [];
   private numLayer: HTMLDivElement;
   private panel: HTMLDivElement;
+  private panelTitle: HTMLDivElement;
+  private menuBtn: HTMLDivElement;
 
   constructor(private readonly root: HTMLElement, onSelectWeapon: (id: WeaponId) => void) {
     this.scope = div(document.body, 'scope-overlay hidden');
@@ -69,8 +71,9 @@ export class Hud {
     this.numLayer = div(root, 'num-layer');
 
     const btn = div(root, 'weapon-menu-btn', '무기 선택');
+    this.menuBtn = btn;
     this.panel = div(root, 'weapon-panel hidden');
-    div(this.panel, 'weapon-panel-title', '연습용 무기 선택');
+    this.panelTitle = div(this.panel, 'weapon-panel-title', '연습용 무기 선택');
     const grid = div(this.panel, 'weapon-grid');
     for (const id of WEAPON_ORDER) {
       const w = WEAPONS[id];
@@ -87,6 +90,17 @@ export class Hud {
     const close = div(this.panel, 'weapon-close', '닫기');
     close.addEventListener('pointerup', () => this.panel.classList.add('hidden'));
     btn.addEventListener('pointerup', () => this.panel.classList.toggle('hidden'));
+  }
+
+  /** 무기 선택 창을 쓸 수 있는가(경기에서는 구매 단계만) */
+  setWeaponMenu(enabled: boolean, title: string): void {
+    this.menuBtn.classList.toggle('hidden', !enabled);
+    if (!enabled) this.panel.classList.add('hidden');
+    this.panelTitle.textContent = title;
+  }
+
+  closeWeaponPanel(): void {
+    this.panel.classList.add('hidden');
   }
 
   setWeapon(id: WeaponId, mag: number, reserve: number, reloading: boolean): void {

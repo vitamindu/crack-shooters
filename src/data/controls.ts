@@ -33,5 +33,7 @@ export const BUTTONS = {
   scope: { x: 985, y: 585, r: 38, label: '조준' },
   throw: { x: 975, y: 425, r: 42, label: '투척' },
   throwCycle: { x: 900, y: 395, r: 28, label: '변경' },
+  /** 폭탄 설치·해체(누르고 있기). 할 수 있을 때만 보인다 */
+  bomb: { x: 915, y: 695, r: 46, label: '설치' },
 } as const;
 export type ButtonId = keyof typeof BUTTONS;

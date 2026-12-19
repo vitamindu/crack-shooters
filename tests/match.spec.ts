@@ -1,0 +1,77 @@
+import { expect, test, type CDPSession, type Page } from '@playwright/test';
+
+async function touch(cdp: CDPSession, type: 'touchStart' | 'touchEnd', x = 0, y = 0): Promise<void> {
+  await cdp.send('Input.dispatchTouchEvent', {
+    type,
+    touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 3, radiusX: 4, radiusY: 4, force: 1 }],
+  });
+}
+
+async function start(page: Page, choice: string): Promise<void> {
+  await page.goto('/');
+  await page.locator('#boot').tap();
+  await page.locator(`.menu-item[data-choice="${choice}"]`).tap();
+  await expect(page.locator('#menu')).toBeHidden();
+}
+
+/** 지금 단계를 곧 끝낸다(헤드리스는 느려서 기다리지 않는다) */
+async function skipPhase(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const m = window.__cs!.match()!;
+    m.phaseLeft = 0.05;
+  });
+}
+
+test('폭파(공격): 구매 단계 → 지점에서 설치 버튼 3초 → 폭발 → 라운드 승리', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await start(page, 'bomb-attack');
+  await expect(page.locator('.sb-timer')).toContainText('구매');
+  await expect(page.locator('.sb-round')).toContainText('라운드 1 · 공격');
+  await expect(page.locator('.weapon-menu-btn')).toBeVisible();
+
+  await skipPhase(page);
+  await expect.poll(() => page.evaluate(() => window.__cs!.match()!.phase)).toBe('live');
+  await expect(page.locator('.weapon-menu-btn')).toBeHidden();
+  await expect(page.locator('.btn-bomb')).toBeHidden();
+
+  // A 지점으로 옮기면 설치 버튼이 생긴다
+  await page.evaluate(() => {
+    Object.assign(window.__cs!.player(), { x: -26, y: 0, z: -11, vx: 0, vz: 0, peakY: 0 });
+  });
+  await expect(page.locator('.btn-bomb')).toBeVisible();
+  await expect(page.locator('.btn-bomb')).toHaveText('설치');
+
+  const cdp = await page.context().newCDPSession(page);
+  await touch(cdp, 'touchStart', 915, 695);
+  await expect(page.locator('.bomb-progress')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__cs!.match()!.bomb.status), { timeout: 15000 }).toBe('planted');
+  await touch(cdp, 'touchEnd');
+  await expect(page.locator('.sb-timer')).toContainText('폭탄');
+
+  // 폭발에서 멀리 옮기고 시간을 줄인다
+  await page.evaluate(() => {
+    Object.assign(window.__cs!.player(), { x: 0, y: 0, z: 20, peakY: 0 });
+  });
+  await skipPhase(page);
+  await expect(page.locator('.round-banner .rb-title')).toHaveText('라운드 승리', { timeout: 10000 });
+  await expect(page.locator('.round-banner .rb-sub')).toHaveText('폭탄 폭발');
+  await expect(page.locator('.sb-score.us')).toHaveText('1');
+  expect(errors).toEqual([]);
+});
+
+test('팀 데스매치: 목표 킬이면 결과 화면, 다시 하기로 새 경기, 나가기로 메뉴', async ({ page }) => {
+  await start(page, 'tdm');
+  await expect(page.locator('.sb-round')).toContainText('팀 데스매치');
+  await page.evaluate(() => {
+    window.__cs!.match()!.score.us = 50;
+  });
+  await expect(page.locator('.match-result .mr-title')).toHaveText('승리');
+  await expect(page.locator('.match-result .mr-sub')).toHaveText('50 : 0 킬');
+  await page.locator('.mr-btn', { hasText: '다시 하기' }).tap();
+  await expect(page.locator('.match-result')).toBeHidden();
+  await expect(page.locator('.sb-score.us')).toHaveText('0');
+
+  await page.locator('.exit-btn').tap();
+  await expect(page.locator('#menu')).toBeVisible();
+});
