@@ -336,7 +336,7 @@ export function thinkBot(ctx: BotContext, bot: Bot, dt: number): MatchInput {
   const s = b.skill;
   const out: MatchInput = {
     moveX: 0, moveY: 0, yaw: b.yaw, pitch: b.pitch, jump: false, crouch: false,
-    fire: false, reload: false, switchWeapon: false, scope: false, throwHeld: false, cycleThrow: false, bombHeld: false,
+    fire: false, reload: false, switchWeapon: false, selectSlot: null, scope: false, throwHeld: false, selectThrow: null, bombHeld: false,
   };
   b.lastSeenAge += dt;
   b.heardAge += dt;

@@ -21,19 +21,32 @@ export const JOYSTICK = {
   radius: 80,
 } as const;
 
-/** 버튼 기본 배치(설계 좌표, 중심과 반지름). 크기·위치 조절은 7단계 */
+/** 버튼 기본 배치(설계 좌표, 중심과 반지름). 크기·위치 조절은 7단계. icon이 있으면 글자 대신 그림 */
 export const BUTTONS = {
-  fire: { x: 1110, y: 500, r: 72, label: '발사' },
+  fire: { x: 1110, y: 500, r: 72, label: '발사', icon: 'bullet' },
   /** 왼손 보조 발사(E1-3) */
-  fire2: { x: 150, y: 300, r: 46, label: '발사' },
+  fire2: { x: 150, y: 300, r: 46, label: '발사', icon: 'bullet' },
   jump: { x: 1200, y: 660, r: 52, label: '점프' },
   crouch: { x: 1060, y: 705, r: 44, label: '앉기' },
-  reload: { x: 1222, y: 388, r: 38, label: '장전' },
-  swap: { x: 1105, y: 335, r: 38, label: '교체' },
+  reload: { x: 1222, y: 388, r: 38, label: '장전', icon: 'reload' },
   scope: { x: 985, y: 585, r: 38, label: '조준' },
-  throw: { x: 975, y: 425, r: 42, label: '투척' },
-  throwCycle: { x: 900, y: 395, r: 28, label: '변경' },
   /** 폭탄 설치·해체(누르고 있기). 할 수 있을 때만 보인다 */
   bomb: { x: 915, y: 695, r: 46, label: '설치' },
 } as const;
 export type ButtonId = keyof typeof BUTTONS;
+
+/**
+ * 아래 가운데 무기 칸(E1-17): 주무기·보조·칼, 그 오른쪽에 투척물 3종.
+ * 무기 칸을 누르면 바로 그 무기, 투척물 칸을 누르면 손에 들고(발사 버튼으로 조준·던지기), 다시 누르면 내려놓는다.
+ */
+export const SLOT_BAR = {
+  /** 가운데 x, 칸 위쪽 y */
+  centerX: 630,
+  top: 724,
+  weaponW: 84,
+  throwW: 60,
+  height: 58,
+  gap: 6,
+  /** 무기 칸과 투척물 칸 사이 */
+  groupGap: 16,
+} as const;

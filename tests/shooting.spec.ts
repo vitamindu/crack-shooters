@@ -85,15 +85,31 @@ test('조준 버튼: 소총은 화면 전체 줌(빨간 점), SMG는 없음, 롱
   await expect(page.locator('.scope-overlay')).toBeHidden();
 });
 
-test('투척 버튼: 누르면 궤적, 떼면 던지고 3초 뒤 폭발', async ({ page }) => {
+test('아래 무기 칸: 누르면 바로 그 무기, 투척물을 들면 발사 버튼이 누르면 궤적·떼면 던지기', async ({ page }) => {
   await page.goto('/');
   await page.locator('#boot').tap();
   await page.locator('.menu-item[data-choice="practice"]').tap();
+  // 버튼 정리: 교체·투척·변경 버튼은 없다
+  await expect(page.locator('.btn-swap, .btn-throw, .btn-throwCycle')).toHaveCount(0);
+  await expect(page.locator('.btn-fire svg')).toBeVisible();
+  await expect(page.locator('.btn-reload svg')).toBeVisible();
+
+  await page.locator('.slot-melee').tap();
+  await expect.poll(() => page.evaluate(() => window.__cs!.state().loadout.current)).toBe('melee');
+  await expect(page.locator('.slot-melee')).toHaveClass(/on/);
+  await page.locator('.slot-secondary').tap();
+  await expect.poll(() => page.evaluate(() => window.__cs!.state().loadout.current)).toBe('secondary');
+
+  await page.locator('.slot-grenade').tap();
+  await expect(page.locator('.btn-fire')).toHaveClass(/throw-mode/);
+  await expect(page.locator('.slot-grenade')).toHaveClass(/on/);
   const cdp = await page.context().newCDPSession(page);
-  await touch(cdp, 'touchStart', [{ x: 975, y: 425, id: 1 }]);
+  await touch(cdp, 'touchStart', [{ x: 1110, y: 500, id: 1 }]);
   await expect.poll(() => page.evaluate(() => window.__cs!.state().loadout.throwArmed)).toBe(true);
   await page.screenshot({ path: 'test-results/throw-aim-1280x800.png' });
   await touch(cdp, 'touchEnd', []);
   await expect.poll(() => page.evaluate(() => window.__cs!.state().projectiles.length)).toBe(1);
+  // 던지면 총으로 돌아온다
+  await expect(page.locator('.btn-fire')).not.toHaveClass(/throw-mode/);
   await expect.poll(() => page.evaluate(() => window.__cs!.state().projectiles.length), { timeout: 8000 }).toBe(0);
 });

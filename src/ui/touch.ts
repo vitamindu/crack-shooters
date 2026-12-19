@@ -6,6 +6,7 @@
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from '../config';
 import { BUTTONS, JOYSTICK, LOOK, type ButtonId } from '../data/controls';
 import { clampPitch } from '../game/player';
+import { ICON } from './icons';
 import type { DesignFit } from './layout';
 
 const DEG = Math.PI / 180;
@@ -82,6 +83,15 @@ export class TouchControls {
     if (this.buttons[id].textContent !== text) this.buttons[id].textContent = text;
   }
 
+  /** 버튼 그림 바꾸기(투척물을 들면 발사 버튼이 그 투척물 그림이 된다) */
+  setIcon(id: ButtonId, html: string): void {
+    const el = this.buttons[id];
+    if (el.dataset.icon !== html) {
+      el.dataset.icon = html;
+      el.innerHTML = html;
+    }
+  }
+
   /** 죽거나 다시 시작할 때 입력을 비운다 */
   reset(): void {
     this.endJoystick();
@@ -95,7 +105,12 @@ export class TouchControls {
   private makeButton(hud: HTMLElement, id: ButtonId): HTMLDivElement {
     const b = BUTTONS[id];
     const el = div(hud, `touch-btn btn-${id}`);
-    el.textContent = b.label;
+    el.setAttribute('aria-label', b.label);
+    if ('icon' in b) {
+      el.classList.add('icon');
+      el.dataset.icon = ICON[b.icon];
+      el.innerHTML = ICON[b.icon];
+    } else el.textContent = b.label;
     el.style.left = `${b.x - b.r}px`;
     el.style.top = `${b.y - b.r}px`;
     el.style.width = el.style.height = `${b.r * 2}px`;

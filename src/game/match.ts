@@ -171,6 +171,7 @@ function refill(l: Loadout): void {
   const fresh = defaultLoadout();
   l.throwables = fresh.throwables;
   l.throwArmed = false;
+  l.throwReady = false;
   l.throwCooldown = 0;
   l.scopeLevel = 0;
   l.equipLeft = 0;
@@ -482,13 +483,13 @@ function plantBomb(st: MatchState, site: BombSite, pos: Vec3, by: number, out: M
 
 /** 설치·해체 중에는 움직이거나 쏠 수 없다 */
 function frozenInput(input: MatchInput): MatchInput {
-  return { ...input, moveX: 0, moveY: 0, jump: false, fire: false, throwHeld: false, switchWeapon: false, reload: false, scope: false };
+  return { ...input, moveX: 0, moveY: 0, jump: false, fire: false, throwHeld: false, switchWeapon: false, selectSlot: null, selectThrow: null, reload: false, scope: false };
 }
 
 function idleInput(p: PlayerState): MatchInput {
   return {
     moveX: 0, moveY: 0, yaw: p.yaw, pitch: p.pitch, jump: false, crouch: p.crouched,
-    fire: false, reload: false, switchWeapon: false, scope: false, throwHeld: false, cycleThrow: false, bombHeld: false,
+    fire: false, reload: false, switchWeapon: false, selectSlot: null, scope: false, throwHeld: false, selectThrow: null, bombHeld: false,
   };
 }
 

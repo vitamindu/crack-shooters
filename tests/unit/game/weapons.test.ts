@@ -202,6 +202,47 @@ describe('투척물 입력 (E1-15)', () => {
     expect(run(l, DT).some((x) => x.type === 'throwRelease')).toBe(false);
   });
 
+  it('아래 칸: 무기를 바로 고른다(없는 칸은 무시)', () => {
+    const l = createLoadout('lancer', 'spark', true);
+    expect(run(l, DT, { selectSlot: 'melee' }).some((x) => x.type === 'switch')).toBe(true);
+    expect(l.current).toBe('melee');
+    run(l, DT, { selectSlot: 'secondary' });
+    expect(l.current).toBe('secondary');
+    const empty = createLoadout(null, 'spark', true);
+    run(empty, DT, { selectSlot: 'primary' });
+    expect(empty.current).toBe('secondary');
+  });
+
+  it('투척물을 들면 발사가 던지기가 되고, 던지면 총으로 돌아온다', () => {
+    const l = createLoadout('lancer', 'spark', false);
+    run(l, DT, { selectThrow: 'smoke' });
+    expect(l).toMatchObject({ throwReady: true, throwType: 'smoke' });
+    const held = run(l, 0.3, { fire: true });
+    expect(fires(held)).toBe(0);
+    expect(l.throwArmed).toBe(true);
+    const rel = run(l, DT);
+    expect(rel.some((x) => x.type === 'throwRelease' && x.kind === 'smoke')).toBe(true);
+    expect(l.throwReady).toBe(false);
+    expect(l.throwables.smoke).toBe(0);
+    // 다 쓴 투척물은 들 수 없다
+    run(l, DT, { selectThrow: 'smoke' });
+    expect(l.throwReady).toBe(false);
+    // 다시 쏘면 총이 나간다
+    run(l, 1);
+    expect(fires(run(l, 0.2, { fire: true }))).toBeGreaterThan(0);
+  });
+
+  it('같은 투척물을 다시 고르거나 무기 칸을 누르면 내려놓는다', () => {
+    const l = createLoadout('lancer', 'spark', true);
+    run(l, DT, { selectThrow: 'grenade' });
+    run(l, DT, { selectThrow: 'grenade' });
+    expect(l.throwReady).toBe(false);
+    run(l, DT, { selectThrow: 'flash' });
+    run(l, DT, { selectSlot: 'primary' });
+    expect(l.throwReady).toBe(false);
+    expect(l.current).toBe('primary');
+  });
+
   it('지급하면 탄이 가득 찬다', () => {
     const l = createLoadout('lancer', 'spark', true);
     run(l, 1, { fire: true });

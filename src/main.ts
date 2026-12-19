@@ -14,7 +14,6 @@ import { TEST_BOX_MAP } from './data/maps/test-box';
 import { TWINROOF_MAP } from './data/maps/twinroof';
 import { SIM } from './data/movement';
 import { PRACTICE } from './data/practice';
-import { THROWABLE_NAME } from './data/throwables';
 import { WEAPONS, type WeaponId } from './data/weapons';
 import type { Bot } from './game/bots';
 import { worldFromMap, type MapData, type World } from './game/map';
@@ -41,6 +40,8 @@ import { MapOverlay } from './ui/map-overlay';
 import { MatchHud } from './ui/match-hud';
 import { Menu, type MenuChoice, type MenuOptions } from './ui/menu';
 import { TouchControls } from './ui/touch';
+import { SlotBar } from './ui/slot-bar';
+import { ICON, throwIcon } from './ui/icons';
 
 function el<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -87,6 +88,7 @@ const bombView = new BombView();
 const botsView = new BotsView();
 view.scene.add(effects.group, dummiesView.group, bombView.group, botsView.group);
 const controls = new TouchControls(input, hudRoot, () => fit);
+const slotBar = new SlotBar(hudRoot);
 const sound = new SoundEngine();
 const hud = new Hud(hudRoot, (id) => {
   const m = match();
@@ -220,8 +222,8 @@ function tick(dt: number): void {
   prevDummies = st.dummies.map((d) => ({ x: d.x, z: d.z }));
   snapBots();
   const mm = match();
-  // 폭파 모드에서 죽은 뒤: 교체 버튼으로 관전할 아군을 바꾼다
-  if (mm && mm.mode === 'bomb' && !p.alive && controls.takePressed('swap')) spectateTarget(mm, true);
+  // 폭파 모드에서 죽은 뒤: 관전 문구를 누르면 다른 아군으로 바꾼다
+  if (mm && mm.mode === 'bomb' && !p.alive && hud.takeSpectateTap()) spectateTarget(mm, true);
   if (mode === 'practice' && !p.alive) {
     deadFor += dt;
     if (deadFor >= PRACTICE.respawnDelay) {
@@ -239,10 +241,11 @@ function tick(dt: number): void {
     crouch: controls.crouch,
     fire: controls.heldForTick('fire', 'fire2'),
     reload: controls.takePressed('reload'),
-    switchWeapon: controls.takePressed('swap'),
+    switchWeapon: false,
+    selectSlot: slotBar.takeSlot(),
     scope: controls.takePressed('scope'),
-    throwHeld: controls.heldForTick('throw'),
-    cycleThrow: controls.takePressed('throwCycle'),
+    throwHeld: false,
+    selectThrow: slotBar.takeThrow(),
   };
   const m = match();
   const events: MatchEvent[] = m && worlds
@@ -357,7 +360,7 @@ function handle(e: MatchEvent): void {
       sound.reloadEnd();
       break;
     case 'switch':
-    case 'throwCycle':
+    case 'throwSelect':
       sound.click();
       break;
     case 'scope':
@@ -539,7 +542,7 @@ function frame(now: number): void {
       yaw: yaw + shownKickYaw,
       pitch: pitch + shownKickPitch,
     };
-  hud.setSpectate(ally ? `관전 중: ${ally.name} · 교체 버튼으로 다른 아군` : null);
+  hud.setSpectate(ally ? `관전 중: ${ally.name} · 눌러서 다른 아군` : null);
   if (ally) deathLabel.classList.add('hidden');
   view.setPose(cam, fov);
   sound.setListener(cam.x, cam.y, cam.z, cam.yaw);
@@ -596,8 +599,15 @@ function frame(now: number): void {
   hud.setScope(zoom ? def.scopeStyle : null, def.scopeSize);
   hud.setFlash(Math.min(1, st.flashLeft / 0.7));
   hud.update(elapsed);
-  controls.setButtonVisible('scope', def.scopeZoom.length > 0);
-  controls.setLabel('throw', l.infiniteThrowables ? THROWABLE_NAME[l.throwType] : `${THROWABLE_NAME[l.throwType]} ${l.throwables[l.throwType]}`);
+  controls.setButtonVisible('scope', def.scopeZoom.length > 0 && !l.throwReady);
+  // 투척물을 들면 발사 버튼이 그 투척물 그림으로 바뀐다(누르는 동안 조준, 떼면 던지기)
+  const fireIcon = l.throwReady ? throwIcon(l.throwType) : ICON.bullet;
+  controls.setIcon('fire', fireIcon);
+  controls.setIcon('fire2', fireIcon);
+  controls.buttons.fire.classList.toggle('throw-mode', l.throwReady);
+  controls.buttons.fire2.classList.toggle('throw-mode', l.throwReady);
+  slotBar.setVisible(p.alive);
+  slotBar.update(l);
   controls.buttons.scope.classList.toggle('on', scoped);
 
   // 경기: 점수판, 설치·해체 버튼과 진행, 무기 선택 창

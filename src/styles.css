@@ -76,7 +76,7 @@ html, body {
 .hud-health {
   position: absolute;
   left: 560px;
-  top: 730px;
+  top: 668px;
   width: 160px;
   display: flex;
   align-items: baseline;
@@ -188,8 +188,44 @@ html, body {
 .touch-btn.btn-fire { background: rgb(190 40 40 / 35%); border-color: rgb(255 140 140 / 70%); font-size: 24px; }
 .touch-btn.btn-fire2 { background: rgb(190 40 40 / 28%); border-color: rgb(255 140 140 / 55%); }
 .touch-btn.btn-fire.pressed, .touch-btn.btn-fire2.pressed { background: rgb(230 70 70 / 55%); }
-.touch-btn.btn-throw { font-size: 15px; }
-.touch-btn.btn-throwCycle { font-size: 13px; }
+/* 아이콘 버튼(발사 = 총알, 장전 = 원형 화살표) */
+.touch-btn.icon svg { width: 58%; height: 58%; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 60%)); }
+.touch-btn.btn-fire svg { width: 54%; height: 54%; color: #ffe7c2; }
+.touch-btn.btn-fire2 svg { color: #ffe7c2; }
+.touch-btn.btn-reload svg { width: 62%; height: 62%; }
+.touch-btn.throw-mode { background: rgb(60 140 70 / 40%); border-color: rgb(170 240 170 / 80%); }
+.touch-btn.throw-mode svg { color: #eaffea; }
+
+/* 아래 무기 칸(E1-17) */
+.slot-bar { position: absolute; pointer-events: none; }
+.slot-bar.hidden { display: none; }
+.slot {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 2px solid rgb(255 255 255 / 30%);
+  background: rgb(0 0 0 / 38%);
+  pointer-events: auto;
+  color: rgb(255 255 255 / 78%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.slot-icon { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.slot-weapon .slot-icon svg { width: 84%; height: 64%; }
+.slot-throw .slot-icon svg { width: 80%; height: 80%; }
+.slot-sub {
+  position: absolute;
+  right: 5px;
+  bottom: 1px;
+  font-size: 15px;
+  line-height: 1;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 90%);
+}
+.slot.on { border-color: #fff; background: rgb(59 130 246 / 45%); color: #fff; }
+.slot-throw.on { background: rgb(60 140 70 / 55%); }
+.slot.empty { opacity: 0.3; }
 
 .hud-ammo {
   position: absolute;
@@ -547,6 +583,10 @@ html, body {
   left: 440px;
   top: 640px;
   width: 400px;
+  padding: 8px 0;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 35%);
+  pointer-events: auto;
   text-align: center;
   font-family: 'Noto Sans KR', sans-serif;
   font-weight: 900;

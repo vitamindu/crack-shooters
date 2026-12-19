@@ -1,0 +1,55 @@
+/**
+ * 버튼·무기 칸 아이콘(직접 그린 SVG, 색은 currentColor).
+ * 총은 오른쪽을 향한 옆모습, viewBox 120×48. 투척물·버튼은 48×48.
+ */
+import type { WeaponId } from '../data/weapons';
+import type { ThrowableId } from '../data/throwables';
+
+const svg = (vb: string, body: string): string =>
+  `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg" fill="currentColor" aria-hidden="true">${body}</svg>`;
+
+const GUN: Record<WeaponId, string> = {
+  // 권총: 슬라이드 + 손잡이
+  spark: '<path d="M30 12h54v10H30z"/><path d="M84 14h6v6h-6z"/><path d="M34 22h20l-4 4h-4l-6 18H30l4-18z"/><path d="M50 26q4 0 4 6h-3q0-3-3-3z" opacity=".8"/>',
+  // 큰 권총: 더 길고 두꺼운 슬라이드, 공이치기
+  hammer: '<path d="M24 10h66v13H24z"/><path d="M90 13h6v7h-6z"/><path d="M20 9h5v6h-5z"/><path d="M28 23h22l-4 4h-4l-6 18H22l5-18z"/><path d="M46 27q5 0 5 7h-3q0-4-3-4z" opacity=".8"/>',
+  // 소총 1: 개머리판·몸통·휜 탄창·긴 총열
+  lancer: '<path d="M4 16h18l6 4v8l-6 4H6z"/><path d="M28 16h48v12H28z"/><path d="M76 19h34v5H76z"/><path d="M106 15h3v4h-3z"/><path d="M50 28h12l4 14-10 3-6-14z"/><path d="M34 28h10l-3 14h-7z"/><path d="M40 12h22v4H40z"/>',
+  // 소총 2: 운반 손잡이, 곧은 탄창
+  viper: '<path d="M4 18h20v10H8l-4-4z"/><path d="M24 17h50v11H24z"/><path d="M74 20h32v4H74z"/><path d="M38 8h26v3H38zM40 11h3v6h-3zM60 11h3v6h-3z"/><path d="M52 28h9v15h-9z"/><path d="M30 28h9l-2 13h-7z"/>',
+  // SMG: 짧은 몸통, 손잡이 앞 곧은 탄창, 접은 개머리판
+  buzz: '<path d="M10 18h10v3H10zM10 18h3v12h-3z"/><path d="M20 15h50v12H20z"/><path d="M70 18h18v5H70z"/><path d="M50 27h8v17h-8z"/><path d="M28 27h10l-2 13h-7z"/>',
+  // 저격총: 긴 총열, 위에 스코프, 큰 개머리판
+  longshot: '<path d="M2 18h20l6 3v7l-6 3H6l-4-5z"/><path d="M28 18h40v10H28z"/><path d="M68 21h48v4H68z"/><path d="M36 8h30v7H36z"/><path d="M33 9h4v5h-4zM65 9h4v5h-4z"/><path d="M44 15h3v3h-3zM56 15h3v3h-3z"/><path d="M40 28h9l-2 12h-7z"/><path d="M54 28h8v8h-8z"/>',
+  // 샷건: 굵은 총열과 아래 튜브, 펌프 손잡이
+  breacher: '<path d="M4 18h20l4 3v6l-4 3H6l-2-4z"/><path d="M28 16h34v12H28z"/><path d="M62 17h48v5H62z"/><path d="M62 23h40v4H62z"/><path d="M70 22h18v9H70z"/><path d="M34 28h9l-2 13h-7z"/>',
+  // 칼: 날 + 손잡이
+  knife: '<path d="M8 20h30v8H8z"/><path d="M38 17h4v14h-4z"/><path d="M42 20h50l20 4-22 4H42z"/>',
+};
+
+const THROW: Record<ThrowableId, string> = {
+  // 수류탄: 둥근 몸통, 레버, 고리
+  grenade: '<ellipse cx="24" cy="30" rx="12" ry="14"/><path d="M19 12h10v6H19z"/><path d="M28 13l9 3v3l-9-2z"/><circle cx="14" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2.5"/>',
+  // 연막: 원통, 위 마개, 연기 구멍
+  smoke: '<path d="M14 14h20v30H14z"/><path d="M17 9h14v5H17z"/><path d="M14 20h20v2H14zM14 36h20v2H14z" opacity=".55"/><circle cx="12" cy="7" r="3" opacity=".7"/><circle cx="36" cy="6" r="2.5" opacity=".6"/>',
+  // 섬광: 원통 + 번개
+  flash: '<path d="M15 14h18v30H15z"/><path d="M18 9h12v5H18z"/><path d="M26 18l-7 12h5l-3 10 9-14h-5l3-8z" fill="#111" opacity=".7"/>',
+};
+
+/** 발사 버튼: 비스듬히 선 총알 */
+const BULLET = svg('0 0 48 48',
+  '<g transform="rotate(35 24 24)"><path d="M18 18q0-12 6-15 6 3 6 15z"/><path d="M17 20h14v20H17z"/><path d="M15 40h18v4H15z"/><path d="M17 20h14v2H17z" opacity=".5"/></g>');
+
+/** 재장전 버튼: 꼬리를 무는 원형 화살표 */
+const RELOAD = svg('0 0 48 48',
+  '<path d="M37.5 15.5A16 16 0 1 0 40 24" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M42 6v14H28z"/>');
+
+export function weaponIcon(id: WeaponId): string {
+  return svg('0 0 120 48', GUN[id]);
+}
+
+export function throwIcon(id: ThrowableId): string {
+  return svg('0 0 48 48', THROW[id]);
+}
+
+export const ICON = { bullet: BULLET, reload: RELOAD } as const;

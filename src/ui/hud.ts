@@ -47,6 +47,7 @@ export class Hud {
   private dirs: { el: HTMLDivElement; left: number }[] = [];
   private dirLayer: HTMLDivElement;
   private spectateLabel: HTMLDivElement;
+  private spectateTapped = false;
 
   constructor(private readonly root: HTMLElement, onSelectWeapon: (id: WeaponId) => void) {
     this.scope = div(document.body, 'scope-overlay hidden');
@@ -77,6 +78,10 @@ export class Hud {
     this.numLayer = div(root, 'num-layer');
     this.dirLayer = div(root, 'dmg-dir-layer');
     this.spectateLabel = div(root, 'spectate-label hidden');
+    this.spectateLabel.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.spectateTapped = true;
+    });
 
     const btn = div(root, 'weapon-menu-btn', '무기 선택');
     this.menuBtn = btn;
@@ -173,6 +178,13 @@ export class Hud {
   }
 
   /** 관전 중 표시(null이면 숨김) */
+  /** 관전 문구를 눌렀는가(한 번 읽으면 지워진다) */
+  takeSpectateTap(): boolean {
+    const t = this.spectateTapped;
+    this.spectateTapped = false;
+    return t;
+  }
+
   setSpectate(text: string | null): void {
     this.spectateLabel.classList.toggle('hidden', text === null);
     if (text !== null && this.spectateLabel.textContent !== text) this.spectateLabel.textContent = text;
