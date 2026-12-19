@@ -8,9 +8,11 @@ import { GAME_TITLE, GAME_VERSION } from './config';
 import { TEST_BOX_MAP } from './data/maps/test-box';
 import { SIM } from './data/movement';
 import { PRACTICE } from './data/practice';
+import { CAMERA_FX, DAMAGE_FX, damageFlashOpacity } from './data/effects';
 import { worldFromMap } from './game/map';
 import { createPlayer, eyeHeight, stepPlayer, type PlayerState } from './game/player';
 import { createGameView } from './render/scene';
+import { StepSmoother } from './render/step-smoother';
 import { waitForFirstTouch } from './ui/boot';
 import { applyDesignFit, fitDesign, type DesignFit } from './ui/layout';
 import { TouchControls } from './ui/touch';
@@ -32,6 +34,7 @@ el('hud-version').textContent = `v${GAME_VERSION}`;
 const fpsLabel = el('hud-fps');
 const healthLabel = el('hud-health-value');
 const deathLabel = el('hud-death');
+const damageVignette = el('damage-vignette');
 
 const map = TEST_BOX_MAP;
 const world = worldFromMap(map);
@@ -48,6 +51,9 @@ controls.setView(player.yaw, player.pitch);
 let deadFor = 0;
 let deathCause = '';
 let shownEye = eyeHeight(player);
+/** 계단 오르내림을 화면에서만 부드럽게 하는 카메라 높이 보정(m) */
+const stepSmoother = new StepSmoother();
+let damageFlash = 0;
 
 function respawn(): void {
   player = createPlayer(spawn!);
@@ -55,6 +61,8 @@ function respawn(): void {
   controls.reset();
   controls.setView(player.yaw, player.pitch);
   shownEye = eyeHeight(player);
+  stepSmoother.reset();
+  damageFlash = 0;
   deadFor = 0;
   deathLabel.classList.add('hidden');
 }
@@ -75,6 +83,14 @@ function tick(dt: number): void {
     crouch: controls.crouch,
   }, dt);
   for (const e of events) {
+    if (e.type === 'step') {
+      // 보간 기준점도 같은 높이로 옮겨서, 계단 한 칸이 보간으로 튀지 않게 한다
+      prev.y += e.dy;
+      stepSmoother.onStep(e.dy);
+    }
+    if (e.type === 'land' && e.damage > 0) {
+      damageFlash = Math.max(damageFlash, damageFlashOpacity(e.damage));
+    }
     if (e.type === 'death') {
       deathCause = '낙하';
       deathLabel.textContent = `${deathCause}로 사망 · 잠시 후 다시 시작`;
@@ -112,10 +128,13 @@ function frame(now: number): void {
   const a = acc / STEP;
   // 앉기 눈높이는 화면에서만 부드럽게 바꾼다(판정은 즉시)
   const targetEye = eyeHeight(player);
-  shownEye += (targetEye - shownEye) * Math.min(1, elapsed * 14);
+  shownEye += (targetEye - shownEye) * (1 - Math.exp(-elapsed / CAMERA_FX.crouchSmoothTime));
+  stepSmoother.update(elapsed);
+  damageFlash = Math.max(0, damageFlash - (elapsed * DAMAGE_FX.maxOpacity) / DAMAGE_FX.fadeTime);
+  damageVignette.style.opacity = damageFlash.toFixed(3);
   view.render({
     x: prev.x + (player.x - prev.x) * a,
-    y: prev.y + (player.y - prev.y) * a + shownEye,
+    y: prev.y + (player.y - prev.y) * a + shownEye + stepSmoother.offset,
     z: prev.z + (player.z - prev.z) * a,
     yaw: player.alive ? controls.yaw : player.yaw,
     pitch: player.alive ? controls.pitch : player.pitch,

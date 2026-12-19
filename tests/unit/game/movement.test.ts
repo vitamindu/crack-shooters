@@ -122,6 +122,15 @@ describe('계단 (F1-7)', () => {
     expect(s.z).toBeLessThan(-4);
   });
 
+  it('계단을 오를 때 step 이벤트를 낸다(화면 보정용)', () => {
+    const w = world([box(-1, 0, -3, 1, 0.3, -2, 'trim'), box(-1, 0, -3, 1, 0.3, -8, 'trim')]);
+    const s = player();
+    const events = run(w, s, 1, { moveY: 1 });
+    const steps = events.filter((e) => e.type === 'step');
+    expect(steps.length).toBe(1);
+    expect(steps[0]).toMatchObject({ dy: 0.3 });
+  });
+
   it('0.5m 턱은 자동으로 못 오른다', () => {
     const w = world([box(-1, 0, -3, 1, 0.5, -2, 'crate')]);
     const s = player();

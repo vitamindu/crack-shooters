@@ -45,6 +45,8 @@ export type Gait = 'idle' | 'walk' | 'run' | 'crouch';
 export type PlayerEvent =
   | { type: 'jump' }
   | { type: 'land'; drop: number; damage: number }
+  /** 계단 오르내리기로 높이가 순간 바뀜(화면이 부드럽게 따라가도록 알린다) */
+  | { type: 'step'; dy: number }
   | { type: 'death'; cause: 'fall' };
 
 export function emptyInput(): PlayerInput {
@@ -211,6 +213,7 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
         nx = sx;
         nz = sz;
         ny = down.y;
+        events.push({ type: 'step', dy: ny - s.y });
       }
     }
     s.x = nx;
@@ -225,6 +228,7 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
   if (!s.onLadder && s.vy <= 0) {
     const probe = moveVertical(world.boxes, s.x, s.y, s.z, r, h, wasGrounded ? -MOVEMENT.stepHeight : -1e-4);
     if (probe.hitFloor) {
+      if (wasGrounded && probe.y < s.y - 1e-4) events.push({ type: 'step', dy: probe.y - s.y });
       s.y = probe.y;
       s.grounded = true;
       s.vy = 0;

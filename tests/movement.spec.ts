@@ -64,3 +64,36 @@ test('터치: 조이스틱 이동 + 시점 드래그 + 점프를 동시에(멀�
   await page.screenshot({ path: 'test-results/movement-1280x800.png' });
   expect(errors).toEqual([]);
 });
+
+test('낙하 피해를 받으면 화면 가장자리가 빨갛게 됐다가 사라진다', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#boot').tap();
+  const vignette = page.locator('#damage-vignette');
+  expect(Number(await vignette.evaluate((e) => getComputedStyle(e).opacity))).toBe(0);
+
+  // 매 프레임 불투명도 최대값을 기록한다(헤드리스는 프레임이 느려 바깥에서 재면 놓친다)
+  await page.evaluate(() => {
+    const w = window as unknown as { __maxVignette: number };
+    w.__maxVignette = 0;
+    const el = document.getElementById('damage-vignette')!;
+    const loop = () => {
+      w.__maxVignette = Math.max(w.__maxVignette, Number(getComputedStyle(el).opacity));
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  });
+
+  // 스폰 위 10m에서 떨어뜨린다(피해 78)
+  await page.evaluate(() => {
+    const p = window.__cs!.player();
+    p.y = 10;
+    p.peakY = 10;
+    p.grounded = false;
+  });
+  await expect.poll(() => page.evaluate(() => window.__cs!.player().health)).toBe(22);
+  await page.screenshot({ path: 'test-results/damage-1280x800.png' });
+  const peak = await page.evaluate(() => (window as unknown as { __maxVignette: number }).__maxVignette);
+  expect(peak).toBeGreaterThan(0.6);
+
+  await expect.poll(async () => Number(await vignette.evaluate((e) => getComputedStyle(e).opacity)), { timeout: 5000 }).toBe(0);
+});

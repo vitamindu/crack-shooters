@@ -39,6 +39,15 @@ html, body {
   pointer-events: none;
 }
 
+/* 피격 시 화면 가장자리 빨간 효과(가운데는 비워 시야를 가리지 않는다) */
+#damage-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, rgb(200 0 0 / 0%) 45%, rgb(200 0 0 / 55%) 80%, rgb(160 0 0 / 90%) 100%);
+}
+
 #input {
   position: fixed;
   inset: 0;
