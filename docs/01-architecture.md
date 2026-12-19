@@ -10,6 +10,7 @@
 | `src/net/` | 클라이언트 네트워크: 연결, 예측, 보간 | network |
 | `server/` | Node 서버: 방, 매칭, 권위 시뮬레이션, visibility | network |
 | `src/world/` 또는 `src/data/maps/` | 맵 데이터, 웨이포인트 | world |
+| `src/audio/` | WebAudio 합성음, 3D 위치 음향 | ui |
 | `tests/unit/`, `tests/*.spec.ts` | Vitest, Playwright | qa |
 
 ## 핵심 원칙
@@ -20,6 +21,8 @@
 5. **좌표**: 미터 단위, y가 위. 플레이어 충돌 모양은 세로 원기둥(반지름 0.4, 높이 서기 1.8 / 앉기 1.3, `src/data/movement.ts`). 캡슐 대신 원기둥을 쓰는 이유: 박스 맵에서 바닥이 평평해야 모서리에서 미끄러지지 않고 계단 판정이 단순하다. 사격 판정용 히트박스는 2단계에서 따로 둔다.
 6. **시점 각도**: yaw 0이면 -Z를 본다. 오른쪽으로 돌면 yaw가 줄어든다(Three.js 카메라 기준). pitch 양수는 위.
 7. **시뮬레이션**: 고정 60Hz(`SIM.tickRate`). 화면은 직전·현재 상태를 보간해 그린다.
+8. **사격 판정**: `src/game/practice.ts`의 `traceRay`(벽 정렬 → 얇은 벽 관통 → 가장 가까운 히트박스). 탄은 `시점 + 반동` 방향에서 시드 난수로 퍼짐 안에 뽑는다. 화면은 반동만큼 카메라를 같이 올려서 탄이 조준점 근처로 간다.
+9. **1인칭 무기**는 월드와 따로 그린다(깊이를 비우고 덧그림, `src/render/viewmodel.ts`).
 
 ## 네트워크 설계 요약
 - 전송: WebSocket(TCP). 지연에 민감한 구간이 보이면 WebRTC 데이터채널·WebTransport를 검토한다.

@@ -17,12 +17,12 @@
 | [`docs/02-roadmap.md`](docs/02-roadmap.md) | 개발 단계 |
 | [`docs/patch-notes.md`](docs/patch-notes.md) | 패치 노트 |
 
-현재 단계: 1단계 이동·시점·충돌 완료(v0.1.1). 다음은 2단계(사격).
+현재 단계: 2단계 사격 완료(v0.2.0). 다음은 3단계(첫 맵과 라운드).
 
 ## 시작하기
 ```bash
 npm install
 npm run dev      # 개발 서버
 npm run check    # 타입 검사 + 단위 테스트
-npm run build && npx playwright test tests/smoke.spec.ts tests/movement.spec.ts --workers=1 --trace off
+npm run build && npx playwright test tests/smoke.spec.ts tests/movement.spec.ts tests/shooting.spec.ts --workers=1 --trace off
 ```
