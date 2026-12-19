@@ -379,6 +379,77 @@ export function buildViewModel(id: WeaponId, cls: WeaponClass): THREE.Group {
   return g;
 }
 
+/**
+ * 1인칭 폭탄 설치 모델(bomb-view.ts와 같은 다크 본체 + 초록 LCD + 빨간 LED + 키패드).
+ * 'bombRightHand'(타이핑 모션)와 'bombLed'(깜빡임) 자식을 포함한다.
+ */
+export function buildBombViewModel(): THREE.Group {
+  const g = new THREE.Group();
+  const lcdMat = new THREE.MeshStandardMaterial({ color: 0x3fbf6a, emissive: 0x1a6e38, roughness: 0.35, metalness: 0.1 });
+  const ledMat = new THREE.MeshStandardMaterial({ color: 0xff2a2a, emissive: 0xaa1010, roughness: 0.3, metalness: 0.1 });
+  const wireRed = new THREE.MeshStandardMaterial({ color: 0xd93838, roughness: 0.65 });
+  const wireYellow = new THREE.MeshStandardMaterial({ color: 0xe3b63a, roughness: 0.65 });
+  const keyMat = new THREE.MeshStandardMaterial({ color: 0x8d96a3, roughness: 0.55, metalness: 0.25 });
+
+  // 폭탄 본체(화면을 향해 살짝 비스듬히 기울임)
+  const bomb = new THREE.Group();
+  bomb.name = 'bombBody';
+  bomb.rotation.set(0.52, -0.08, 0.04);
+
+  // 메인 케이스 + 측면 보강 스트랩
+  box(bomb, DARK_METAL, 0.32, 0.12, 0.2, 0, 0, 0);
+  box(bomb, GUNMETAL, 0.335, 0.024, 0.21, 0, 0.052, 0);
+  box(bomb, GUNMETAL, 0.035, 0.128, 0.21, -0.135, 0, 0);
+  box(bomb, GUNMETAL, 0.035, 0.128, 0.21, 0.135, 0, 0);
+
+  // 초록 LCD 화면(상단 좌측)
+  box(bomb, lcdMat, 0.145, 0.012, 0.072, -0.04, 0.064, -0.042);
+
+  // 3×3 키패드 버튼(하단 좌~중앙)
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      box(bomb, keyMat, 0.028, 0.014, 0.022, -0.078 + c * 0.038, 0.065, 0.018 + r * 0.028);
+    }
+  }
+
+  // 빨간 상태 LED(우측 상단)
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), ledMat);
+  led.name = 'bombLed';
+  led.position.set(0.095, 0.07, -0.045);
+  bomb.add(led);
+
+  // 전선 & 소형 안테나
+  box(bomb, wireRed, 0.012, 0.012, 0.09, 0.065, 0.066, 0.02, 0, 0.2);
+  box(bomb, wireYellow, 0.012, 0.012, 0.085, 0.088, 0.066, 0.025, 0, -0.15);
+  cylZ(bomb, GUNMETAL, 0.008, 0.01, 0.08, 6, 0.11, 0.06, -0.12);
+
+  g.add(bomb);
+
+  // 왼손: 폭탄 왼쪽·아래를 단단히 받쳐 듦 + 왼팔 소매
+  box(g, GLOVE, 0.062, 0.056, 0.095, -0.165, -0.032, 0.015, 0.35, 0.18, -0.12);
+  box(g, KNUCKLE, 0.022, 0.042, 0.058, -0.194, -0.024, 0.012, 0.35, 0.18, -0.12);
+  box(g, SKIN, 0.026, 0.024, 0.055, -0.145, 0.008, -0.02, 0.35, 0.15, 0);
+  limbSegment(g, SKIN, -0.175, -0.052, 0.06, -0.22, -0.105, 0.14, 0.058, 0.052);
+  limbSegment(g, CUFF, -0.218, -0.102, 0.135, -0.25, -0.135, 0.19, 0.072, 0.066);
+  limbSegment(g, SLEEVE, -0.248, -0.132, 0.185, -0.44, -0.32, 0.56, 0.094, 0.086);
+
+  // 오른손: 키패드 위를 누르는 타이핑용 독립 그룹 + 오른팔 소매
+  const rightHand = new THREE.Group();
+  rightHand.name = 'bombRightHand';
+  box(rightHand, GLOVE, 0.062, 0.046, 0.078, 0.045, 0.092, 0.055, -0.28, -0.22, 0.12);
+  box(rightHand, KNUCKLE, 0.05, 0.016, 0.046, 0.048, 0.114, 0.052, -0.28, -0.22, 0.12);
+  // 뻗은 검지(키패드를 톡톡 누르는 손가락)
+  box(rightHand, SKIN, 0.016, 0.016, 0.058, 0.012, 0.076, 0.005, 0.42, 0.18, 0);
+  // 접은 나머지 손가락
+  box(rightHand, SKIN, 0.036, 0.024, 0.034, 0.044, 0.074, 0.026, 0.2, -0.15, 0);
+  limbSegment(rightHand, SKIN, 0.068, 0.075, 0.095, 0.125, 0.02, 0.175, 0.058, 0.052);
+  limbSegment(rightHand, CUFF, 0.122, 0.023, 0.17, 0.155, -0.01, 0.225, 0.072, 0.066);
+  limbSegment(rightHand, SLEEVE, 0.152, -0.008, 0.22, 0.36, -0.22, 0.58, 0.094, 0.086);
+  g.add(rightHand);
+
+  return g;
+}
+
 /** 투척물 모델(손에 든 것과 날아가는 것 공용) */
 export function buildThrowableMesh(kind: 'grenade' | 'smoke' | 'flash', radius: number): THREE.Mesh {
   const color = kind === 'grenade' ? 0x4d5c3a : kind === 'smoke' ? 0x8c8c8c : 0xd8d2b0;
