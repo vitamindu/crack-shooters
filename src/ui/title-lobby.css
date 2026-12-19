@@ -1,0 +1,596 @@
+/* ==========================================================================
+   CRACK SHOOTERS — 타이틀(#boot) & 전술 로비(#menu) 독립 스타일
+   5단계 작업과 충돌을 피하기 위해 styles.css와 분리해 관리한다.
+   ========================================================================== */
+
+/* ---- 타이틀 화면 (#boot) ---- */
+#boot {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at 50% 45%, rgb(11 18 32 / 38%) 0%, rgb(6 10 18 / 78%) 72%, rgb(4 7 13 / 92%) 100%);
+  z-index: 10;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+#boot.hidden { display: none; }
+
+.boot-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgb(148 163 184 / 6%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(148 163 184 / 6%) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at center, rgb(0 0 0 / 85%) 35%, transparent 90%);
+}
+
+.boot-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgb(59 130 246 / 10%) 0%, transparent 28%, transparent 72%, rgb(239 68 68 / 10%) 100%),
+    linear-gradient(180deg, rgb(4 8 15 / 65%) 0%, transparent 20%, transparent 78%, rgb(4 8 15 / 78%) 100%);
+}
+
+.boot-frame {
+  position: absolute;
+  inset: clamp(16px, 2.6vw, 32px);
+  pointer-events: none;
+}
+
+.boot-corner {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border-color: rgb(255 255 255 / 42%);
+  border-style: solid;
+  border-width: 0;
+}
+.boot-corner.tl { left: 0; top: 0; border-top-width: 2px; border-left-width: 2px; border-color: rgb(59 130 246 / 80%); }
+.boot-corner.tr { right: 0; top: 0; border-top-width: 2px; border-right-width: 2px; border-color: rgb(239 68 68 / 80%); }
+.boot-corner.bl { left: 0; bottom: 0; border-bottom-width: 2px; border-left-width: 2px; }
+.boot-corner.br { right: 0; bottom: 0; border-bottom-width: 2px; border-right-width: 2px; }
+
+.boot-top-meta,
+.boot-bottom-meta {
+  position: absolute;
+  left: clamp(28px, 4vw, 52px);
+  right: clamp(28px, 4vw, 52px);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: 'Rajdhani', sans-serif;
+  font-size: clamp(13px, 1.3vw, 16px);
+  font-weight: 700;
+  letter-spacing: 2.2px;
+  color: rgb(226 232 240 / 72%);
+  pointer-events: none;
+}
+
+.boot-top-meta { top: clamp(24px, 3.4vw, 44px); }
+.boot-bottom-meta { bottom: clamp(24px, 3.4vw, 44px); color: rgb(203 213 225 / 58%); }
+
+.boot-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.boot-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--team-ally);
+  box-shadow: 0 0 10px var(--team-ally);
+}
+
+.boot-ver {
+  padding: 2px 10px;
+  border: 1px solid rgb(255 255 255 / 20%);
+  background: rgb(10 16 28 / 55%);
+  border-radius: 4px;
+}
+
+.boot-hero {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 44px;
+}
+
+.boot-emblem {
+  width: clamp(64px, 7.5vw, 92px);
+  height: clamp(64px, 7.5vw, 92px);
+  filter: drop-shadow(0 0 18px rgb(59 130 246 / 32%));
+}
+.boot-emblem svg { width: 100%; height: 100%; display: block; }
+
+#boot .boot-title {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: clamp(46px, 7.4vw, 98px);
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: 6px;
+  color: #f8fafc;
+  text-shadow:
+    0 4px 24px rgb(0 0 0 / 75%),
+    0 0 36px rgb(59 130 246 / 26%);
+}
+
+.boot-divider {
+  width: min(440px, 60vw);
+  height: 3px;
+  background: linear-gradient(90deg, transparent 0%, var(--team-ally) 32%, #ffffff 50%, var(--team-enemy) 68%, transparent 100%);
+  opacity: 0.9;
+}
+
+.boot-sub {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: clamp(14px, 1.5vw, 19px);
+  font-weight: 700;
+  letter-spacing: 5px;
+  color: rgb(226 232 240 / 82%);
+  text-shadow: 0 2px 8px rgb(0 0 0 / 70%);
+}
+
+#boot .boot-hint {
+  margin-top: 24px;
+  padding: 12px 30px;
+  border-radius: 6px;
+  border: 1px solid rgb(255 255 255 / 34%);
+  background: rgb(10 16 28 / 66%);
+  font-family: 'Noto Sans KR', sans-serif;
+  font-weight: 700;
+  font-size: clamp(17px, 1.9vw, 24px);
+  letter-spacing: 1px;
+  color: #f8fafc;
+  opacity: 1;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+  animation: bootPulse 2.1s ease-in-out infinite;
+}
+
+@keyframes bootPulse {
+  0%, 100% { border-color: rgb(255 255 255 / 32%); box-shadow: 0 8px 24px rgb(0 0 0 / 45%), 0 0 0 0 rgb(59 130 246 / 0%); }
+  50% { border-color: rgb(147 197 253 / 88%); box-shadow: 0 8px 26px rgb(0 0 0 / 55%), 0 0 22px rgb(59 130 246 / 35%); }
+}
+
+/* ---- 전술 로비 (#menu) ---- */
+#menu {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: clamp(16px, 2.4vw, 30px) clamp(20px, 3vw, 44px);
+  background:
+    radial-gradient(ellipse at 25% 20%, rgb(59 130 246 / 14%) 0%, transparent 48%),
+    radial-gradient(ellipse at 85% 80%, rgb(239 68 68 / 12%) 0%, transparent 46%),
+    linear-gradient(180deg, rgb(8 12 21 / 62%) 0%, rgb(7 10 18 / 76%) 100%);
+  color: #f1f5f9;
+  z-index: 20;
+  gap: 0;
+}
+
+#menu.hidden { display: none; }
+
+.lobby-shell {
+  width: 100%;
+  max-width: 1220px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(14px, 2vh, 22px);
+  min-height: 0;
+}
+
+/* 헤더 */
+.lobby-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  border-radius: 10px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  background: rgb(11 17 29 / 76%);
+  flex-shrink: 0;
+}
+
+.lobby-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.lobby-emblem {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+.lobby-emblem svg { width: 100%; height: 100%; display: block; }
+
+.lobby-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+#menu .menu-title {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: clamp(26px, 3vw, 40px);
+  font-weight: 700;
+  letter-spacing: 3.5px;
+  line-height: 1;
+  color: #f8fafc;
+}
+
+.lobby-badge {
+  padding: 3px 9px;
+  border-radius: 4px;
+  background: rgb(59 130 246 / 20%);
+  border: 1px solid rgb(96 165 250 / 48%);
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #bfdbfe;
+}
+
+.lobby-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lobby-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgb(15 23 42 / 78%);
+  border: 1px solid rgb(255 255 255 / 14%);
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.lobby-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+}
+
+.lobby-ver-chip {
+  padding: 6px 11px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 7%);
+  border: 1px solid rgb(255 255 255 / 14%);
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #cbd5e1;
+}
+
+/* 중앙 2컬럼 본문 */
+.lobby-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1.48fr 1fr;
+  gap: clamp(14px, 2vw, 24px);
+}
+
+.lobby-sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgb(255 255 255 / 12%);
+}
+
+.lsh-ko {
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: clamp(16px, 1.6vw, 20px);
+  font-weight: 900;
+  color: #f8fafc;
+  letter-spacing: 0.5px;
+}
+
+.lsh-en {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 2.4px;
+  color: rgb(148 163 184 / 85%);
+}
+
+/* 좌측: 모드 선택 카드 */
+.lobby-main {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px;
+  border-radius: 12px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  background: rgb(10 15 26 / 74%);
+  min-height: 0;
+}
+
+#menu .menu-list {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-height: 0;
+}
+
+#menu .menu-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(12px, 1.5vw, 18px);
+  border-radius: 10px;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-left: 4px solid var(--card-accent, var(--team-ally));
+  background: linear-gradient(150deg, rgb(22 32 52 / 78%) 0%, rgb(11 17 29 / 86%) 100%);
+  font-family: 'Noto Sans KR', sans-serif;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+#menu .menu-item::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 100% 0%, var(--card-glow, rgb(59 130 246 / 16%)), transparent 58%);
+}
+
+#menu .menu-item[data-accent="online"] {
+  grid-column: 1 / -1;
+  --card-accent: #38bdf8;
+  --card-glow: rgb(56 189 248 / 24%);
+  background: linear-gradient(125deg, rgb(18 44 74 / 86%) 0%, rgb(12 20 38 / 90%) 100%);
+}
+#menu .menu-item[data-accent="attack"] { --card-accent: #ef4444; --card-glow: rgb(239 68 68 / 20%); }
+#menu .menu-item[data-accent="defend"] { --card-accent: #3b82f6; --card-glow: rgb(59 130 246 / 22%); }
+#menu .menu-item[data-accent="tdm"] { --card-accent: #f59e0b; --card-glow: rgb(245 158 11 / 18%); }
+#menu .menu-item[data-accent="practice"] { --card-accent: #10b981; --card-glow: rgb(16 185 129 / 18%); }
+
+#menu .menu-item:hover {
+  border-color: rgb(255 255 255 / 36%);
+  border-left-color: var(--card-accent);
+  background: linear-gradient(150deg, rgb(30 43 68 / 86%) 0%, rgb(15 23 39 / 92%) 100%);
+}
+
+#menu .menu-item:active {
+  transform: scale(0.985);
+  background: rgb(255 255 255 / 20%);
+}
+
+.mi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.mi-icon {
+  width: 28px;
+  height: 28px;
+  color: var(--card-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.mi-icon svg { width: 100%; height: 100%; }
+
+.mi-tag {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--card-accent);
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 6%);
+}
+
+#menu .mi-title {
+  font-size: clamp(20px, 2.2vw, 28px);
+  font-weight: 900;
+  color: #f8fafc;
+  line-height: 1.15;
+}
+
+#menu .mi-sub {
+  font-size: clamp(13px, 1.25vw, 15px);
+  font-weight: 700;
+  color: rgb(203 213 225 / 80%);
+  opacity: 1;
+  margin-top: 4px;
+}
+
+.mi-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+  font-size: 13px;
+}
+
+.mi-meta {
+  color: rgb(148 163 184 / 92%);
+  font-weight: 700;
+}
+
+.mi-go {
+  font-weight: 900;
+  color: var(--card-accent);
+  letter-spacing: 0.5px;
+}
+
+/* 우측 사이드 패널 */
+.lobby-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+.lobby-card {
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  background: rgb(10 15 26 / 82%);
+}
+
+.lobby-opts-card {
+  display: flex;
+  flex-direction: column;
+}
+
+#menu .menu-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: stretch;
+}
+
+#menu .menu-opt-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-family: 'Noto Sans KR', sans-serif;
+}
+
+#menu .menu-opt-label {
+  width: 58px;
+  text-align: left;
+  font-size: clamp(14px, 1.3vw, 16px);
+  font-weight: 900;
+  color: rgb(203 213 225 / 88%);
+  opacity: 1;
+  flex-shrink: 0;
+}
+
+.menu-chip-group {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+#menu .menu-chip {
+  min-width: 0;
+  padding: 9px 6px;
+  border-radius: 8px;
+  border: 1px solid rgb(255 255 255 / 18%);
+  background: rgb(15 23 42 / 72%);
+  text-align: center;
+  font-size: clamp(14px, 1.35vw, 17px);
+  font-weight: 700;
+  color: #cbd5e1;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+#menu .menu-chip.on {
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+  border-color: #93c5fd;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgb(59 130 246 / 40%);
+}
+
+.lobby-skill-brief {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: rgb(59 130 246 / 10%);
+  border: 1px solid rgb(96 165 250 / 24%);
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: #bfdbfe;
+  text-align: center;
+}
+
+/* 전장 브리핑 카드 */
+.lobby-map-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.lobby-minimap-wrap {
+  flex: 1;
+  min-height: 110px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid rgb(255 255 255 / 10%);
+  background: rgb(7 11 20 / 85%);
+  overflow: hidden;
+}
+
+.lobby-minimap {
+  width: 100%;
+  height: 100%;
+  max-height: 210px;
+  object-fit: contain;
+  display: block;
+}
+
+.lobby-map-meta {
+  margin-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: rgb(148 163 184 / 92%);
+}
+
+/* 하단 푸터 */
+.lobby-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: rgb(10 15 26 / 68%);
+  border: 1px solid rgb(255 255 255 / 10%);
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: rgb(148 163 184 / 88%);
+  flex-shrink: 0;
+}
+
+.lobby-foot-tag {
+  font-family: 'Rajdhani', sans-serif;
+  letter-spacing: 2px;
+  color: rgb(203 213 225 / 72%);
+}

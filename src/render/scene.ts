@@ -38,18 +38,42 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData): GameVie
   // 2560×1600 화면에서 픽셀비 2 그대로는 무겁다. 상한을 두고 3단계에서 측정해 조정한다.
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x9cc4e4);
-  scene.fog = new THREE.Fog(0x9cc4e4, 40, 120);
+  scene.background = new THREE.Color(0x9fc5e2);
+  scene.fog = new THREE.Fog(0xd8ccb8, 48, 138);
 
   const camera = new THREE.PerspectiveCamera(VIEW.fovY, 16 / 10, 0.05, 300);
   camera.rotation.order = 'YXZ';
 
-  scene.add(new THREE.HemisphereLight(0xe4f0ff, 0x5a5046, 1.5));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.5);
-  sun.position.set(12, 20, 7);
+  // 시원한 하늘빛 + 따뜻한 사암 지면 반사광
+  scene.add(new THREE.HemisphereLight(0xd7ebff, 0x9b7956, 0.95));
+
+  // 따뜻한 오후 태양광 + 고해상도 정적 그림자(맵 변경 시 1회만 굽는다)
+  const sun = new THREE.DirectionalLight(0xfff0d4, 2.35);
+  sun.position.set(28, 42, 22);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.near = 5;
+  sun.shadow.camera.far = 130;
+  sun.shadow.camera.left = -44;
+  sun.shadow.camera.right = 44;
+  sun.shadow.camera.top = 38;
+  sun.shadow.camera.bottom = -38;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.04;
   scene.add(sun);
+
+  // 그림자 면이 너무 어둡지 않도록 부드러운 반대편 채움광
+  const fill = new THREE.DirectionalLight(0x9bc4ec, 0.45);
+  fill.position.set(-24, 16, -20);
+  scene.add(fill);
 
   let mapGroup = buildMapView(map);
   scene.add(mapGroup);
@@ -85,6 +109,7 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData): GameVie
       });
       mapGroup = buildMapView(next);
       scene.add(mapGroup);
+      renderer.shadowMap.needsUpdate = true;
     },
     setPose(pose, fovY) {
       camera.position.set(pose.x, pose.y, pose.z);

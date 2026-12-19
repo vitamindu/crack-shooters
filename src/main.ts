@@ -3,6 +3,7 @@ import '@fontsource/noto-sans-kr/900.css';
 import '@fontsource/rajdhani/600.css';
 import '@fontsource/rajdhani/700.css';
 import './styles.css';
+import './ui/title-lobby.css';
 
 import * as THREE from 'three';
 import { SoundEngine } from './audio/sound';
@@ -30,10 +31,12 @@ import { BombView } from './render/bomb-view';
 import { BotsView, type BotPose } from './render/bots-view';
 import { DummiesView } from './render/dummies-view';
 import { WorldEffects } from './render/effects';
+import { lobbyCameraPose } from './render/lobby-backdrop';
 import { createGameView } from './render/scene';
 import { StepSmoother } from './render/step-smoother';
 import { ViewModel } from './render/viewmodel';
 import { waitForFirstTouch } from './ui/boot';
+import { decorateBootScreen } from './ui/boot-screen';
 import { Hud } from './ui/hud';
 import { applyDesignFit, fitDesign, type DesignFit } from './ui/layout';
 import { MapOverlay } from './ui/map-overlay';
@@ -60,6 +63,7 @@ const input = el<HTMLDivElement>('input');
 
 document.title = GAME_TITLE;
 el('boot-title').textContent = GAME_TITLE;
+decorateBootScreen(boot, GAME_VERSION);
 el('hud-version').textContent = `v${GAME_VERSION}`;
 const fpsLabel = el('hud-fps');
 const healthLabel = el('hud-health-value');
@@ -87,7 +91,7 @@ function match(): MatchState | null {
 }
 
 let fit: DesignFit = fitDesign(window.innerWidth, window.innerHeight);
-const view = createGameView(canvas, map);
+const view = createGameView(canvas, TWINROOF_MAP);
 const viewModel = new ViewModel();
 const effects = new WorldEffects();
 const dummiesView = new DummiesView();
@@ -316,6 +320,7 @@ function openMenu(): void {
   paused = true;
   hud.closeWeaponPanel();
   matchHud.hideResult();
+  view.setMap(TWINROOF_MAP);
   menu.show(startSession);
 }
 
@@ -602,6 +607,24 @@ let fpsWindowStart = last;
 function frame(now: number): void {
   const elapsed = Math.min(0.25, (now - last) / 1000);
   last = now;
+  if (paused) {
+    acc = 0;
+    hudRoot.classList.add('hidden');
+    const bg = lobbyCameraPose(now / 1000);
+    effects.group.visible = false;
+    dummiesView.group.visible = false;
+    bombView.group.visible = false;
+    botsView.group.visible = false;
+    view.setPose(bg.pose, bg.fov);
+    view.render();
+    requestAnimationFrame(frame);
+    return;
+  }
+  hudRoot.classList.remove('hidden');
+  effects.group.visible = true;
+  dummiesView.group.visible = true;
+  bombView.group.visible = true;
+  botsView.group.visible = true;
   acc += elapsed;
   let steps = 0;
   while (acc >= STEP && steps < 8) {
