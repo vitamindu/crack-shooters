@@ -38,6 +38,7 @@ import { ViewModel } from './render/viewmodel';
 import { waitForFirstTouch } from './ui/boot';
 import { decorateBootScreen } from './ui/boot-screen';
 import { Hud } from './ui/hud';
+import { KillBanner } from './ui/kill-banner';
 import { applyDesignFit, fitDesign, type DesignFit } from './ui/layout';
 import { MapOverlay } from './ui/map-overlay';
 import { MatchHud } from './ui/match-hud';
@@ -109,6 +110,8 @@ const hud = new Hud(hudRoot, (id) => {
   else giveWeapon(st.loadout, id);
   sound.click();
 });
+const killBanner = new KillBanner(hudRoot);
+let killStreak = 0;
 const menu = new Menu(GAME_TITLE);
 const mapOverlay = new MapOverlay(hudRoot);
 mapOverlay.setMap(map);
@@ -246,6 +249,8 @@ function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void
   matchHud.setOnline(false);
   matchHud.hideResult();
   queued = [];
+  killStreak = 0;
+  killBanner.clear();
   resetView(true);
   paused = false;
   if (m) {
@@ -285,6 +290,8 @@ function startOnline(info: MatchStartInfo): void {
   matchHud.setOnline(true);
   matchHud.hideResult();
   queued = [];
+  killStreak = 0;
+  killBanner.clear();
   resetView(true);
   menu.hide();
   onlineScreen.hide();
@@ -309,6 +316,8 @@ function endOnline(message: string | null): void {
   if (!net) return;
   net = null;
   paused = true;
+  killStreak = 0;
+  killBanner.clear();
   hud.closeWeaponPanel();
   matchHud.hideResult();
   exitBtn.textContent = '나가기';
@@ -318,6 +327,8 @@ function endOnline(message: string | null): void {
 
 function openMenu(): void {
   paused = true;
+  killStreak = 0;
+  killBanner.clear();
   hud.closeWeaponPanel();
   matchHud.hideResult();
   view.setMap(TWINROOF_MAP);
@@ -461,6 +472,10 @@ function handle(e: MatchEvent): void {
       const head = e.zone === 'head';
       hud.hitMarker(head, e.killed);
       sound.hit(head, e.killed);
+      if (e.killed) {
+        killStreak += 1;
+        killBanner.show(killStreak, head);
+      }
       if (m) botsView.flashHit(e.targetId);
       else dummiesView.flashHit(e.targetId);
       tmpV.set(e.point[0], e.point[1] + 0.25, e.point[2]).project(view.camera);
@@ -529,6 +544,7 @@ function handle(e: MatchEvent): void {
       if (e.drop > 0.6) sound.land(e.drop);
       break;
     case 'death': {
+      killStreak = 0;
       deathLabel.textContent = `${CAUSE[e.cause]} 사망 · ${deathTail()}`;
       deathLabel.classList.remove('hidden');
       if (mode === 'bomb') controls.setView(controls.yaw, -0.55);
@@ -537,12 +553,15 @@ function handle(e: MatchEvent): void {
     case 'kill':
       matchHud.kill(e.entry);
       if (e.victimId === PLAYER_ID && e.entry.killerTeam !== null) {
+        killStreak = 0;
         const w = weaponName(e.entry.weapon);
         deathLabel.textContent = `${e.entry.killer}에게 사망${w ? ` (${w}${e.entry.head ? ' · 머리' : ''})` : ''} · ${deathTail()}`;
         deathLabel.classList.remove('hidden');
       }
       break;
     case 'roundStart':
+      killStreak = 0;
+      killBanner.clear();
       if (!m) break;
       if (map.match) bombView.setBarriers(map.match.barriers[m.side]);
       effects.clearDecals();
@@ -740,6 +759,7 @@ function frame(now: number): void {
   hud.setScope(zoom ? def.scopeStyle : null, def.scopeSize);
   hud.setFlash(Math.min(1, st.flashLeft / 0.7));
   hud.update(elapsed);
+  killBanner.update(elapsed);
   controls.setButtonVisible('scope', def.scopeZoom.length > 0 && !l.throwReady);
   // 투척물을 들면 발사 버튼이 그 투척물 그림으로 바뀐다(누르는 동안 조준, 떼면 던지기)
   const fireIcon = l.throwReady ? throwIcon(l.throwType) : ICON.bullet;
@@ -809,6 +829,7 @@ declare global {
       start: (choice: MenuChoice, opts?: MenuOptions) => void;
       bots: () => Bot[];
       reset: () => void;
+      showKill: (kills: number, head?: boolean) => void;
     };
   }
 }
@@ -820,4 +841,5 @@ window.__cs = {
   start: startSession,
   bots: () => match()?.bots ?? [],
   reset: () => startSession(lastChoice, lastOptions),
+  showKill: (kills, head = false) => killBanner.show(kills, head),
 };
