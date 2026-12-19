@@ -23,6 +23,7 @@
 7. **시뮬레이션**: 고정 60Hz(`SIM.tickRate`). 화면은 직전·현재 상태를 보간해 그린다.
 8. **사격 판정**: `src/game/practice.ts`의 `traceRay`(벽 정렬 → 얇은 벽 관통 → 가장 가까운 히트박스). 탄은 `시점 + 반동` 방향에서 시드 난수로 퍼짐 안에 뽑는다. 화면은 반동만큼 카메라를 같이 올려서 탄이 조준점 근처로 간다.
 9. **1인칭 무기**는 월드와 따로 그린다(깊이를 비우고 덧그림, `src/render/viewmodel.ts`).
+10. **경기 흐름**: `src/game/match.ts`(라운드·폭탄·데스매치)가 `stepPractice`를 감싼다. 점수·진영·연장 규칙은 `src/game/score.ts`의 순수 함수. 맵의 경기 배치(진영별 스폰, 구매 단계 장벽, 폭파 지점, 적 자리)는 `MapData.match`에 둔다. 화면은 `src/ui/menu.ts`(시작 메뉴), `src/ui/match-hud.ts`(점수판·킬피드·배너·결과), `src/render/bomb-view.ts`(폭탄·장벽).
 
 ## 네트워크 설계 요약
 - 전송: WebSocket(TCP). 지연에 민감한 구간이 보이면 WebRTC 데이터채널·WebTransport를 검토한다.
