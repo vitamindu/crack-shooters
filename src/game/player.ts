@@ -1,0 +1,258 @@
+/** 플레이어 이동 시뮬레이션(고정 틱). 서버와 클라이언트가 같은 코드를 쓴다. */
+import { MOVEMENT, PLAYER_SHAPE, PLAYER_STATS, fallDamage, jumpSpeed } from '../data/movement';
+import { isFree, moveVertical, slideHorizontal, touchingLadder } from './collision';
+import type { Spawn, World } from './map';
+
+export interface PlayerInput {
+  /** 조이스틱: 오른쪽 +, -1..1 */
+  moveX: number;
+  /** 조이스틱: 앞 +, -1..1 */
+  moveY: number;
+  /** 라디안. 0이면 -Z를 본다 */
+  yaw: number;
+  /** 라디안. 위가 + */
+  pitch: number;
+  /** 이번 틱에 점프 버튼이 눌렸는가(누른 순간 한 번) */
+  jump: boolean;
+  /** 앉고 싶은 상태(토글 결과) */
+  crouch: boolean;
+}
+
+export interface PlayerState {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  yaw: number;
+  pitch: number;
+  crouched: boolean;
+  grounded: boolean;
+  onLadder: boolean;
+  /** 사다리 다시 붙기까지 남은 시간(초) */
+  ladderLock: number;
+  /** 공중에 뜬 뒤 가장 높았던 발 높이(낙하 피해용) */
+  peakY: number;
+  health: number;
+  alive: boolean;
+  /** 이번 틱 이동 속도 단계(발소리용): 'idle' | 'walk' | 'run' | 'crouch' */
+  gait: Gait;
+}
+
+export type Gait = 'idle' | 'walk' | 'run' | 'crouch';
+
+export type PlayerEvent =
+  | { type: 'jump' }
+  | { type: 'land'; drop: number; damage: number }
+  | { type: 'death'; cause: 'fall' };
+
+export function emptyInput(): PlayerInput {
+  return { moveX: 0, moveY: 0, yaw: 0, pitch: 0, jump: false, crouch: false };
+}
+
+export function createPlayer(spawn: Spawn): PlayerState {
+  return {
+    x: spawn.pos[0], y: spawn.pos[1], z: spawn.pos[2],
+    vx: 0, vy: 0, vz: 0,
+    yaw: spawn.yaw, pitch: 0,
+    crouched: false, grounded: true, onLadder: false, ladderLock: 0,
+    peakY: spawn.pos[1],
+    health: PLAYER_STATS.maxHealth, alive: true, gait: 'idle',
+  };
+}
+
+export function playerHeight(s: PlayerState): number {
+  return s.crouched ? PLAYER_SHAPE.crouchHeight : PLAYER_SHAPE.standHeight;
+}
+
+export function eyeHeight(s: PlayerState): number {
+  return s.crouched ? PLAYER_SHAPE.crouchEyeHeight : PLAYER_SHAPE.standEyeHeight;
+}
+
+const PITCH_LIMIT = (MOVEMENT.pitchLimitDeg * Math.PI) / 180;
+
+export function clampPitch(p: number): number {
+  return p > PITCH_LIMIT ? PITCH_LIMIT : p < -PITCH_LIMIT ? -PITCH_LIMIT : p;
+}
+
+/** 앉기·일어서기. 공중에서 앉으면 머리는 그대로, 발이 올라간다. */
+function updateCrouch(world: World, s: PlayerState, want: boolean): void {
+  const r = PLAYER_SHAPE.radius;
+  const diff = PLAYER_SHAPE.standHeight - PLAYER_SHAPE.crouchHeight;
+  if (want && !s.crouched) {
+    if (!s.grounded && !s.onLadder && isFree(world.boxes, s.x, s.y + diff, s.z, r, PLAYER_SHAPE.crouchHeight)) {
+      s.y += diff;
+    }
+    s.crouched = true;
+  } else if (!want && s.crouched) {
+    if (!s.grounded && !s.onLadder && isFree(world.boxes, s.x, s.y - diff, s.z, r, PLAYER_SHAPE.standHeight)) {
+      s.y -= diff;
+      s.crouched = false;
+    } else if (isFree(world.boxes, s.x, s.y, s.z, r, PLAYER_SHAPE.standHeight)) {
+      s.crouched = false;
+    }
+  }
+}
+
+function approach(vx: number, vz: number, tx: number, tz: number, maxDelta: number): [number, number] {
+  const dx = tx - vx;
+  const dz = tz - vz;
+  const d = Math.hypot(dx, dz);
+  if (d <= maxDelta || d === 0) return [tx, tz];
+  const k = maxDelta / d;
+  return [vx + dx * k, vz + dz * k];
+}
+
+/** 한 틱 진행. 상태를 직접 바꾸고 이벤트를 돌려준다. */
+export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt: number): PlayerEvent[] {
+  const events: PlayerEvent[] = [];
+  if (!s.alive) return events;
+
+  const r = PLAYER_SHAPE.radius;
+  s.yaw = input.yaw;
+  s.pitch = clampPitch(input.pitch);
+  if (s.ladderLock > 0) s.ladderLock = Math.max(0, s.ladderLock - dt);
+
+  updateCrouch(world, s, input.crouch);
+  const h = playerHeight(s);
+
+  // 조이스틱 → 월드 방향
+  let mx = input.moveX;
+  let my = input.moveY;
+  let mag = Math.hypot(mx, my);
+  if (mag > 1) {
+    mx /= mag;
+    my /= mag;
+    mag = 1;
+  }
+  const moving = mag > MOVEMENT.stickDeadzone;
+  const sin = Math.sin(s.yaw);
+  const cos = Math.cos(s.yaw);
+  // 앞 = (-sin, -cos), 오른쪽 = (cos, -sin)
+  let wishX = 0;
+  let wishZ = 0;
+  if (moving) {
+    wishX = (-sin * my + cos * mx) / mag;
+    wishZ = (-cos * my - sin * mx) / mag;
+  }
+
+  // 사다리
+  const ladder = s.ladderLock > 0 ? null : touchingLadder(world.ladders, s.x, s.y, s.z, r, h);
+  s.onLadder = ladder !== null && !(s.grounded && my <= MOVEMENT.stickDeadzone);
+
+  const wasGrounded = s.grounded;
+  let speed = 0;
+  if (moving) {
+    speed = s.crouched ? MOVEMENT.crouchSpeed : mag > MOVEMENT.walkThreshold ? MOVEMENT.runSpeed : MOVEMENT.walkSpeed;
+  }
+
+  if (s.onLadder && ladder) {
+    if (input.jump) {
+      s.vx = ladder.normal[0] * MOVEMENT.ladderJumpOffSpeed;
+      s.vz = ladder.normal[1] * MOVEMENT.ladderJumpOffSpeed;
+      s.vy = jumpSpeed() * 0.5;
+      s.onLadder = false;
+      s.ladderLock = MOVEMENT.ladderRegrabDelay;
+      events.push({ type: 'jump' });
+    } else {
+      const climb = moving ? my : 0;
+      s.vy = climb * MOVEMENT.ladderClimbSpeed;
+      s.vx = wishX * MOVEMENT.ladderMoveSpeed * (moving ? 1 : 0);
+      s.vz = wishZ * MOVEMENT.ladderMoveSpeed * (moving ? 1 : 0);
+    }
+  } else {
+    const accel = s.grounded ? MOVEMENT.groundAccel : MOVEMENT.airAccel;
+    if (s.grounded || moving) {
+      [s.vx, s.vz] = approach(s.vx, s.vz, wishX * speed, wishZ * speed, accel * dt);
+    }
+    if (s.grounded && input.jump) {
+      s.vy = jumpSpeed();
+      s.grounded = false;
+      events.push({ type: 'jump' });
+    }
+  }
+
+  // 수직 이동(등가속 운동을 정확히 적분)
+  let dy: number;
+  if (s.onLadder) {
+    dy = s.vy * dt;
+  } else {
+    const g = MOVEMENT.gravity;
+    dy = (s.vy - 0.5 * g * dt) * dt;
+    s.vy = Math.max(-MOVEMENT.maxFallSpeed, s.vy - g * dt);
+  }
+  const v = moveVertical(world.boxes, s.x, s.y, s.z, r, h, dy);
+  s.y = v.y;
+  if (v.hitCeiling && s.vy > 0) s.vy = 0;
+  if (v.hitFloor && s.vy <= 0) {
+    s.vy = 0;
+    s.grounded = true;
+  } else {
+    s.grounded = false;
+  }
+
+  // 수평 이동 + 자동 계단
+  const dx = s.vx * dt;
+  const dz = s.vz * dt;
+  if (dx !== 0 || dz !== 0) {
+    const startX = s.x;
+    const startZ = s.z;
+    let [nx, nz] = slideHorizontal(world.boxes, s.x, s.y, s.z, r, h, dx, dz);
+    const want2 = dx * dx + dz * dz;
+    const got2 = (nx - startX) ** 2 + (nz - startZ) ** 2;
+    let ny = s.y;
+    if (s.grounded && got2 < want2 * 0.98) {
+      const up = moveVertical(world.boxes, startX, s.y, startZ, r, h, MOVEMENT.stepHeight);
+      const [sx, sz] = slideHorizontal(world.boxes, startX, up.y, startZ, r, h, dx, dz);
+      const down = moveVertical(world.boxes, sx, up.y, sz, r, h, -(up.y - s.y) - 1e-4);
+      const stepGot2 = (sx - startX) ** 2 + (sz - startZ) ** 2;
+      if (down.hitFloor && stepGot2 > got2 + 1e-8) {
+        nx = sx;
+        nz = sz;
+        ny = down.y;
+      }
+    }
+    s.x = nx;
+    s.z = nz;
+    s.y = ny;
+    // 막힌 만큼 속도를 줄인다(벽에 붙어 미끄러짐)
+    s.vx = (nx - startX) / dt;
+    s.vz = (nz - startZ) / dt;
+  }
+
+  // 바닥 확인 / 계단 내려가기
+  if (!s.onLadder && s.vy <= 0) {
+    const probe = moveVertical(world.boxes, s.x, s.y, s.z, r, h, wasGrounded ? -MOVEMENT.stepHeight : -1e-4);
+    if (probe.hitFloor) {
+      s.y = probe.y;
+      s.grounded = true;
+      s.vy = 0;
+    } else {
+      s.grounded = false;
+    }
+  }
+
+  // 낙하 피해
+  if (s.grounded || s.onLadder) {
+    if (!wasGrounded && s.grounded) {
+      const drop = s.peakY - s.y;
+      const damage = fallDamage(drop);
+      events.push({ type: 'land', drop, damage });
+      if (damage > 0) {
+        s.health = Math.max(0, s.health - damage);
+        if (s.health === 0) {
+          s.alive = false;
+          s.vx = s.vy = s.vz = 0;
+          events.push({ type: 'death', cause: 'fall' });
+        }
+      }
+    }
+    s.peakY = s.y;
+  } else if (s.y > s.peakY) {
+    s.peakY = s.y;
+  }
+
+  s.gait = !moving || (!s.grounded && !s.onLadder) ? 'idle' : s.crouched ? 'crouch' : speed === MOVEMENT.runSpeed ? 'run' : 'walk';
+  return events;
+}
