@@ -58,5 +58,5 @@ export const SLOT_BAR = {
 export const ITEM_BUTTONS = {
   drop: { left: 334, top: 742, w: 52, h: 40, label: '버리기' },
   dropBomb: { left: 276, top: 742, w: 52, h: 40, label: '폭탄' },
-  pickup: { left: 394, top: 660, w: 150, h: 54, label: '줍기' },
+  pickup: { left: 276, top: 668, w: 150, h: 48, label: '줍기' }, // 버리기 버튼 위(총알 수와 안 겹치게)
 } as const;

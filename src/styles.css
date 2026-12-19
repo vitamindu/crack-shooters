@@ -743,10 +743,14 @@ html, body {
   text-shadow: 0 1px 4px rgb(0 0 0 / 80%);
 }
 .hud-armor {
+  /* 체력 틀 바로 위에 한 줄로 */
+  position: absolute;
+  left: 18px;
+  top: -26px;
+  white-space: nowrap;
   font-family: 'Noto Sans KR', sans-serif;
   font-size: 18px;
   color: #8fc4ff;
-  margin-left: 6px;
 }
 .shop-panel {
   position: absolute;
