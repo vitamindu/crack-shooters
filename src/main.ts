@@ -179,6 +179,7 @@ let prev = { x: st.player.x, y: st.player.y, z: st.player.z };
 let prevDummies = st.dummies.map((d) => ({ x: d.x, z: d.z }));
 let deadFor = 0;
 let shownEye = eyeHeight(st.player);
+let shownFov: number = VIEW.fovY;
 let shownKickPitch = 0;
 let shownKickYaw = 0;
 /** 폭파 모드 관전 시점 전환(0 → 1) */
@@ -220,6 +221,7 @@ function resetView(full: boolean): void {
   controls.crouch = false;
   controls.setView(p.yaw, p.pitch);
   shownEye = eyeHeight(p);
+  shownFov = VIEW.fovY;
   shownKickPitch = 0;
   shownKickYaw = 0;
   spectate = 0;
@@ -687,9 +689,12 @@ function frame(now: number): void {
   shownKickYaw += (w.kickYaw - shownKickYaw) * kr;
   // 줌은 화면 가운데 원 안만 확대한다(바깥은 그대로). 감도는 배율만큼 낮춘다
   const zoom = p.alive ? scopeZoom(l) : null;
-  // 소총: 화면 전체 줌(시야각을 배율만큼 좁힘). 저격: 화면은 그대로, 가운데 원 안만 확대
+  // 소총: 과하지 않은 완만한 ADS 줌(~1.13배, 부드럽게 보간) + 총기 중앙 조준. 저격: 원형 스코프
   const fullZoom = zoom !== null && def.scopeStyle === 'full';
-  const fov = fullZoom ? (2 * Math.atan(Math.tan((VIEW.fovY * Math.PI) / 360) / zoom) * 180) / Math.PI : VIEW.fovY;
+  const visualZoom = fullZoom ? 1 + (zoom - 1) * 0.52 : 1;
+  const targetFov = fullZoom ? (2 * Math.atan(Math.tan((VIEW.fovY * Math.PI) / 360) / visualZoom) * 180) / Math.PI : VIEW.fovY;
+  shownFov += (targetFov - shownFov) * (1 - Math.exp(-elapsed / 0.08));
+  const fov = shownFov;
   controls.lookScale = zoom ? 1 / zoom : 1;
   // 봇 위치 보간
   const poses = new Map<number, BotPose>();
@@ -768,7 +773,8 @@ function frame(now: number): void {
     equipFrac: def.equipTime > 0 ? l.equipLeft / def.equipTime : 0,
     speed: Math.hypot(p.vx, p.vz),
     grounded: p.grounded,
-    scoped,
+    scoped: scoped && !fullZoom,
+    ads: fullZoom,
     throwArmed: l.throwArmed,
     visible: p.alive,
     plantingProgress: plantingNow ? m.bomb.plantProgress / BOMB_MODE.plantTime : null,

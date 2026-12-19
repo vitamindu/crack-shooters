@@ -53,6 +53,15 @@ export class Hud {
     this.scope = div(document.body, 'scope-overlay hidden');
     div(this.scope, 'scope-line scope-h');
     div(this.scope, 'scope-line scope-v');
+    const holo = div(this.scope, 'scope-holo');
+    holo.innerHTML = `<svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M36 22 A 46 46 0 0 0 36 98" stroke="#7cf3ff" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M84 22 A 46 46 0 0 1 84 98" stroke="#7cf3ff" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M31 32 A 39 39 0 0 0 31 88" stroke="rgba(124,243,255,0.45)" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M89 32 A 39 39 0 0 1 89 88" stroke="rgba(124,243,255,0.45)" stroke-width="1.2" stroke-linecap="round"/>
+      <line x1="12" y1="60" x2="22" y2="60" stroke="#7cf3ff" stroke-width="2" stroke-linecap="round"/>
+      <line x1="98" y1="60" x2="108" y2="60" stroke="#7cf3ff" stroke-width="2" stroke-linecap="round"/>
+    </svg>`;
     div(this.scope, 'scope-dot');
     this.flash = div(document.body, 'flash-overlay');
     // 스코프·섬광은 HUD보다 아래, 입력층보다 위에 둔다

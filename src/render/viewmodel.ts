@@ -4,6 +4,7 @@ import { WEAPONS, type WeaponId } from '../data/weapons';
 import { buildBombViewModel, buildViewModel } from './models/weapons';
 
 const BASE = new THREE.Vector3(0.2, -0.2, -0.62);
+const ADS_BASE = new THREE.Vector3(0, -0.145, -0.45);
 const BOMB_BASE = new THREE.Vector3(0, -0.17, -0.5);
 /** 모델 크기 배율(화면 전용) */
 const SCALE = 0.75;
@@ -29,7 +30,10 @@ export interface ViewModelPose {
   /** 수평 속도(m/s), 걷기 흔들림용 */
   speed: number;
   grounded: boolean;
+  /** 저격 원형 스코프 등 총기를 숨기는 줌 */
   scoped: boolean;
+  /** 소총 ADS: 총기를 중앙으로 끌어올려 조준 */
+  ads?: boolean;
   throwArmed: boolean;
   visible: boolean;
   /** 폭탄 설치 진행률(0..1). 설치 중이 아니면 null */
@@ -53,6 +57,7 @@ export class ViewModel {
   private swingSide = -1;
   private reloadBlend = 0;
   private lowerBlend = 0;
+  private adsBlend = 0;
   private bobPhase = 0;
 
   constructor() {
@@ -136,19 +141,24 @@ export class ViewModel {
     const planting = pose.plantingProgress !== undefined && pose.plantingProgress !== null && pose.visible;
     this.reloadBlend += ((pose.reloading ? 1 : 0) - this.reloadBlend) * k(0.08);
     this.lowerBlend += ((pose.throwArmed || planting ? 1 : 0) - this.lowerBlend) * k(0.06);
+    this.adsBlend += ((pose.ads && !pose.reloading && !planting ? 1 : 0) - this.adsBlend) * k(0.055);
     if (pose.grounded) this.bobPhase += dt * pose.speed * 2.2;
-    const bob = pose.grounded ? Math.min(1, pose.speed / 5.5) : 0;
+    const bob = (pose.grounded ? Math.min(1, pose.speed / 5.5) : 0) * (1 - this.adsBlend * 0.65);
 
     const h = this.holder;
-    h.position.copy(BASE);
+    h.position.copy(BASE).lerp(ADS_BASE, this.adsBlend);
     h.position.x += Math.sin(this.bobPhase) * 0.012 * bob;
     h.position.y += -Math.abs(Math.cos(this.bobPhase)) * 0.012 * bob;
-    h.position.z += this.kick * 0.05;
+    h.position.z += this.kick * (0.05 - 0.02 * this.adsBlend);
     h.position.x += sw.x;
     h.position.y += sw.y;
     h.position.z += sw.z;
     h.position.y -= pose.equipFrac * 0.3 + this.reloadBlend * 0.12 + this.lowerBlend * 0.25;
-    h.rotation.set(this.kick * 0.12 - this.reloadBlend * 0.3 + sw.rx, 0.06 + sw.ry, this.reloadBlend * 0.45 + sw.rz);
+    h.rotation.set(
+      this.kick * (0.12 - 0.05 * this.adsBlend) - this.reloadBlend * 0.3 + sw.rx,
+      0.06 * (1 - this.adsBlend) + sw.ry,
+      this.reloadBlend * 0.45 + sw.rz,
+    );
     h.visible = pose.visible && !pose.scoped && !planting;
 
     if (planting) {
