@@ -14,7 +14,7 @@ import { WEAPONS, type WeaponId, type WeaponSlot } from '../data/weapons';
 import type { MatchInput } from '../game/match';
 import { SHOP_ITEMS, type ShopItem } from '../data/economy';
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 // ── 계정 규칙(§J-2) ─────────────────────────────────────
 /** 아이디: 3~12자, 영문·숫자·한글·밑줄 */
@@ -107,8 +107,9 @@ export interface NetInput extends MatchInput {
  * 비트: 1 점프, 2 앉기, 4 발사, 8 장전, 16 조준, 32 투척 누름, 64 설치·해체, 128 다음 무기,
  *       256 총 버리기, 512 폭탄 버리기, 1024 줍기
  * 상점: 0 없음, n>0 SHOP_ITEMS[n-1] 사기, n<0 SHOP_ITEMS[-n-1] 되팔기
+ * 본 시각: 그 입력 때 화면에 그린 서버 시각(초, 랙 보상 §J-4). 모르면 -1
  */
-export type WireInput = [number, number, number, number, number, number, number, number, number, number];
+export type WireInput = [number, number, number, number, number, number, number, number, number, number, number];
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -123,6 +124,7 @@ export function encodeInput(seq: number, i: NetInput): WireInput {
     i.selectThrow ? THROWABLE_ORDER.indexOf(i.selectThrow) : -1,
     i.pick ? WEAPON_CODE.indexOf(i.pick) : -1,
     shop,
+    i.viewTime !== undefined && i.viewTime >= 0 ? r3(i.viewTime) : -1,
   ];
 }
 
@@ -133,8 +135,8 @@ const clamp = (v: unknown, lo: number, hi: number): number => {
 
 /** 서버가 받은 입력을 검사해서 푼다(이상한 값은 잘라낸다). 형식이 틀리면 null */
 export function decodeInput(w: unknown): { seq: number; input: NetInput } | null {
-  if (!Array.isArray(w) || w.length !== 10 || !w.every((x) => typeof x === 'number' && Number.isFinite(x))) return null;
-  const [seq, mx, my, yaw, pitch, bits, slot, thr, pick, shopCode] = w as number[];
+  if (!Array.isArray(w) || w.length !== 11 || !w.every((x) => typeof x === 'number' && Number.isFinite(x))) return null;
+  const [seq, mx, my, yaw, pitch, bits, slot, thr, pick, shopCode, view] = w as number[];
   const shop = Math.trunc(shopCode!);
   const item = (shop !== 0 ? SHOP_ITEMS[Math.abs(shop) - 1] : undefined) ?? null;
   if (!Number.isInteger(seq) || seq! < 0) return null;
@@ -161,6 +163,7 @@ export function decodeInput(w: unknown): { seq: number; input: NetInput } | null
       drop: (b & 256) !== 0, dropBomb: (b & 512) !== 0, pickup: (b & 1024) !== 0,
       buy: shop > 0 ? item : null,
       sell: shop < 0 ? item : null,
+      viewTime: view! >= 0 ? view : undefined,
     },
   };
 }

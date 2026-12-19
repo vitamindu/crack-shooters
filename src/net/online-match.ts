@@ -97,6 +97,9 @@ export class NetMatch {
     return this.toLocal.get(serverId) ?? serverId;
   }
 
+  /** 마지막으로 다른 사람을 그린 서버 시각(랙 보상, §J-4) */
+  private viewTime: number | null = null;
+
   /** 지금 보이는 다른 사람(화면·이름표·지도) */
   visibleBots(): Bot[] {
     return this.st.bots.filter((b) => this.visibleIds.has(b.id) || !b.p.alive);
@@ -110,7 +113,8 @@ export class NetMatch {
     this.pick = null;
     this.seq++;
     this.pending.push({ seq: this.seq, input: inp });
-    this.outbox.push(encodeInput(this.seq, inp));
+    // 랙 보상(§J-4): 지금 화면에 그린 서버 시각을 같이 보낸다(예측에는 쓰지 않는다)
+    this.outbox.push(encodeInput(this.seq, { ...inp, viewTime: this.viewTime ?? undefined }));
     if (this.pending.length > 240) this.pending.shift();
     return this.predict(inp, dt, true);
   }
@@ -289,6 +293,7 @@ export class NetMatch {
   interpolate(nowSec: number): void {
     if (this.offset === null || this.buffer.length === 0) return;
     const rt = nowSec + this.offset - INTERP_DELAY;
+    this.viewTime = rt;
     for (const b of this.st.bots) {
       let a: SnapFighter | undefined;
       let at = 0;

@@ -289,6 +289,6 @@ describe('네트워크 입력(구매·버리기)', () => {
     }
     const d = decodeInput(encodeInput(2, { ...base, drop: true, dropBomb: true, pickup: true }))!.input;
     expect([d.drop, d.dropBomb, d.pickup, d.buy, d.sell]).toEqual([true, true, true, null, null]);
-    expect(decodeInput([1, 0, 0, 0, 0, 0, -1, -1, -1, 999])!.input.buy).toBeNull();
+    expect(decodeInput([1, 0, 0, 0, 0, 0, -1, -1, -1, 999, -1])!.input.buy).toBeNull();
   });
 });

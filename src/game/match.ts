@@ -15,6 +15,8 @@ import { createPlayer, damagePlayer, eyeHeight, stepPlayer, type DeathCause, typ
 import {
   meleeTrace, resolveFire, stepThrown, type GameEvent, type Pellet, type PracticeInput, type PracticeState,
 } from './practice';
+import { bodyAt, recordFrame, rewindTime, type LagFrame } from './lag';
+import type { Body } from './dummies';
 import { dirFromAngles } from './ray';
 import { createRng, type Rng } from './rng';
 import { matchWinner, otherSide, sideFor, type Score, type Team } from './score';
@@ -73,6 +75,8 @@ export interface MatchOptions {
 export interface MatchState extends PracticeState {
   mode: MatchMode;
   opts: MatchOptions;
+  /** 랙 보상용 몸 기록(온라인 서버에서만, §J-4) */
+  lagHistory?: LagFrame[];
   startSide: Side;
   /** 이번 라운드 우리 진영 */
   side: Side;
@@ -114,6 +118,8 @@ export interface MatchInput extends PracticeInput {
   drop: boolean;
   dropBomb: boolean;
   pickup: boolean;
+  /** 온라인: 쏜 사람이 화면에 그리던 서버 시각(랙 보상, §J-4). 없으면 되돌리지 않는다 */
+  viewTime?: number;
 }
 
 /** 입력 중 한 번짜리(구매·버리기·줍기)를 뺀 기본값 */
@@ -717,14 +723,24 @@ export function stepMatch(
     if (f.p.alive) acted.push({ f, actions: stepWeapons(f.loadout, f.p, inp, dt) });
   }
 
+  // 랙 보상 기록(온라인 서버): 이 틱 이동이 끝난 몸 = 이 시각 스냅샷에 보이는 몸
+  if (remote) recordFrame((st.lagHistory ??= []), st.time, all);
+
   // ── 3. 사격·칼·투척 판정(같은 팀은 맞지 않는다)
   for (const { f, actions } of acted) {
     const [ex, ey, ez] = eye(f.p);
     /** 이 기기의 사람(화면용 이벤트) / 사람(맞힌 표시를 받는다) */
     const human = f.id === PLAYER_ID;
     const person = human || !!(f as Bot).remote;
-    const foes = all.filter((o) => o.team !== f.team && o.p.alive);
-    const bodies = foes.map((o) => o.p);
+    // 랙 보상(§J-4): 쏜 사람이 보던 시각의 몸으로 판정한다(그때 살아 있던 몸만)
+    const when = st.lagHistory ? rewindTime(st.time, inputs.get(f)?.viewTime) : st.time;
+    const targets = all.filter((o) => o.team !== f.team && o.p.alive).flatMap((o) => {
+      if (when >= st.time) return [{ o, b: o.p as Body }];
+      const b = bodyAt(st.lagHistory!, o.id, when);
+      return !b ? [{ o, b: o.p as Body }] : b.alive ? [{ o, b }] : [];
+    });
+    const foes = targets.map((x) => x.o);
+    const bodies = targets.map((x) => x.b);
     for (const a of actions) {
       if (!f.p.alive) break;
       if (a.type === 'fire') {
