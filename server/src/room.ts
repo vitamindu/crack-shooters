@@ -77,7 +77,6 @@ function mergeOnce(into: NetInput, from: NetInput): NetInput {
 
 export class MatchRoom {
   readonly st: MatchState;
-  readonly map: MapData = TWINROOF_MAP;
   private readonly worlds: MatchWorlds;
   private readonly players = new Map<string, Player>();
   private ticks = 0;
@@ -89,6 +88,7 @@ export class MatchRoom {
     members: readonly RoomMember[],
     readonly seed: number,
     private readonly send: (key: string, msg: ServerMsg) => void,
+    readonly map: MapData = TWINROOF_MAP,
   ) {
     // 팀 'us'가 먼저, 그 안에서는 들어온 순서. id는 1부터
     const ordered = [...members.filter((m) => m.team === 'us'), ...members.filter((m) => m.team === 'them')];

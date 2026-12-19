@@ -2,6 +2,7 @@
 import { GAME_VERSION } from '../config';
 import { BOT_SKILL, DIFFICULTY_ORDER, type BotDifficulty } from '../data/bots';
 import { TEAM_SIZES } from '../data/match';
+import { DEFAULT_MAP_ID, MAP_INFO, isMatchMapId, type MatchMapId } from '../data/maps/index';
 import { EMBLEM_SVG } from './boot-screen';
 import { ICON } from './icons';
 
@@ -10,6 +11,8 @@ export type MenuChoice = 'practice' | 'bomb-attack' | 'bomb-defend' | 'tdm' | 'o
 export interface MenuOptions {
   teamSize: number;
   difficulty: BotDifficulty;
+  /** 경기 맵(§G-1-2 G2-5) */
+  map: MatchMapId;
 }
 
 interface ModeItem {
@@ -21,16 +24,16 @@ interface ModeItem {
 
 const ITEMS: ModeItem[] = [
   { id: 'online', title: '온라인', sub: '친구 초대 · 1대1~5대5', primary: true },
-  { id: 'bomb-attack', title: '폭파 — 공격', sub: 'TWINROOF · 폭탄 설치' },
-  { id: 'bomb-defend', title: '폭파 — 수비', sub: 'TWINROOF · 지점 수비·해체' },
-  { id: 'tdm', title: '팀 데스매치', sub: 'TWINROOF · 먼저 50킬' },
+  { id: 'bomb-attack', title: '폭파 — 공격', sub: '폭탄 설치' },
+  { id: 'bomb-defend', title: '폭파 — 수비', sub: '지점 수비·해체' },
+  { id: 'tdm', title: '팀 데스매치', sub: '먼저 50킬' },
   { id: 'practice', title: '연습장', sub: '사격장 · 무기 시험' },
 ];
 
 const STORE_KEY = 'cs.menu';
 
 function load(): MenuOptions {
-  const fallback: MenuOptions = { teamSize: 5, difficulty: 'normal' };
+  const fallback: MenuOptions = { teamSize: 5, difficulty: 'normal', map: DEFAULT_MAP_ID };
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return fallback;
@@ -38,6 +41,7 @@ function load(): MenuOptions {
     return {
       teamSize: TEAM_SIZES.includes(v.teamSize ?? 0) ? v.teamSize! : fallback.teamSize,
       difficulty: DIFFICULTY_ORDER.includes(v.difficulty as BotDifficulty) ? (v.difficulty as BotDifficulty) : fallback.difficulty,
+      map: isMatchMapId(v.map) ? v.map : fallback.map,
     };
   } catch {
     return fallback;
@@ -54,6 +58,7 @@ export class Menu {
   /** 로그아웃을 누르면 */
   onLogout: () => void = () => undefined;
   readonly options: MenuOptions = load();
+  private mapTag!: HTMLSpanElement;
 
   constructor(title: string) {
     this.root = document.createElement('div');
@@ -108,6 +113,10 @@ export class Menu {
     // 하단 컴팩트 봇 설정(인원 · 난이도)
     const opts = document.createElement('div');
     opts.className = 'menu-opts';
+    this.row(opts, '맵', 'map', (Object.keys(MAP_INFO) as MatchMapId[]).map((m) => ({ value: m, label: MAP_INFO[m].name })), this.options.map, (v) => {
+      this.options.map = v as MatchMapId;
+      this.mapTag.textContent = MAP_INFO[this.options.map].name;
+    });
     this.row(opts, '인원', 'size', TEAM_SIZES.map((n) => ({ value: String(n), label: `${n}대${n}` })), String(this.options.teamSize), (v) => {
       this.options.teamSize = Number(v);
     });
@@ -125,9 +134,11 @@ export class Menu {
     this.headerRightSlot = document.createElement('div');
     this.headerRightSlot.className = 'lobby-corner-meta';
     this.headerRightSlot.innerHTML = `
-      <span class="lobby-map-tag">TWINROOF</span>
+      <span class="lobby-map-tag"></span>
       <span class="lobby-ver-tag">v${GAME_VERSION}</span>
     `;
+    this.mapTag = this.headerRightSlot.querySelector('.lobby-map-tag')!;
+    this.mapTag.textContent = MAP_INFO[this.options.map].name;
 
     // 로그인한 계정(게임은 로그인해야 할 수 있다)
     const account = document.createElement('div');

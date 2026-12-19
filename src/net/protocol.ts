@@ -80,6 +80,8 @@ export interface LobbyInfo {
   id: number;
   host: string;
   mode: MatchMode;
+  /** 경기 맵 id(§G-1-2 G2-5) */
+  map: string;
   members: LobbyMember[];
   inMatch: boolean;
 }
@@ -270,6 +272,7 @@ export type ClientMsg =
   | { t: 'lobbyTeam'; rid: number; nickname: string; team: LobbyTeam }
   | { t: 'lobbyShuffle'; rid: number }
   | { t: 'lobbyMode'; rid: number; mode: MatchMode }
+  | { t: 'lobbyMap'; rid: number; map: string }
   | { t: 'lobbyStart'; rid: number }
   | { t: 'in'; i: WireInput[] }
   | { t: 'leaveMatch' };

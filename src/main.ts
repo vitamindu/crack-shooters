@@ -13,6 +13,7 @@ import { CAMERA_FX, DAMAGE_FX, RECOIL_FX, damageFlashOpacity } from './data/effe
 import { BOMB_MODE, TDM } from './data/match';
 import { TEST_BOX_MAP } from './data/maps/test-box';
 import { TWINROOF_MAP } from './data/maps/twinroof';
+import { matchMapById } from './data/maps/index';
 import { SIM } from './data/movement';
 import { PRACTICE } from './data/practice';
 import { WEAPONS, type WeaponId } from './data/weapons';
@@ -99,7 +100,7 @@ let st: PracticeState = createPractice(map, 1);
 /** 메뉴가 떠 있는 동안은 시뮬레이션을 멈춘다 */
 let paused = true;
 let lastChoice: MenuChoice = 'practice';
-let lastOptions: MenuOptions = { teamSize: 5, difficulty: 'normal' };
+let lastOptions: MenuOptions = { teamSize: 5, difficulty: 'normal', map: 'twinroof' };
 let seed = 1;
 
 /** 온라인 경기 중이면 그림자 상태와 예측(§J-3) */
@@ -304,7 +305,7 @@ function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void
   lastChoice = choice;
   lastOptions = opts;
   mode = choice === 'practice' ? 'practice' : choice === 'tdm' ? 'tdm' : 'bomb';
-  map = mode === 'practice' ? TEST_BOX_MAP : TWINROOF_MAP;
+  map = mode === 'practice' ? TEST_BOX_MAP : matchMapById(opts.map);
   world = worldFromMap(map);
   view.setMap(map);
   seed += 1;
@@ -382,7 +383,7 @@ function openOnline(): void {
 /** 서버가 경기를 시작했다 */
 function startOnline(info: MatchStartInfo): void {
   mode = info.mode;
-  map = TWINROOF_MAP;
+  map = matchMapById(info.map);
   world = worldFromMap(map);
   view.setMap(map);
   worlds = matchWorlds(map);

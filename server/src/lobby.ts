@@ -6,6 +6,7 @@
  * - 방장이 나가면 다음 사람이 방장, 아무도 없으면 로비가 없어진다.
  */
 import type { MatchMode } from '../../src/game/match';
+import { DEFAULT_MAP_ID, type MatchMapId } from '../../src/data/maps/index';
 import { INVITE_TTL_MS, LOBBY_MAX, type ErrorCode, type LobbyTeam } from '../../src/net/protocol';
 
 export class LobbyError extends Error {
@@ -18,6 +19,7 @@ export interface Lobby {
   id: number;
   host: string;
   mode: MatchMode;
+  map: MatchMapId;
   members: { key: string; team: LobbyTeam }[];
   inMatch: boolean;
 }
@@ -40,7 +42,7 @@ export class LobbyStore {
   ensure(key: string): Lobby {
     const have = this.get(key);
     if (have) return have;
-    const l: Lobby = { id: this.nextId++, host: key, mode: 'bomb', members: [{ key, team: 'A' }], inMatch: false };
+    const l: Lobby = { id: this.nextId++, host: key, mode: 'bomb', map: DEFAULT_MAP_ID, members: [{ key, team: 'A' }], inMatch: false };
     this.lobbies.set(l.id, l);
     this.lobbyOf.set(key, l.id);
     return l;
@@ -147,6 +149,10 @@ export class LobbyStore {
 
   setMode(host: string, mode: MatchMode): void {
     this.hostLobby(host).mode = mode;
+  }
+
+  setMap(host: string, map: MatchMapId): void {
+    this.hostLobby(host).map = map;
   }
 
   /** 시작할 수 있으면 로비를, 아니면 오류 */

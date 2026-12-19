@@ -10,7 +10,10 @@ export interface Aabb {
 }
 
 /** 렌더용 재질 키(색은 렌더가 정한다) */
-export type MaterialKey = 'floor' | 'wall' | 'crate' | 'concrete' | 'trim' | 'metal' | 'plank' | 'brick' | 'asphalt' | 'roof';
+export type MaterialKey =
+  | 'floor' | 'wall' | 'crate' | 'concrete' | 'trim' | 'metal' | 'plank' | 'brick' | 'asphalt' | 'roof'
+  /** 컨테이너(골판 철판, 세 가지 색) */
+  | 'cargoRed' | 'cargoTeal' | 'cargoOchre';
 
 export interface MapBox extends Aabb {
   readonly mat: MaterialKey;
@@ -40,8 +43,11 @@ export interface MapData {
 
 export type Side = 'attack' | 'defend';
 
+/** 폭파 지점 이름. 맵마다 2~3개(§G-1-2 G2-6) */
+export type SiteId = 'A' | 'B' | 'C';
+
 export interface BombSite {
-  readonly id: 'A' | 'B';
+  readonly id: SiteId;
   /** 이 부피 안(발 위치)에서 설치할 수 있다 */
   readonly zone: Aabb;
   /** 봇이 설치하러 가는 자리(이 근처 웨이포인트) */
@@ -55,13 +61,17 @@ export interface MatchLayout {
   readonly sites: readonly BombSite[];
   /** 봇 길찾기 그래프(K2). 사다리는 넣지 않는다 */
   readonly nav: NavGraph;
+  /** 공격 봇이 지점으로 갈 때 거쳐 가는 노드(지점별 길) */
+  readonly lanes: Readonly<Partial<Record<SiteId, string>>>;
+  /** 공격 봇 절반이 거쳐 가는 중앙 노드 */
+  readonly mid: string;
 }
 
 /** 웨이포인트. hold가 있으면 지키는 자리(그 방향을 본다) */
 export interface NavNode {
   readonly id: string;
   readonly pos: Vec3;
-  readonly hold?: { readonly area: 'A' | 'B' | 'mid'; readonly yaw: number };
+  readonly hold?: { readonly area: SiteId | 'mid'; readonly yaw: number };
 }
 
 export interface NavGraph {

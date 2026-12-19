@@ -5,6 +5,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { randomInt } from 'node:crypto';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { MatchMode } from '../../src/game/match';
+import { isMatchMapId, matchMapById } from '../../src/data/maps/index';
 import {
   PROTOCOL_VERSION, type AccountState, type ClientMsg, type ErrorCode, type LobbyTeam, type Presence, type ServerMsg,
 } from '../../src/net/protocol';
@@ -99,6 +100,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
         id: lobby.id,
         host: accounts.nickname(lobby.host) ?? '?',
         mode: lobby.mode,
+        map: lobby.map,
         members: lobby.members.map((m) => ({ nickname: accounts.nickname(m.key) ?? '?', team: m.team })),
         inMatch: lobby.inMatch,
       },
@@ -273,18 +275,25 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
           touch(key);
           return;
         }
+        case 'lobbyMap': {
+          if (!isMatchMapId(msg.map)) return fail('bad_request');
+          lobbies.setMap(key, msg.map);
+          ok();
+          touch(key);
+          return;
+        }
         case 'lobbyStart': {
           const l = lobbies.startable(key);
           const members = l.members.map((m) => ({
             key: m.key, name: accounts.nickname(m.key) ?? '?', team: m.team === 'A' ? 'us' as const : 'them' as const,
           }));
-          const room = new MatchRoom(l.mode, members, randomInt(1, 2 ** 31), sendKey);
+          const room = new MatchRoom(l.mode, members, randomInt(1, 2 ** 31), sendKey, matchMapById(l.map));
           rooms.set(l.id, room);
           lobbies.setInMatch(l.id, true);
           ok();
           room.start();
           touchLobby(l);
-          log(`[room] lobby ${l.id} started ${l.mode} ${members.length / 2}v${members.length / 2}`);
+          log(`[room] lobby ${l.id} started ${l.mode} ${l.map} ${members.length / 2}v${members.length / 2}`);
           return;
         }
         case 'in':

@@ -7,7 +7,7 @@ import { BOMB_MODE } from '../data/match';
 import { HITBOX } from '../data/hitbox';
 import { WEAPONS } from '../data/weapons';
 import { hitboxScaleY } from './dummies';
-import type { BombSite, MatchLayout, Side, Vec3, World } from './map';
+import type { BombSite, MatchLayout, Side, SiteId, Vec3, World } from './map';
 import type { BombState, MatchInput, MatchMode, Phase } from './match';
 import { clearLine, findPath, nearestNode, type Nav } from './nav';
 import { eyeHeight, type DeathCause, type PlayerState } from './player';
@@ -118,7 +118,7 @@ export interface BotContext {
   nav: Nav;
   layout: MatchLayout;
   /** 지점별 설치 노드 */
-  plantNode: Readonly<Record<BombSite['id'], number>>;
+  plantNode: Readonly<Partial<Record<SiteId, number>>>;
   mode: MatchMode;
   phase: Phase;
   /** 이 봇 팀의 진영 */
@@ -223,7 +223,7 @@ function inSite(site: BombSite, p: PlayerState): boolean {
   return p.x >= min[0] && p.x <= max[0] && p.y >= min[1] && p.y <= max[1] && p.z >= min[2] && p.z <= max[2];
 }
 
-function holdNodes(ctx: BotContext, area: 'A' | 'B' | 'mid'): number[] {
+function holdNodes(ctx: BotContext, area: SiteId | 'mid'): number[] {
   const out: number[] = [];
   ctx.nav.nodes.forEach((n, i) => {
     if (n.hold?.area === area) out.push(i);
@@ -273,7 +273,7 @@ function objective(ctx: BotContext, bot: Bot): Goal {
     if (bomb.status === 'carried' && bomb.carrier === bot.id) {
       const site = sites.find((s) => s.id === ctx.targetSite) ?? sites[0]!;
       if (inSite(site, p) && p.grounded) return { key: 'plant', node: null, point: null, holdYaw: null, action: 'plant' };
-      return { key: `toPlant${site.id}`, node: ctx.plantNode[site.id], point: null, holdYaw: null, action: null };
+      return { key: `toPlant${site.id}`, node: ctx.plantNode[site.id] ?? 0, point: null, holdYaw: null, action: null };
     }
     if (bomb.status === 'dropped') {
       // 살아 있는 공격 봇 중 폭탄에 가장 가까운 봇이 주우러 간다
@@ -292,7 +292,7 @@ function objective(ctx: BotContext, bot: Bot): Goal {
       }
     }
     const holds = holdNodes(ctx, ctx.targetSite);
-    const node = holds[bot.id % Math.max(1, holds.length)] ?? ctx.plantNode[ctx.targetSite];
+    const node = holds[bot.id % Math.max(1, holds.length)] ?? ctx.plantNode[ctx.targetSite] ?? 0;
     const nd = ctx.nav.nodes[node]!;
     return { key: `take${node}`, node, point: null, holdYaw: nd.hold ? wrap(nd.hold.yaw + Math.PI) : null, action: null };
   }
@@ -305,7 +305,7 @@ function objective(ctx: BotContext, bot: Bot): Goal {
     }
     return { key: 'toBomb', node: nearestNode(ctx.nav, ctx.world, ...bomb.pos), point: bomb.pos, holdYaw: null, action: null };
   }
-  const node = bot.brain.holdNode ?? ctx.plantNode.A;
+  const node = bot.brain.holdNode ?? ctx.plantNode[ctx.layout.sites[0]!.id] ?? 0;
   const nd = ctx.nav.nodes[node]!;
   return { key: `hold${node}`, node, point: null, holdYaw: nd.hold?.yaw ?? null, action: null };
 }

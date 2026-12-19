@@ -11,7 +11,7 @@ interface MatStyle {
   tileSize: number;
   roughness: number;
   metalness: number;
-  pattern: 'tiles' | 'planks' | 'stucco' | 'stripes' | 'sand' | 'stone' | 'metal';
+  pattern: 'tiles' | 'planks' | 'stucco' | 'stripes' | 'sand' | 'stone' | 'metal' | 'corrugated';
 }
 
 /** 레퍼런스 스타일: 따뜻한 오후 햇살 아래 지중해/사암 로우폴리 팔레트 */
@@ -26,6 +26,9 @@ const STYLES: Record<MaterialKey, MatStyle> = {
   crate: { base: '#7f4d28', line: '#563116', accent: '#965d33', noise: 10, tileSize: 1, roughness: 0.82, metalness: 0.0, pattern: 'planks' },
   plank: { base: '#8f5a30', line: '#5e391c', accent: '#a86d3e', noise: 10, tileSize: 1, roughness: 0.82, metalness: 0.0, pattern: 'planks' },
   metal: { base: '#8e98a3', line: '#68717c', noise: 4, tileSize: 1, roughness: 0.42, metalness: 0.55, pattern: 'metal' },
+  cargoRed: { base: '#a8483a', line: '#7c3026', accent: '#bd5b4b', noise: 6, tileSize: 2.6, roughness: 0.6, metalness: 0.3, pattern: 'corrugated' },
+  cargoTeal: { base: '#3f7f86', line: '#2b5c62', accent: '#4f949b', noise: 6, tileSize: 2.6, roughness: 0.6, metalness: 0.3, pattern: 'corrugated' },
+  cargoOchre: { base: '#c99a3e', line: '#97702a', accent: '#d9ad55', noise: 6, tileSize: 2.6, roughness: 0.6, metalness: 0.3, pattern: 'corrugated' },
 };
 
 function makeCanvas(style: MatStyle, seed: number): HTMLCanvasElement {
@@ -134,6 +137,24 @@ function makeCanvas(style: MatStyle, seed: number): HTMLCanvasElement {
       g.moveTo(0, y + 2);
       g.lineTo(size, y + 2);
       g.stroke();
+    }
+  } else if (style.pattern === 'corrugated') {
+    // 세로 골(밝은 면·어두운 면 번갈아) + 위아래 테두리 + 녹 얼룩
+    const ribs = 16;
+    const w = size / ribs;
+    for (let i = 0; i < ribs; i++) {
+      g.fillStyle = style.accent ?? style.base;
+      g.fillRect(i * w, 0, w * 0.35, size);
+      g.fillStyle = style.line;
+      g.fillRect(i * w + w * 0.7, 0, w * 0.3, size);
+    }
+    g.fillStyle = style.line;
+    g.fillRect(0, 0, size, 14);
+    g.fillRect(0, size - 14, size, 14);
+    g.fillStyle = 'rgba(90,50,25,0.18)';
+    for (let k = 0; k < 6; k++) {
+      const x = (k * 97 + 31) % size;
+      g.fillRect(x, size - 60 - (k % 3) * 30, 18 + (k % 2) * 14, 50 + (k % 3) * 20);
     }
   } else if (style.pattern === 'metal') {
     g.strokeStyle = 'rgba(255,255,255,0.12)';

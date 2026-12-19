@@ -73,6 +73,21 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
   sun.shadow.camera.right = 44;
   sun.shadow.camera.top = 38;
   sun.shadow.camera.bottom = -38;
+  /** 그림자 범위를 맵 크기에 맞춘다(TWINROOF 기준값에서 넓은 맵만 키운다) */
+  const fitShadow = (m: MapData): void => {
+    let r = 0;
+    for (const b of m.boxes) {
+      for (const x of [b.min[0], b.max[0]]) for (const z of [b.min[2], b.max[2]]) r = Math.max(r, Math.hypot(x, z));
+    }
+    const s = Math.max(1, r / 43);
+    const c = sun.shadow.camera;
+    c.left = -44 * s;
+    c.right = 44 * s;
+    c.top = 38 * s;
+    c.bottom = -38 * s;
+    c.far = 130 * s;
+    c.updateProjectionMatrix();
+  };
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.04;
   scene.add(sun);
@@ -116,6 +131,7 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
       });
       mapGroup = buildMapView(next);
       scene.add(mapGroup);
+      fitShadow(next);
       renderer.shadowMap.needsUpdate = true;
     },
     setPose(pose, fovY) {

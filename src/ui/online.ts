@@ -2,6 +2,7 @@
  * 온라인 화면(§J-2): 로그인·가입, 친구(추가·삭제·초대), 받은 초대, 로비(팀 배치·섞기·모드·시작).
  */
 import type { MatchMode } from '../game/match';
+import { MAP_INFO, type MatchMapId } from '../data/maps/index';
 import type { NetClient, NetStatus } from '../net/client';
 import {
   ERROR_TEXT, LOBBY_MAX, PRESENCE_TEXT, isValidNickname, isValidPassword, isValidUsername,
@@ -61,6 +62,7 @@ export class OnlineScreen {
   private readonly friendsBox: HTMLDivElement;
   private readonly lobbyTitle: HTMLDivElement;
   private readonly modeRow: HTMLDivElement;
+  private readonly mapRow: HTMLDivElement;
   private readonly teamA: HTMLDivElement;
   private readonly teamB: HTMLDivElement;
   private readonly hint: HTMLDivElement;
@@ -137,6 +139,12 @@ export class OnlineScreen {
       const c = el(this.modeRow, 'div', 'menu-chip on-mode', MODE_NAME[m]);
       c.dataset.mode = m;
       tap(c, () => void this.req({ t: 'lobbyMode', mode: m }));
+    }
+    this.mapRow = el(right, 'div', 'on-modes on-maps');
+    for (const m of Object.keys(MAP_INFO) as MatchMapId[]) {
+      const c = el(this.mapRow, 'div', 'menu-chip on-map', MAP_INFO[m].name);
+      c.dataset.map = m;
+      tap(c, () => void this.req({ t: 'lobbyMap', map: m }));
     }
     const teams = el(right, 'div', 'on-teams');
     const colA = el(teams, 'div', 'on-team');
@@ -297,6 +305,10 @@ export class OnlineScreen {
       : `로비 · 방장 ${lobby.host} · ${lobby.members.length}/${LOBBY_MAX}`;
     for (const c of this.modeRow.querySelectorAll<HTMLDivElement>('.on-mode')) {
       c.classList.toggle('on', c.dataset.mode === lobby.mode);
+      c.classList.toggle('off', !host || lobby.inMatch);
+    }
+    for (const c of this.mapRow.querySelectorAll<HTMLDivElement>('.on-map')) {
+      c.classList.toggle('on', c.dataset.map === lobby.map);
       c.classList.toggle('off', !host || lobby.inMatch);
     }
     const fill = (box: HTMLDivElement, team: LobbyTeam): number => {

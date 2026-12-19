@@ -30,6 +30,7 @@ const pz = (z) => (z - minZ) * S + PAD;
 function color(b) {
   if (b.thin) return '#b98a52';
   if (b.mat === 'crate') return '#c58a46';
+  if (b.mat.startsWith('cargo')) return '#5f8a6a';
   const h = b.max[1];
   if (h <= 1.5) return '#9aa3a8';
   if (h <= 3.5) return '#6f8f9e';
@@ -67,14 +68,18 @@ for (const l of map.ladders) {
 const dot = (x, z, fill, r = 6) => parts.push(`<circle cx="${px(x)}" cy="${pz(z)}" r="${r}" fill="${fill}" stroke="#000" stroke-width="1.5"/>`);
 for (const s of map.match?.spawns.attack ?? []) dot(s.pos[0], s.pos[2], '#3d8bff');
 for (const s of map.match?.spawns.defend ?? []) dot(s.pos[0], s.pos[2], '#ff5a4a');
-for (const d of map.match?.enemies.defend ?? []) dot(d.pos[0], d.pos[2], '#ffd0c8', 4);
-for (const d of map.match?.enemies.attack ?? []) dot(d.pos[0], d.pos[2], '#c8dcff', 4);
+// 봇 길(웨이포인트 연결선)
+const navPos = new Map((map.match?.nav.nodes ?? []).map((nd) => [nd.id, nd.pos]));
+for (const [a, b] of map.match?.nav.links ?? []) {
+  const p = navPos.get(a), q = navPos.get(b);
+  if (p && q) parts.push(`<line x1="${px(p[0])}" y1="${pz(p[2])}" x2="${px(q[0])}" y2="${pz(q[2])}" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="4 3"/>`);
+}
 for (const s of map.match?.sites ?? []) parts.push(`<text x="${px(s.plant[0])}" y="${pz(s.plant[2]) + 5}" font-size="16" text-anchor="middle">✕</text>`);
 // 범례
 const ly = H - 34;
 const legend = [
-  ['#3d8bff', '공격 스폰/장벽'], ['#ff5a4a', '수비 스폰/장벽'], ['#6f8f9e', '높은 곳 3m'], ['#4f7182', '탑 4m'],
-  ['#2e3a44', '건물'], ['#c58a46', '상자'], ['#b98a52', '얇은 벽(관통)'], ['#ffffff', '사다리'],
+  ['#3d8bff', '공격 스폰/장벽'], ['#ff5a4a', '수비 스폰/장벽'], ['#6f8f9e', '높은 곳 2~3m'], ['#4f7182', '탑 4m'],
+  ['#2e3a44', '건물'], ['#c58a46', '상자'], ['#5f8a6a', '컨테이너 2.6m'], ['#b98a52', '얇은 벽(관통)'], ['#ffffff', '사다리'],
 ];
 legend.forEach(([c, t], i) => {
   const x = PAD + i * ((W - PAD * 2) / legend.length);

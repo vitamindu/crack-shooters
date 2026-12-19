@@ -9,7 +9,7 @@ import { BOMB_MODE, TDM, TEAM_SIZE } from '../data/match';
 import { HITBOX } from '../data/hitbox';
 import { SHOOTING, WEAPONS, damageAt, type WeaponId } from '../data/weapons';
 import { botFired, botMuzzle, createBrain, hearSound, resetBrain, thinkBot, type Bot, type BotContext, type Fighter } from './bots';
-import type { BombSite, MapData, MapBox, MatchLayout, Side, Spawn, Vec3, World } from './map';
+import type { BombSite, MapData, MapBox, MatchLayout, Side, SiteId, Spawn, Vec3, World } from './map';
 import { buildNav, nearestNode, nodeIndex, type Nav } from './nav';
 import { createPlayer, damagePlayer, eyeHeight, stepPlayer, type DeathCause, type PlayerState } from './player';
 import {
@@ -158,7 +158,7 @@ export interface MatchWorlds {
   world: World;
   buy: Readonly<Record<Side, World>>;
   nav: Nav;
-  plantNode: Readonly<Record<BombSite['id'], number>>;
+  plantNode: Readonly<Partial<Record<SiteId, number>>>;
 }
 
 export function matchWorlds(map: MapData): MatchWorlds {
@@ -166,15 +166,13 @@ export function matchWorlds(map: MapData): MatchWorlds {
   const withBarrier = (extra: readonly MapBox[]): World => ({ boxes: [...map.boxes, ...extra], ladders: map.ladders });
   const world: World = { boxes: map.boxes, ladders: map.ladders };
   const nav = buildNav(layout.nav);
-  const plant = (id: BombSite['id']): number => {
-    const s = layout.sites.find((x) => x.id === id);
-    return s ? nearestNode(nav, world, ...s.plant) : 0;
-  };
+  const plantNode: Partial<Record<SiteId, number>> = {};
+  for (const s of layout.sites) plantNode[s.id] = nearestNode(nav, world, ...s.plant);
   return {
     world,
     buy: { attack: withBarrier(layout.barriers.attack), defend: withBarrier(layout.barriers.defend) },
     nav,
-    plantNode: { A: plant('A'), B: plant('B') },
+    plantNode,
   };
 }
 
@@ -438,26 +436,29 @@ export function startRound(map: MapData, st: MatchState, round: number): MatchEv
   st.bomb = emptyBomb();
 
   // 공격팀 계획: 노릴 지점, 봇마다 거쳐 갈 길. 수비 봇은 지킬 자리를 나눠 맡는다
-  st.targetSite = st.rng.next() < 0.5 ? 'A' : 'B';
+  // 지점 2개면 예전과 같은 난수 하나로 고른다(재현성)
+  st.targetSite = layout.sites[Math.min(layout.sites.length - 1, Math.floor(st.rng.next() * layout.sites.length))]!.id;
   const atk = attackTeam(st);
   const atkBots = st.bots.filter((b) => b.team === atk && !b.gone);
   const defBots = st.bots.filter((b) => b.team !== atk && !b.gone);
   const nav = buildNav(layout.nav);
-  const lane = st.targetSite === 'A' ? 'AM2' : 'BM2';
+  const lane = layout.lanes[st.targetSite] ?? layout.mid;
   atkBots.forEach((b, i) => {
-    b.brain.viaNode = nodeIndex(nav, i % 2 === 0 ? lane : 'MC');
+    b.brain.viaNode = nodeIndex(nav, i % 2 === 0 ? lane : layout.mid);
     b.brain.holdNode = null;
   });
-  const areas: ('A' | 'B' | 'mid')[] = ['A', 'B', 'mid', 'A', 'B'];
-  const used: Record<string, number> = { A: 0, B: 0, mid: 0 };
+  // 지점 2개: A, B, 중앙, A, B / 3개: A, B, C, 중앙, A …
+  const ids = layout.sites.map((x) => x.id);
+  const areas: (SiteId | 'mid')[] = [...ids, 'mid', ...ids];
+  const used: Record<string, number> = {};
   defBots.forEach((b, i) => {
     const area = areas[i % areas.length]!;
     const holds: number[] = [];
     nav.nodes.forEach((nd, k) => {
       if (nd.hold?.area === area) holds.push(k);
     });
-    b.brain.holdNode = holds.length > 0 ? holds[used[area]! % holds.length]! : null;
-    used[area] = used[area]! + 1;
+    b.brain.holdNode = holds.length > 0 ? holds[(used[area] ?? 0) % holds.length]! : null;
+    used[area] = (used[area] ?? 0) + 1;
     b.brain.viaNode = null;
   });
   if (atk === 'us' && hasLocal(st)) {

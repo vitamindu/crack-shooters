@@ -10,7 +10,7 @@
  *
  * 좌표: 미터, y 위. 박스는 땅부터 쌓은 덩어리만 쓴다(낮은 천장이 생기지 않게).
  */
-import { box, type MapBox, type MapData, type NavNode, type Spawn } from '../../game/map';
+import { box, type MapBox, type MapData, type NavNode, type SiteId, type Spawn } from '../../game/map';
 
 const WALL_H = 8;
 const BLOCK_H = 7;
@@ -31,7 +31,7 @@ function stairs(
 }
 
 /** 웨이포인트. area가 있으면 수비가 지키는 자리이고 yaw 방향을 본다 */
-function n(id: string, x: number, y: number, z: number, area?: 'A' | 'B' | 'mid', yaw = 0): NavNode {
+function n(id: string, x: number, y: number, z: number, area?: SiteId | 'mid', yaw = 0): NavNode {
   return area ? { id, pos: [x, y, z], hold: { area, yaw } } : { id, pos: [x, y, z] };
 }
 
@@ -118,6 +118,8 @@ export const TWINROOF_MAP: MapData = {
       { id: 'A', zone: { min: [-32, -0.5, -20], max: [-20, 2, -8] }, plant: [-26, 0, -11] },
       { id: 'B', zone: { min: [20, -0.5, -20], max: [30, 2, -8] }, plant: [25, 0, -10] },
     ],
+    lanes: { A: 'AM2', B: 'BM2' },
+    mid: 'MC',
     nav: {
       // 좌표는 탑뷰(docs/maps/twinroof-top.png) 기준. 연결선은 지름 0.6m 몸이 벽에 닿지 않게 잡았다(map-rules 테스트가 검사)
       nodes: [
