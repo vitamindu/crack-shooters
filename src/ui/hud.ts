@@ -139,7 +139,7 @@ export class Hud {
   }
 
   /** 스코프 원 위의 조준선(원 크기는 화면 높이 비율). null이면 숨긴다 */
-  setScope(style: 'sniper' | 'dot' | null, size: number): void {
+  setScope(style: 'sniper' | 'full' | null, size: number): void {
     this.scope.classList.toggle('hidden', style === null);
     if (!style) return;
     this.scope.dataset.style = style;

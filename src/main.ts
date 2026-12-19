@@ -424,7 +424,9 @@ function frame(now: number): void {
   shownKickYaw += (w.kickYaw - shownKickYaw) * kr;
   // 줌은 화면 가운데 원 안만 확대한다(바깥은 그대로). 감도는 배율만큼 낮춘다
   const zoom = p.alive ? scopeZoom(l) : null;
-  const fov = VIEW.fovY;
+  // 소총: 화면 전체 줌(시야각을 배율만큼 좁힘). 저격: 화면은 그대로, 가운데 원 안만 확대
+  const fullZoom = zoom !== null && def.scopeStyle === 'full';
+  const fov = fullZoom ? (2 * Math.atan(Math.tan((VIEW.fovY * Math.PI) / 360) / zoom) * 180) / Math.PI : VIEW.fovY;
   controls.lookScale = zoom ? 1 / zoom : 1;
   // 폭파 모드에서 죽으면 죽은 자리 위에서 내려다본다(D2-14). 끌어서 둘러볼 수 있다
   const spectating = mode === 'bomb' && !p.alive;
@@ -471,7 +473,7 @@ function frame(now: number): void {
     throwArmed: l.throwArmed,
     visible: p.alive,
   }, view.camera, window.innerWidth / Math.max(1, window.innerHeight), elapsed);
-  view.render({ scene: viewModel.scene, camera: viewModel.camera }, zoom ? { zoom, size: def.scopeSize } : null);
+  view.render({ scene: viewModel.scene, camera: viewModel.camera }, zoom && !fullZoom ? { zoom, size: def.scopeSize } : null);
 
   hud.setWeapon(w.id, w.mag, w.reserve, w.reloading);
   hud.setSpread(currentSpread(l, p), fov, p.alive && !scoped && def.cls !== 'knife');

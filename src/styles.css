@@ -266,7 +266,8 @@ html, body {
 .scope-h { left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; }
 .scope-v { top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; }
 .scope-dot { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 6px #ff3b30; }
-.scope-overlay[data-style='dot'] .scope-line { display: none; }
+.scope-overlay[data-style='full'] { overflow: visible; box-shadow: none; }
+.scope-overlay[data-style='full'] .scope-line { display: none; }
 .scope-overlay[data-style='sniper'] .scope-dot { display: none; }
 
 .flash-overlay { position: fixed; inset: 0; pointer-events: none; background: #fff; opacity: 0; }

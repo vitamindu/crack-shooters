@@ -53,7 +53,7 @@ test('발사 버튼으로 허수아비를 쏘면 피해·명중 표시·탄약�
   expect(errors).toEqual([]);
 });
 
-test('조준 버튼: 소총은 1단 줌(빨간 점), SMG는 없음, 롱샷은 원형 스코프 2단', async ({ page }) => {
+test('조준 버튼: 소총은 화면 전체 줌(빨간 점), SMG는 없음, 롱샷은 원형 스코프 2단', async ({ page }) => {
   await page.goto('/');
   await page.locator('#boot').tap();
   await page.locator('.menu-item[data-choice="practice"]').tap();
@@ -63,7 +63,7 @@ test('조준 버튼: 소총은 1단 줌(빨간 점), SMG는 없음, 롱샷은 �
   await page.waitForTimeout(700);
   await tap(cdp, 985, 585);
   await expect(page.locator('.scope-overlay')).toBeVisible();
-  await expect(page.locator('.scope-overlay')).toHaveAttribute('data-style', 'dot');
+  await expect(page.locator('.scope-overlay')).toHaveAttribute('data-style', 'full');
   await tap(cdp, 985, 585);
   await expect(page.locator('.scope-overlay')).toBeHidden();
 

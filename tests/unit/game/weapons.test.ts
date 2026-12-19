@@ -157,7 +157,7 @@ describe('반동과 퍼짐 (E1-6, E1-7)', () => {
     const p = player();
     const hip = currentSpread(l, p);
     run(l, DT, { scope: true });
-    expect(scopeZoom(l)).toBe(1.6);
+    expect(scopeZoom(l)).toBe(1.25);
     expect(currentSpread(l, p)).toBeLessThan(hip);
     run(l, DT);
     run(l, DT, { scope: true });

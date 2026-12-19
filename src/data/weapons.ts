@@ -43,14 +43,14 @@ export interface WeaponDef {
   recoil: RecoilPattern;
   /** 꺼내는 데 걸리는 시간(초) */
   equipTime: number;
-  /** 줌 단계별 배율(없으면 빈 배열). 화면 가운데 원(스코프) 안만 확대된다 */
+  /** 줌 단계별 배율(없으면 빈 배열). 'full'은 화면 전체, 'sniper'는 가운데 원(스코프) 안만 확대 */
   scopeZoom: readonly number[];
   /** 줌 중 기본 퍼짐(도) */
   scopedSpread: number;
-  /** 스코프 원 지름(화면 높이 비율, 화면 전용). 줌이 없으면 0 */
+  /** 스코프 원 지름(화면 높이 비율, 화면 전용). 원형 스코프가 아니면 0 */
   scopeSize: number;
-  /** 스코프 모양: 'sniper'(십자선) / 'dot'(빨간 점) */
-  scopeStyle: 'sniper' | 'dot';
+  /** 줌 방식: 'sniper'(원형 스코프 + 십자선) / 'full'(화면 전체 줌 + 빨간 점) */
+  scopeStyle: 'sniper' | 'full';
 }
 
 const NO_RECOIL: RecoilPattern = { pitchPerShot: 0, climbShots: 0, yawSway: 0, swayPeriod: 1 };
@@ -61,56 +61,56 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     damage: 26, pellets: 1, rpm: 400, magSize: 12, reserve: 36, reloadTime: 2.0, reloadPerShell: false,
     rangeMul: 0.92, range: 120, spread: 0.6, spreadPerShot: 0.25, spreadMax: 2.0,
     recoil: { pitchPerShot: 1.2, climbShots: 4, yawSway: 0.6, swayPeriod: 6 },
-    equipTime: 0.5, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'dot',
+    equipTime: 0.5, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
   },
   hammer: {
     id: 'hammer', name: '해머', slot: 'secondary', cls: 'pistol', mode: 'semi',
     damage: 50, pellets: 1, rpm: 150, magSize: 7, reserve: 21, reloadTime: 2.2, reloadPerShell: false,
     rangeMul: 0.92, range: 120, spread: 0.5, spreadPerShot: 0.6, spreadMax: 2.5,
     recoil: { pitchPerShot: 3.0, climbShots: 3, yawSway: 1.0, swayPeriod: 4 },
-    equipTime: 0.6, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'dot',
+    equipTime: 0.6, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
   },
   lancer: {
     id: 'lancer', name: '랜서', slot: 'primary', cls: 'rifle', mode: 'auto',
     damage: 33, pellets: 1, rpm: 600, magSize: 30, reserve: 90, reloadTime: 2.5, reloadPerShell: false,
     rangeMul: 0.98, range: 200, spread: 0.25, spreadPerShot: 0.08, spreadMax: 1.5,
     recoil: { pitchPerShot: 0.55, climbShots: 8, yawSway: 1.2, swayPeriod: 10 },
-    equipTime: 0.6, scopeZoom: [1.6], scopedSpread: 0.18, scopeSize: 0.5, scopeStyle: 'dot',
+    equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.18, scopeSize: 0, scopeStyle: 'full',
   },
   viper: {
     id: 'viper', name: '바이퍼', slot: 'primary', cls: 'rifle', mode: 'auto',
     damage: 38, pellets: 1, rpm: 550, magSize: 25, reserve: 75, reloadTime: 2.4, reloadPerShell: false,
     rangeMul: 0.98, range: 200, spread: 0.2, spreadPerShot: 0.1, spreadMax: 1.8,
     recoil: { pitchPerShot: 0.7, climbShots: 7, yawSway: 1.6, swayPeriod: 8 },
-    equipTime: 0.6, scopeZoom: [1.6], scopedSpread: 0.14, scopeSize: 0.5, scopeStyle: 'dot',
+    equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.14, scopeSize: 0, scopeStyle: 'full',
   },
   buzz: {
     id: 'buzz', name: '버즈', slot: 'primary', cls: 'smg', mode: 'auto',
     damage: 24, pellets: 1, rpm: 850, magSize: 25, reserve: 100, reloadTime: 2.1, reloadPerShell: false,
     rangeMul: 0.88, range: 150, spread: 0.5, spreadPerShot: 0.06, spreadMax: 1.6,
     recoil: { pitchPerShot: 0.35, climbShots: 10, yawSway: 1.0, swayPeriod: 12 },
-    equipTime: 0.5, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'dot',
+    equipTime: 0.5, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
   },
   longshot: {
     id: 'longshot', name: '롱샷', slot: 'primary', cls: 'sniper', mode: 'bolt',
     damage: 115, pellets: 1, rpm: 40, magSize: 5, reserve: 20, reloadTime: 3.3, reloadPerShell: false,
     rangeMul: 0.99, range: 300, spread: 6.0, spreadPerShot: 0, spreadMax: 6.0,
     recoil: { pitchPerShot: 5.0, climbShots: 1, yawSway: 0, swayPeriod: 1 },
-    equipTime: 0.8, scopeZoom: [2.5, 6], scopedSpread: 0.03, scopeSize: 0.82, scopeStyle: 'sniper',
+    equipTime: 0.8, scopeZoom: [2.5, 6], scopedSpread: 0.03, scopeSize: 0.97, scopeStyle: 'sniper',
   },
   breacher: {
     id: 'breacher', name: '브리처', slot: 'primary', cls: 'shotgun', mode: 'pump',
     damage: 20, pellets: 9, rpm: 70, magSize: 8, reserve: 32, reloadTime: 0.5, reloadPerShell: true,
     rangeMul: 0.6, range: 60, spread: 3.5, spreadPerShot: 0, spreadMax: 3.5,
     recoil: { pitchPerShot: 4.0, climbShots: 1, yawSway: 0, swayPeriod: 1 },
-    equipTime: 0.6, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'dot',
+    equipTime: 0.6, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
   },
   knife: {
     id: 'knife', name: '칼', slot: 'melee', cls: 'knife', mode: 'melee',
     damage: 50, pellets: 1, rpm: 120, magSize: 0, reserve: 0, reloadTime: 0, reloadPerShell: false,
     rangeMul: 1, range: 2.4, spread: 0, spreadPerShot: 0, spreadMax: 0,
     recoil: NO_RECOIL,
-    equipTime: 0.3, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'dot',
+    equipTime: 0.3, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
   },
 };
 
