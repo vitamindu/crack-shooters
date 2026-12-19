@@ -49,6 +49,8 @@ export class Menu {
   readonly headerRightSlot: HTMLDivElement;
   /** 설정 화면 열기(§F-2 F2-2) */
   readonly settingsButton: HTMLDivElement;
+  /** 무기고(스킨) 화면 열기 */
+  readonly armoryButton: HTMLDivElement;
   private onPick: (c: MenuChoice, o: MenuOptions) => void = () => undefined;
   private readonly accountName: HTMLSpanElement;
   /** 로그아웃을 누르면 */
@@ -115,11 +117,19 @@ export class Menu {
       this.options.difficulty = v as BotDifficulty;
     });
 
+    const footerActions = document.createElement('div');
+    footerActions.className = 'menu-footer-actions';
+
+    this.armoryButton = document.createElement('div');
+    this.armoryButton.className = 'menu-armory';
+    this.armoryButton.innerHTML = `<span class="ma-dot"></span><span>무기고 · 스킨</span>`;
+
     this.settingsButton = document.createElement('div');
     this.settingsButton.className = 'menu-settings';
     this.settingsButton.innerHTML = `${ICON.gear}<span>설정</span>`;
 
-    rail.append(brand, list, opts, this.settingsButton);
+    footerActions.append(this.armoryButton, this.settingsButton);
+    rail.append(brand, list, opts, footerActions);
 
     // 우측 상단 미니멀 상태 태그
     this.headerRightSlot = document.createElement('div');

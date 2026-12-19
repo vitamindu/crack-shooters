@@ -882,6 +882,16 @@ html, body {
   border-color: rgb(251 191 36 / 90%);
 }
 
+.kill-banner[data-skin="neon_punk"] .kb-ring {
+  border-color: rgb(44 242 255 / 92%);
+  box-shadow: 0 0 18px rgb(240 50 210 / 75%);
+}
+
+.kill-banner[data-skin="neon_punk"].head .kb-ring {
+  border-color: rgb(240 194 82 / 95%);
+  box-shadow: 0 0 20px rgb(44 242 255 / 80%);
+}
+
 .kill-banner.pop .kb-icon {
   animation: kbPop 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
@@ -1080,3 +1090,188 @@ html, body {
 .set-split .set-col { gap: 2px; }
 .set-split .set-row { min-height: 46px; }
 .set-split .set-label { width: 190px; }
+
+/* ---- 무기고 · 무기 스킨 모달 ---- */
+.armory-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 52;
+  background: rgb(8 11 18 / 78%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Noto Sans KR', sans-serif;
+  color: #f4f6fa;
+  touch-action: none;
+}
+.armory-overlay.hidden { display: none; }
+
+.armory-panel {
+  width: min(920px, 92vw);
+  max-height: min(620px, 86vh);
+  background: #10151f;
+  border: 1px solid rgb(236 232 225 / 22%);
+  border-top: 3px solid #f032d2;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 22px 60px rgb(0 0 0 / 65%);
+}
+
+.armory-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 22px;
+  border-bottom: 1px solid rgb(255 255 255 / 10%);
+  background: rgb(16 22 34 / 95%);
+}
+
+.armory-title-wrap { display: flex; flex-direction: column; gap: 3px; }
+.armory-title { font-size: 22px; font-weight: 900; letter-spacing: 0.04em; }
+.armory-sub { font-size: 13px; color: rgb(236 232 225 / 72%); font-weight: 700; }
+
+.armory-close {
+  padding: 8px 18px;
+  border-radius: 4px;
+  border: 1px solid rgb(255 255 255 / 28%);
+  background: rgb(255 255 255 / 8%);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.armory-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.armory-weapons {
+  width: 210px;
+  flex: none;
+  border-right: 1px solid rgb(255 255 255 / 10%);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+}
+
+.armory-weapon-item {
+  padding: 10px 12px;
+  border-radius: 4px;
+  border: 1px solid rgb(255 255 255 / 10%);
+  background: rgb(255 255 255 / 3%);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.armory-weapon-item.selected {
+  border-color: #2cf2ff;
+  background: linear-gradient(100deg, rgb(240 50 210 / 20%), rgb(44 242 255 / 14%));
+}
+
+.aw-top { display: flex; align-items: center; justify-content: space-between; }
+.aw-name { font-size: 15px; font-weight: 800; }
+.aw-badge {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: linear-gradient(120deg, #f032d2, #2cf2ff);
+  color: #0b0f18;
+}
+.aw-skin { font-size: 12px; color: rgb(236 232 225 / 65%); }
+
+.armory-skins {
+  flex: 1;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+
+.armory-skin-card {
+  border-radius: 6px;
+  border: 1px solid rgb(255 255 255 / 16%);
+  background: rgb(20 26 38 / 92%);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.armory-skin-card.equipped {
+  border-color: #2cf2ff;
+  box-shadow: 0 0 0 1px rgb(44 242 255 / 45%);
+}
+
+.as-swatch { height: 7px; width: 100%; }
+
+.as-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+}
+
+.as-info { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.as-head-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.as-name { font-size: 18px; font-weight: 900; }
+.as-state {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 3px;
+  border: 1px solid rgb(255 255 255 / 26%);
+  color: rgb(236 232 225 / 85%);
+}
+.as-state.on {
+  border-color: #2cf2ff;
+  background: rgb(44 242 255 / 18%);
+  color: #7df9ff;
+}
+
+.as-tagline { font-size: 13px; color: rgb(236 232 225 / 72%); }
+
+.as-features { display: flex; flex-wrap: wrap; gap: 6px; }
+.as-chip {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 8%);
+  border: 1px solid rgb(255 255 255 / 14%);
+  color: #e2e8f0;
+}
+
+.as-actions { display: flex; gap: 8px; margin-top: 2px; }
+.as-preview-btn {
+  padding: 5px 12px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid rgb(240 194 82 / 55%);
+  background: rgb(240 194 82 / 14%);
+  color: #fde68a;
+  cursor: pointer;
+}
+
+.as-emblem {
+  width: 92px;
+  height: 76px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: rgb(8 11 18 / 70%);
+  border: 1px solid rgb(255 255 255 / 10%);
+}
+.as-emblem svg { width: 84px; height: 68px; }
+

@@ -3,7 +3,7 @@
  * 처치 수(1~5+)에 따라 문양의 윙·스파이크·하단 핍이 단계적으로 진화한다.
  */
 
-export type KillBannerSkinId = 'default';
+export type KillBannerSkinId = 'default' | 'neon_punk';
 
 export interface KillBannerSkin {
   readonly id: KillBannerSkinId;
@@ -87,11 +87,76 @@ function renderDefaultBanner(tier: number, head: boolean): string {
   </svg>`;
 }
 
+/** 네온 펑크 스킨: 마젠타↔시안 네온 육각 배지 + 골드 기하학 프레임 + 번개 코어 + 1~5개 사이버 스파크 */
+function renderNeonPunkBanner(tier: number, head: boolean): string {
+  const t = clampKillTier(tier);
+  const fxCount = outerEffectCount(t);
+  const angles = FX_ANGLES[fxCount] ?? FX_ANGLES[5]!;
+  const gold = '#f0c252';
+  const cyan = '#2cf2ff';
+  const magenta = '#f032d2';
+  const boltFill = head ? gold : cyan;
+
+  // 킬 수와 정확히 1:1 일치하는 겉면 네온 스파크(마젠타/시안 교차)
+  const bursts: string[] = [];
+  for (let i = 0; i < fxCount; i++) {
+    const deg = angles[i]!;
+    const center = deg === 0;
+    const primary = t >= 5 && center ? gold : i % 2 === 0 ? magenta : cyan;
+    const tipY = center ? 8 : 13;
+    bursts.push(
+      `<g class="kb-fx" transform="rotate(${deg} 80 68)">`
+      + `<polygon points="80,${tipY} 73,28 80,24 87,28" fill="${primary}" stroke="#ffffff" stroke-width="0.9"/>`
+      + `<line x1="80" y1="${tipY - 5}" x2="80" y2="${tipY + 7}" stroke="${cyan}" stroke-width="1.8"/>`
+      + `</g>`,
+    );
+  }
+
+  const halo5 = t >= 5
+    ? `<polygon points="80,26 116,47 116,89 80,110 44,89 44,47" fill="none" stroke="${gold}" stroke-width="2" stroke-dasharray="8 4" opacity="0.95"/>`
+    : '';
+
+  // 하단 1~5개 네온 육각/다이아몬드 핍
+  const pips: string[] = [];
+  const startX = 80 - ((5 - 1) * 14) / 2;
+  for (let i = 0; i < 5; i++) {
+    const px = startX + i * 14;
+    const on = i < t;
+    const c = head ? gold : i % 2 === 0 ? magenta : cyan;
+    pips.push(
+      `<polygon points="${px},112 ${px + 4.5},117.5 ${px},123 ${px - 4.5},117.5" `
+      + `fill="${on ? c : 'rgba(236,232,225,0.2)'}" stroke="${on ? '#ffffff' : 'none'}" stroke-width="0.9"/>`,
+    );
+  }
+
+  return `<svg viewBox="0 0 160 130" fill="none" xmlns="http://www.w3.org/2000/svg" data-fx-count="${fxCount}" data-skin="neon_punk" aria-hidden="true">
+    <defs>
+      <linearGradient id="npGrad" x1="46" y1="36" x2="114" y2="100" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="${magenta}"/>
+        <stop offset="52%" stop-color="#8b2cf5"/>
+        <stop offset="100%" stop-color="${cyan}"/>
+      </linearGradient>
+    </defs>
+    <g class="kb-burst">${bursts.join('')}</g>
+    ${halo5}
+    <polygon points="80,32 112,50 112,86 80,104 48,86 48,50" fill="rgba(14, 16, 26, 0.92)" stroke="url(#npGrad)" stroke-width="4.2"/>
+    <polygon points="80,38 106,53 106,83 80,98 54,83 54,53" fill="url(#npGrad)" fill-opacity="0.26" stroke="${gold}" stroke-width="1.6"/>
+    <path d="M56 54 L66 54 M94 54 L104 54 M56 82 L66 82 M94 82 L104 82" stroke="${cyan}" stroke-width="2" stroke-linecap="square"/>
+    <polygon points="84,46 68,70 79,70 74,90 93,65 82,65" fill="${boltFill}" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>
+    ${pips.join('')}
+  </svg>`;
+}
+
 export const KILL_BANNER_SKINS: Record<KillBannerSkinId, KillBannerSkin> = {
   default: {
     id: 'default',
     name: '기본',
     renderSvg: renderDefaultBanner,
+  },
+  neon_punk: {
+    id: 'neon_punk',
+    name: '네온 펑크',
+    renderSvg: renderNeonPunkBanner,
   },
 };
 
@@ -124,6 +189,7 @@ export class KillBanner {
     const skin = KILL_BANNER_SKINS[this.skinId];
     this.icon.innerHTML = skin.renderSvg(tier, head);
     this.root.dataset.tier = String(tier);
+    this.root.dataset.skin = this.skinId;
     this.root.classList.toggle('head', head);
     this.root.classList.remove('hidden', 'pop');
     // 연속 킬 시 팝 애니메이션을 처음부터 다시 재생한다

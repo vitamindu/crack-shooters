@@ -101,13 +101,13 @@ export class WorldEffects {
     this.group.add(this.samples);
   }
 
-  addTracer(from: THREE.Vector3, to: Vec3, enemy = false): void {
+  addTracer(from: THREE.Vector3, to: Vec3, enemy = false, colorOverride?: number | null): void {
     const end = tmpA.set(to[0], to[1], to[2]);
     const len = from.distanceTo(end);
     if (len < 0.5) return;
     const m = this.tracers.take();
     const mat = m.material;
-    mat.color.setHex(enemy ? ENEMY : ALLY);
+    mat.color.setHex(colorOverride ?? (enemy ? ENEMY : ALLY));
     mat.opacity = 0.9;
     m.scale.set(1, 1, len);
     m.position.copy(from).add(end).multiplyScalar(0.5);
