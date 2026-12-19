@@ -24,7 +24,7 @@ import {
 import { eyeHeight, type DeathCause } from './game/player';
 import { createPractice, respawnPlayer, stepPractice, type PracticeInput, type PracticeState } from './game/practice';
 import { launch, previewPath } from './game/throwables';
-import { currentSpread, currentWeapon, giveWeapon, scopeFov } from './game/weapons';
+import { currentSpread, currentWeapon, giveWeapon, scopeZoom } from './game/weapons';
 import { BombView } from './render/bomb-view';
 import { DummiesView } from './render/dummies-view';
 import { WorldEffects } from './render/effects';
@@ -34,6 +34,7 @@ import { ViewModel } from './render/viewmodel';
 import { waitForFirstTouch } from './ui/boot';
 import { Hud } from './ui/hud';
 import { applyDesignFit, fitDesign, type DesignFit } from './ui/layout';
+import { MapOverlay } from './ui/map-overlay';
 import { MatchHud } from './ui/match-hud';
 import { Menu, type MenuChoice } from './ui/menu';
 import { TouchControls } from './ui/touch';
@@ -89,6 +90,8 @@ const hud = new Hud(hudRoot, (id) => {
   sound.click();
 });
 const menu = new Menu(GAME_TITLE);
+const mapOverlay = new MapOverlay(hudRoot);
+mapOverlay.setMap(map);
 const matchHud = new MatchHud(hudRoot, () => startSession(lastChoice), () => openMenu());
 
 const exitBtn = document.createElement('div');
@@ -150,6 +153,8 @@ function startSession(choice: MenuChoice): void {
   if (m && map.match) bombView.setBarriers(map.match.barriers[m.side]);
   effects.clearDecals();
   hud.closeWeaponPanel();
+  mapOverlay.setMap(map);
+  mapOverlay.close();
   matchHud.setVisible(mode !== 'practice');
   matchHud.hideResult();
   queued = [];
@@ -417,8 +422,10 @@ function frame(now: number): void {
   const kr = 1 - Math.exp(-elapsed / RECOIL_FX.smoothTime);
   shownKickPitch += (w.kickPitch - shownKickPitch) * kr;
   shownKickYaw += (w.kickYaw - shownKickYaw) * kr;
-  const fov = scopeFov(l) ?? VIEW.fovY;
-  controls.lookScale = fov / VIEW.fovY;
+  // 줌은 화면 가운데 원 안만 확대한다(바깥은 그대로). 감도는 배율만큼 낮춘다
+  const zoom = p.alive ? scopeZoom(l) : null;
+  const fov = VIEW.fovY;
+  controls.lookScale = zoom ? 1 / zoom : 1;
   // 폭파 모드에서 죽으면 죽은 자리 위에서 내려다본다(D2-14). 끌어서 둘러볼 수 있다
   const spectating = mode === 'bomb' && !p.alive;
   spectate = spectating ? Math.min(1, spectate + elapsed / 0.6) : 0;
@@ -464,14 +471,14 @@ function frame(now: number): void {
     throwArmed: l.throwArmed,
     visible: p.alive,
   }, view.camera, window.innerWidth / Math.max(1, window.innerHeight), elapsed);
-  view.render({ scene: viewModel.scene, camera: viewModel.camera });
+  view.render({ scene: viewModel.scene, camera: viewModel.camera }, zoom ? { zoom, size: def.scopeSize } : null);
 
   hud.setWeapon(w.id, w.mag, w.reserve, w.reloading);
   hud.setSpread(currentSpread(l, p), fov, p.alive && !scoped && def.cls !== 'knife');
-  hud.setScope(scoped);
+  hud.setScope(zoom ? def.scopeStyle : null, def.scopeSize);
   hud.setFlash(Math.min(1, st.flashLeft / 0.7));
   hud.update(elapsed);
-  controls.setButtonVisible('scope', def.scopeFov.length > 0);
+  controls.setButtonVisible('scope', def.scopeZoom.length > 0);
   controls.setLabel('throw', l.infiniteThrowables ? THROWABLE_NAME[l.throwType] : `${THROWABLE_NAME[l.throwType]} ${l.throwables[l.throwType]}`);
   controls.buttons.scope.classList.toggle('on', scoped);
 
@@ -498,6 +505,9 @@ function frame(now: number): void {
     controls.setButtonVisible('bomb', false);
     hud.setWeaponMenu(true, '연습용 무기 선택');
   }
+
+  const bombShown = m && (m.bomb.status === 'dropped' || m.bomb.status === 'planted') ? m.bomb.pos : null;
+  mapOverlay.update({ player: { x: cam.x, z: cam.z, yaw: controls.yaw, alive: p.alive }, bomb: bombShown });
 
   damageFlash = Math.max(0, damageFlash - (elapsed * DAMAGE_FX.maxOpacity) / DAMAGE_FX.fadeTime);
   damageVignette.style.opacity = damageFlash.toFixed(3);

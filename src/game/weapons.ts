@@ -131,10 +131,10 @@ export function currentSpread(l: Loadout, p: PlayerState): number {
   return (base + w.spreadGrowth) * g.mul + g.add;
 }
 
-/** 지금 시야각(스코프면 줄어든다), 없으면 null */
-export function scopeFov(l: Loadout): number | null {
+/** 지금 줌 배율, 줌이 아니면 null */
+export function scopeZoom(l: Loadout): number | null {
   if (l.scopeLevel <= 0) return null;
-  return currentDef(l).scopeFov[l.scopeLevel - 1] ?? null;
+  return currentDef(l).scopeZoom[l.scopeLevel - 1] ?? null;
 }
 
 export type WeaponAction =
@@ -214,8 +214,8 @@ export function stepWeapons(l: Loadout, p: PlayerState, input: CombatInput, dt: 
 
   if (input.reload) startReload(l, w, def, out);
 
-  if (input.scope && def.scopeFov.length > 0 && !w.reloading) {
-    l.scopeLevel = (l.scopeLevel + 1) % (def.scopeFov.length + 1);
+  if (input.scope && def.scopeZoom.length > 0 && !w.reloading) {
+    l.scopeLevel = (l.scopeLevel + 1) % (def.scopeZoom.length + 1);
     out.push({ type: 'scope', level: l.scopeLevel });
   }
 

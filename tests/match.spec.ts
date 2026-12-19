@@ -75,3 +75,22 @@ test('팀 데스매치: 목표 킬이면 결과 화면, 다시 하기로 새 경
   await page.locator('.exit-btn').tap();
   await expect(page.locator('#menu')).toBeVisible();
 });
+
+test('지도 버튼: 열면 맵과 내 위치, 누르면 닫힌다', async ({ page }) => {
+  await start(page, 'bomb-attack');
+  await expect(page.locator('.map-panel')).toBeHidden();
+  await page.locator('.map-btn').tap();
+  await expect(page.locator('.map-panel')).toBeVisible();
+  // 바탕(맵)과 표시(내 화살표) 캔버스 모두 뭔가 그려져 있다
+  const painted = await page.evaluate(() => Array.from(document.querySelectorAll('.map-panel canvas')).map((c) => {
+    const cv = c as HTMLCanvasElement;
+    const d = cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height).data;
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i]! > 0) n++;
+    return n;
+  }));
+  expect(painted[0]).toBeGreaterThan(10000);
+  expect(painted[1]).toBeGreaterThan(50);
+  await page.locator('.map-panel').tap();
+  await expect(page.locator('.map-panel')).toBeHidden();
+});

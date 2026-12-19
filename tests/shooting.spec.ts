@@ -53,19 +53,32 @@ test('발사 버튼으로 허수아비를 쏘면 피해·명중 표시·탄약�
   expect(errors).toEqual([]);
 });
 
-test('무기 선택 창에서 롱샷을 고르면 조준 버튼이 생기고 스코프가 켜진다', async ({ page }) => {
+test('조준 버튼: 소총은 1단 줌(빨간 점), SMG는 없음, 롱샷은 원형 스코프 2단', async ({ page }) => {
   await page.goto('/');
   await page.locator('#boot').tap();
   await page.locator('.menu-item[data-choice="practice"]').tap();
   const cdp = await page.context().newCDPSession(page);
+  // 연습장 기본 무기 랜서(소총)
+  await expect(page.locator('.btn-scope')).toBeVisible();
+  await page.waitForTimeout(700);
+  await tap(cdp, 985, 585);
+  await expect(page.locator('.scope-overlay')).toBeVisible();
+  await expect(page.locator('.scope-overlay')).toHaveAttribute('data-style', 'dot');
+  await tap(cdp, 985, 585);
+  await expect(page.locator('.scope-overlay')).toBeHidden();
+
+  await page.locator('.weapon-menu-btn').tap();
+  await page.locator('.weapon-choice[data-weapon="buzz"]').tap();
   await expect(page.locator('.btn-scope')).toBeHidden();
+
   await page.locator('.weapon-menu-btn').tap();
   await page.locator('.weapon-choice[data-weapon="longshot"]').tap();
   await expect(page.locator('.hud-weapon')).toHaveText('롱샷');
   await expect(page.locator('.btn-scope')).toBeVisible();
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(1000);
   await tap(cdp, 985, 585);
   await expect(page.locator('.scope-overlay')).toBeVisible();
+  await expect(page.locator('.scope-overlay')).toHaveAttribute('data-style', 'sniper');
   await page.screenshot({ path: 'test-results/scope-1280x800.png' });
   await tap(cdp, 985, 585);
   await tap(cdp, 985, 585);

@@ -47,6 +47,7 @@ export class Hud {
     this.scope = div(document.body, 'scope-overlay hidden');
     div(this.scope, 'scope-line scope-h');
     div(this.scope, 'scope-line scope-v');
+    div(this.scope, 'scope-dot');
     this.flash = div(document.body, 'flash-overlay');
     // 스코프·섬광은 HUD보다 아래, 입력층보다 위에 둔다
     const input = document.getElementById('input');
@@ -137,8 +138,12 @@ export class Hud {
     this.nums.push({ el, x, y, left: DUMMY.damageNumberTime });
   }
 
-  setScope(on: boolean): void {
-    this.scope.classList.toggle('hidden', !on);
+  /** 스코프 원 위의 조준선(원 크기는 화면 높이 비율). null이면 숨긴다 */
+  setScope(style: 'sniper' | 'dot' | null, size: number): void {
+    this.scope.classList.toggle('hidden', style === null);
+    if (!style) return;
+    this.scope.dataset.style = style;
+    this.scope.style.width = this.scope.style.height = `${(size * 100).toFixed(2)}vh`;
   }
 
   setFlash(opacity: number): void {

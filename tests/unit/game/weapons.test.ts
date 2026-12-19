@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { WEAPONS, damageAt, recoilOffset } from '../../../src/data/weapons';
 import { createPlayer } from '../../../src/game/player';
 import {
-  createLoadout, currentSpread, currentWeapon, emptyCombatInput, giveWeapon, scopeFov, stepWeapons,
+  createLoadout, currentSpread, currentWeapon, emptyCombatInput, giveWeapon, scopeZoom, stepWeapons,
   type CombatInput, type Loadout, type WeaponAction,
 } from '../../../src/game/weapons';
 import { DT } from './helpers';
@@ -152,19 +152,37 @@ describe('반동과 퍼짐 (E1-6, E1-7)', () => {
     expect(crouch).toBeLessThan(still);
   });
 
+  it('소총은 1단 줌, 줌 중에는 덜 퍼진다', () => {
+    const l = createLoadout('lancer', 'spark', true);
+    const p = player();
+    const hip = currentSpread(l, p);
+    run(l, DT, { scope: true });
+    expect(scopeZoom(l)).toBe(1.6);
+    expect(currentSpread(l, p)).toBeLessThan(hip);
+    run(l, DT);
+    run(l, DT, { scope: true });
+    expect(scopeZoom(l)).toBeNull();
+  });
+
+  it('권총·SMG·샷건은 줌이 없다', () => {
+    const l = createLoadout('buzz', 'spark', true);
+    run(l, DT, { scope: true });
+    expect(scopeZoom(l)).toBeNull();
+  });
+
   it('저격은 스코프 2단, 스코프 중에는 거의 안 퍼진다', () => {
     const l = createLoadout('longshot', 'spark', true);
     const p = player();
     const hip = currentSpread(l, p);
     run(l, DT, { scope: true });
-    expect(scopeFov(l)).toBe(30);
+    expect(scopeZoom(l)).toBe(2.5);
     expect(currentSpread(l, p)).toBeLessThan(hip / 50);
     run(l, DT);
     run(l, DT, { scope: true });
-    expect(scopeFov(l)).toBe(12);
+    expect(scopeZoom(l)).toBe(6);
     run(l, DT);
     run(l, DT, { scope: true });
-    expect(scopeFov(l)).toBeNull();
+    expect(scopeZoom(l)).toBeNull();
   });
 });
 
