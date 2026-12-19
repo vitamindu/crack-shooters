@@ -1,1 +1,19 @@
-# crack-shooters
+# CRACK SHOOTERS
+
+모바일(태블릿) 1인칭 팀 슈터 웹 게임. 최대 5대5, 폭파와 팀 데스매치. 지인끼리 즐기는 용도.
+
+- 대상 기기: Galaxy Tab S9 FE+ (가로, 터치), 웹 + PWA
+- 기술: TypeScript, Three.js, 서버 권위형 Node 서버(Fly.io)
+- 에셋은 전부 직접 제작(코드 생성 로우폴리, WebAudio 합성음)
+
+## 문서
+| 문서 | 내용 |
+|---|---|
+| [`AGENTS.md`](AGENTS.md) | 작업 규칙 (모든 에이전트 공통) |
+| [`CLAUDE.md`](CLAUDE.md) | Claude Code 지침 (AGENTS.md를 가리킴) |
+| [`docs/HANDOFF.md`](docs/HANDOFF.md) | 현재 상태와 인수인계, 작업 습관 |
+| [`docs/00-spec.md`](docs/00-spec.md) | 확정된 명세 |
+| [`docs/01-architecture.md`](docs/01-architecture.md) | 기술 구조 |
+| [`docs/02-roadmap.md`](docs/02-roadmap.md) | 개발 단계 |
+
+현재 단계: 0단계 시작 전(문서만 있음).
