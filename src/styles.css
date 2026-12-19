@@ -1,0 +1,85 @@
+:root {
+  --team-ally: #3b82f6;
+  --team-enemy: #ef4444;
+  --font-ui: 'Rajdhani', 'Noto Sans KR', sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0d10;
+  color: #f2f4f7;
+  font-family: var(--font-ui);
+  font-weight: 700;
+  /* 터치 기본 동작(스크롤·확대·길게 누르기 메뉴)을 끈다 */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+
+#game {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#hud {
+  position: fixed;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.hud-title {
+  position: absolute;
+  left: 32px;
+  top: 24px;
+  font-size: 40px;
+  letter-spacing: 2px;
+  text-shadow: 0 2px 6px rgb(0 0 0 / 60%);
+}
+
+.hud-info {
+  position: absolute;
+  right: 32px;
+  top: 28px;
+  font-size: 22px;
+  text-align: right;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 70%);
+}
+
+#boot {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: rgb(8 10 14 / 82%);
+  z-index: 10;
+}
+
+#boot.hidden { display: none; }
+
+#boot .boot-title {
+  font-size: clamp(40px, 7vw, 96px);
+  font-weight: 700;
+  letter-spacing: 4px;
+}
+
+#boot .boot-hint {
+  font-family: 'Noto Sans KR', sans-serif;
+  font-weight: 700;
+  font-size: clamp(18px, 2.2vw, 28px);
+  opacity: 0.85;
+}

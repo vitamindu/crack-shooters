@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0d10" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+    <link rel="apple-touch-icon" href="icons/icon-192.png" />
+    <title>CRACK SHOOTERS</title>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <div class="hud-title" id="hud-title"></div>
+      <div class="hud-info">
+        <div id="hud-version"></div>
+        <div id="hud-fps">-- FPS</div>
+      </div>
+    </div>
+    <div id="boot">
+      <div class="boot-title" id="boot-title"></div>
+      <div class="boot-hint">화면을 터치해서 시작</div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

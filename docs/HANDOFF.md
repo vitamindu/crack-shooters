@@ -6,10 +6,10 @@
 | 항목 | 내용 |
 |---|---|
 | 날짜 | 2026-12-19 |
-| 단계 | 0단계 시작 전(문서만 있음). 코드·빌드·배포 설정 없음 |
-| 다음 할 일 | 0단계 뼈대(Vite + TypeScript + Three.js, PWA, 폰트, 테스트, Pages 배포) |
+| 단계 | **0단계 뼈대 완료(v0.0.1)**. 빈 3D 장면·PWA·폰트·Vitest·Playwright 스모크·Pages 워크플로. `npm run check`·서버 tsc·스모크 E2E 통과 |
+| 다음 할 일 | ① `main` 반영 후 저장소 Settings → Pages → Source를 "GitHub Actions"로 설정하고 배포 확인 ② 실제 태블릿에서 첫 화면·전체화면·FPS 확인 ③ 1단계 전 실험(충돌: 직접 구현 vs Rapier, 멀티터치 입력) |
 | 미정(사용자 확인 필요) | 친구·로비 초대 세부(`00-spec.md` §J-2) |
-| 작업 중 | 없음 |
+| 작업 중 | 없음 (0단계는 Claude Code 브랜치 `claude/gallant-carson-6unng0`에 push됨, `main` 병합 대기) |
 
 ## 2. 확정된 큰 결정 (자세한 건 `docs/00-spec.md`)
 - 이름 **CRACK SHOOTERS**, 1인칭 팀 슈터, 최대 5대5(1대1도 가능, 양쪽 인원만 같으면 됨)
