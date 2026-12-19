@@ -1,31 +1,45 @@
 /**
- * 봇 모델(4단계): 히트박스 데이터(src/data/hitbox.ts)로 몸을 그려 그래픽과 판정이 같다.
- * 팀 색(H3, AGENTS.md 8): 보는 사람 기준 우리 팀 파랑, 상대 빨강. 이름표·걷기·쓰러짐은 화면 전용.
+ * 캐릭터(봇·원격 플레이어) 로우폴리 택티컬 요원 모델:
+ * 히트박스 데이터(src/data/hitbox.ts) 치수를 유지하면서 전술 헬멧·플레이트 캐리어·어깨 패드·백팩·
+ * 2단 관절 다리(허벅지·무릎·부츠)·양손 견착 소총과 호흡/걷기 모션을 적용한다.
+ * 팀 색(H3, AGENTS.md 8): 보는 사람 기준 우리 팀 파랑, 상대 빨강.
  */
 import * as THREE from 'three';
 import { HITBOX } from '../data/hitbox';
 import type { Bot } from '../game/bots';
 import { hitboxScaleY } from '../game/dummies';
 
-const TEAM_COLOR = { us: 0x3d7bea, them: 0xd8443a } as const;
+const TEAM_COLOR = { us: 0x3b82f6, them: 0xef4444 } as const;
+const TEAM_VISOR = { us: 0x7dd3fc, them: 0xfdba74 } as const;
 const TEAM_TEXT = { us: '#8fbaff', them: '#ff8f84' } as const;
-const SKIN = 0xd9b48c;
-const PANTS = 0x3a3f46;
-const GUN = 0x1c1e22;
+const SUIT = 0x2f3640;
+const PANTS = 0x272d36;
+const GEAR = 0x1c2129;
+const SKIN = 0xd9a884;
+const GUN_BODY = 0x262b33;
+const GUN_WOOD = 0x8a522d;
 const FALL_TIME = 0.35;
 /** 쓰러진 몸을 보여 주는 시간(초) */
 const BODY_TIME = 4;
 
+interface LegRig {
+  hip: THREE.Group;
+  knee: THREE.Group;
+}
+
 interface Entry {
   root: THREE.Group;
   body: THREE.Group;
+  upper: THREE.Group;
+  headGroup: THREE.Group;
   arms: THREE.Group;
-  legL: THREE.Group;
-  legR: THREE.Group;
+  legL: LegRig;
+  legR: LegRig;
   mats: THREE.MeshLambertMaterial[];
   tag: THREE.Sprite;
   flash: number;
   walk: number;
+  idle: number;
   dead: number;
   team: 'us' | 'them';
 }
@@ -37,8 +51,32 @@ export interface BotPose {
   speed: number;
 }
 
-function box(w: number, h: number, d: number, mat: THREE.Material): THREE.Mesh {
-  return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+function addBox(
+  parent: THREE.Object3D, w: number, h: number, d: number,
+  mat: THREE.Material, x: number, y: number, z: number,
+  rx = 0, ry = 0, rz = 0,
+): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.rotation.set(rx, ry, rz);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+
+function addCyl(
+  parent: THREE.Object3D, rTop: number, rBot: number, h: number, segs: number,
+  mat: THREE.Material, x: number, y: number, z: number,
+  rx = 0, ry = 0, rz = 0,
+): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, segs), mat);
+  m.position.set(x, y, z);
+  m.rotation.set(rx, ry, rz);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  parent.add(m);
+  return m;
 }
 
 function nameTag(name: string, team: 'us' | 'them'): THREE.Sprite {
@@ -72,69 +110,136 @@ export class BotsView {
 
   private build(bot: Bot): Entry {
     const team = bot.team;
-    const vest = new THREE.MeshLambertMaterial({ color: TEAM_COLOR[team] });
-    const skin = new THREE.MeshLambertMaterial({ color: SKIN });
-    const pants = new THREE.MeshLambertMaterial({ color: PANTS });
-    const gunMat = new THREE.MeshLambertMaterial({ color: GUN });
-    const helmet = new THREE.MeshLambertMaterial({ color: TEAM_COLOR[team] });
-    const mats = [vest, skin, pants, helmet];
+    const teamMat = new THREE.MeshLambertMaterial({ color: TEAM_COLOR[team] });
+    const suitMat = new THREE.MeshLambertMaterial({ color: SUIT });
+    const pantsMat = new THREE.MeshLambertMaterial({ color: PANTS });
+    const gearMat = new THREE.MeshLambertMaterial({ color: GEAR });
+    const skinMat = new THREE.MeshLambertMaterial({ color: SKIN, flatShading: true });
+    const visorMat = new THREE.MeshLambertMaterial({ color: TEAM_VISOR[team], emissive: TEAM_VISOR[team], emissiveIntensity: 0.25 });
+    const gunMat = new THREE.MeshLambertMaterial({ color: GUN_BODY });
+    const woodMat = new THREE.MeshLambertMaterial({ color: GUN_WOOD });
+    const mats = [teamMat, suitMat, pantsMat, gearMat, skinMat];
 
     const root = new THREE.Group();
     const body = new THREE.Group();
     root.add(body);
 
-    // 머리(히트박스 구) + 헬멧
     const h = HITBOX.head;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(h.radius, 14, 10), skin);
-    head.position.set(h.center[0], h.center[1], h.center[2]);
-    body.add(head);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(h.radius * 1.06, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), helmet);
-    cap.position.copy(head.position);
-    body.add(cap);
-    const visor = box(0.2, 0.05, 0.02, gunMat);
-    visor.position.set(0, h.center[1] + 0.02, h.center[2] - h.radius + 0.01);
-    body.add(visor);
-
-    // 몸통(히트박스 상자)
     const b = HITBOX.body;
-    const torso = box(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2], vest);
-    torso.position.set(0, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
-    body.add(torso);
-
-    // 다리: 히트박스 다리 상자 안에 두 개, 엉덩이에서 흔든다
     const l = HITBOX.leg;
-    const legH = l.max[1] - l.min[1];
-    const legW = (l.max[0] - l.min[0]) / 2 - 0.02;
-    const mkLeg = (x: number): THREE.Group => {
-      const g = new THREE.Group();
-      g.position.set(x, l.max[1], 0);
-      const m = box(legW, legH, l.max[2] - l.min[2], pants);
-      m.position.set(0, -legH / 2, 0);
-      g.add(m);
-      body.add(g);
-      return g;
-    };
-    const legL = mkLeg(-legW / 2 - 0.01);
-    const legR = mkLeg(legW / 2 + 0.01);
+    const torsoW = b.max[0] - b.min[0];
+    const torsoH = b.max[1] - b.min[1];
+    const torsoD = b.max[2] - b.min[2];
+    const torsoMidY = (b.min[1] + b.max[1]) / 2;
 
-    // 팔과 총: 어깨에서 시선 위아래로 돈다(앞 = -Z)
+    // ── 상체 그룹(호흡·걷기 바운스·비틀림 적용)
+    const upper = new THREE.Group();
+    body.add(upper);
+
+    // 목
+    addCyl(upper, 0.055, 0.065, 0.1, 7, skinMat, 0, b.max[1] + 0.03, 0);
+
+    // ── 머리 + 전술 헬멧 + 고글 바이저 + 이어컵 헤드셋
+    const headGroup = new THREE.Group();
+    headGroup.position.set(h.center[0], h.center[1], h.center[2]);
+    upper.add(headGroup);
+
+    const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(h.radius * 0.96, 1), skinMat);
+    skull.castShadow = true;
+    skull.receiveShadow = true;
+    headGroup.add(skull);
+    // 하관 전술 마스크
+    addBox(headGroup, h.radius * 1.4, h.radius * 0.72, h.radius * 1.2, gearMat, 0, -h.radius * 0.32, -h.radius * 0.25);
+    // 전술 헬멧 돔 + 챙 + 좌우 이어컵
+    const helm = new THREE.Mesh(
+      new THREE.SphereGeometry(h.radius * 1.12, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      teamMat,
+    );
+    helm.position.y = 0.015;
+    helm.castShadow = true;
+    headGroup.add(helm);
+    addBox(headGroup, h.radius * 1.75, 0.03, 0.09, gearMat, 0, 0.04, -h.radius * 0.86, 0.14);
+    addBox(headGroup, 0.04, 0.08, 0.08, gearMat, -h.radius * 1.06, -0.01, 0);
+    addBox(headGroup, 0.04, 0.08, 0.08, gearMat, h.radius * 1.06, -0.01, 0);
+    // 고글 바이저(팀 포인트 발광)
+    addBox(headGroup, h.radius * 1.55, 0.062, 0.04, visorMat, 0, 0.01, -h.radius * 0.96);
+
+    // ── 몸통: 전투복 베이스 + 팀 색 플레이트 캐리어(조끼) + 어깨 패드 + 탄창 파우치 + 벨트 + 백팩
+    // 전투복 코어(허리가 살짝 좁아지는 테이퍼드 실루엣)
+    addCyl(upper, torsoW * 0.44, torsoW * 0.36, torsoH * 0.96, 6, suitMat, 0, torsoMidY, 0, 0, Math.PI / 6);
+    // 팀 색 전술 조끼(앞·뒤 방탄판)
+    addBox(upper, torsoW * 0.88, torsoH * 0.72, torsoD * 0.96, teamMat, 0, torsoMidY + 0.04, 0);
+    // 전면 탄창 파우치 3개
+    for (const px of [-0.1, 0, 0.1]) {
+      addBox(upper, 0.07, 0.12, 0.055, gearMat, px, torsoMidY - 0.06, -torsoD * 0.52);
+    }
+    // 좌·우 어깨 패드(파울드론)
+    addBox(upper, 0.12, 0.11, 0.18, teamMat, -torsoW * 0.52, b.max[1] - 0.07, 0, 0, 0, 0.22);
+    addBox(upper, 0.12, 0.11, 0.18, teamMat, torsoW * 0.52, b.max[1] - 0.07, 0, 0, 0, -0.22);
+    // 허리 전술 벨트 + 버클
+    addBox(upper, torsoW * 0.84, 0.075, torsoD * 0.92, gearMat, 0, b.min[1] + 0.04, 0);
+    addBox(upper, 0.07, 0.06, 0.04, teamMat, 0, b.min[1] + 0.04, -torsoD * 0.47);
+    // 등쪽 전술 백팩
+    addBox(upper, 0.24, 0.32, 0.12, gearMat, 0, torsoMidY + 0.04, torsoD * 0.62);
+    addBox(upper, 0.18, 0.08, 0.03, teamMat, 0, torsoMidY + 0.13, torsoD * 0.69);
+
+    // ── 2단 관절 다리(허벅지 → 무릎 관절·보호대 → 정강이 → 전술 부츠)
+    const legH = l.max[1] - l.min[1];
+    const thighH = legH * 0.5;
+    const shinH = legH * 0.5;
+    const mkLeg = (x: number, side: number): LegRig => {
+      const hip = new THREE.Group();
+      hip.position.set(x, l.max[1], 0);
+      // 허벅지
+      addCyl(hip, 0.085, 0.07, thighH, 7, pantsMat, 0, -thighH / 2, 0);
+      // 오른쪽 허벅지 전술 홀스터
+      if (side > 0) addBox(hip, 0.045, 0.14, 0.09, gearMat, 0.08, -thighH * 0.48, 0);
+
+      const knee = new THREE.Group();
+      knee.position.set(0, -thighH, 0);
+      // 무릎 보호대
+      addBox(knee, 0.095, 0.09, 0.07, gearMat, 0, 0, -0.055);
+      // 정강이
+      addCyl(knee, 0.068, 0.056, shinH * 0.82, 7, pantsMat, 0, -shinH * 0.41, 0);
+      // 전술 부츠(발목 + 발등)
+      addBox(knee, 0.115, 0.1, 0.18, gearMat, 0, -shinH + 0.05, -0.03);
+      hip.add(knee);
+      body.add(hip);
+      return { hip, knee };
+    };
+    const legL = mkLeg(-0.11, -1);
+    const legR = mkLeg(0.11, 1);
+
+    // ── 양팔 + 3인칭 로우폴리 소총(어깨에서 시선 pitch에 맞춰 회전)
     const arms = new THREE.Group();
-    arms.position.set(0, b.max[1] - 0.08, 0);
-    const armL = box(0.09, 0.09, 0.42, vest);
-    armL.position.set(-0.2, -0.06, -0.2);
-    const armR = box(0.09, 0.09, 0.42, vest);
-    armR.position.set(0.16, -0.08, -0.16);
-    const gun = box(0.07, 0.1, 0.62, gunMat);
-    gun.position.set(0.05, -0.08, -0.4);
-    arms.add(armL, armR, gun);
-    body.add(arms);
+    arms.position.set(0, b.max[1] - 0.1, -0.02);
+    // 왼팔(상완 + 전완 + 장갑 손 → 핸드가드 받침)
+    addCyl(arms, 0.052, 0.046, 0.24, 6, suitMat, -0.23, -0.06, -0.1, 1.15, 0, -0.25);
+    addCyl(arms, 0.046, 0.04, 0.24, 6, suitMat, -0.12, -0.11, -0.29, 1.45, 0.45, 0);
+    addBox(arms, 0.065, 0.058, 0.075, gearMat, 0.01, -0.11, -0.39);
+    // 오른팔(상완 + 전완 + 장갑 손 → 권총 손잡이)
+    addCyl(arms, 0.052, 0.046, 0.22, 6, suitMat, 0.22, -0.07, -0.08, 1.25, 0, 0.2);
+    addCyl(arms, 0.046, 0.04, 0.2, 6, suitMat, 0.13, -0.11, -0.21, 1.4, -0.35, 0);
+    addBox(arms, 0.065, 0.058, 0.075, gearMat, 0.06, -0.11, -0.24);
+
+    // 3인칭 로우폴리 소총(리시버 + 우드 핸드가드/스톡 + 원통 총열 + 탄창)
+    const rifle = new THREE.Group();
+    rifle.position.set(0.05, -0.08, -0.3);
+    addBox(rifle, 0.055, 0.075, 0.26, gunMat, 0, 0, 0);
+    addBox(rifle, 0.05, 0.055, 0.16, woodMat, 0, -0.005, -0.19);
+    addCyl(rifle, 0.014, 0.014, 0.24, 7, gunMat, 0, 0.012, -0.36, Math.PI / 2);
+    addBox(rifle, 0.036, 0.13, 0.055, gearMat, 0, -0.09, -0.06, 0.22);
+    addBox(rifle, 0.046, 0.075, 0.18, woodMat, 0, -0.018, 0.2, -0.1);
+    addBox(rifle, 0.032, 0.032, 0.06, gearMat, 0, 0.052, -0.02);
+    arms.add(rifle);
+    upper.add(arms);
 
     const tag = nameTag(bot.name, team);
-    tag.position.set(0, 2.05, 0);
+    tag.position.set(0, 2.08, 0);
     root.add(tag);
 
     this.group.add(root);
-    return { root, body, arms, legL, legR, mats, tag, flash: 0, walk: 0, dead: 0, team };
+    return { root, body, upper, headGroup, arms, legL, legR, mats, tag, flash: 0, walk: 0, idle: bot.id * 1.3, dead: 0, team };
   }
 
   flashHit(id: number): void {
@@ -173,19 +278,34 @@ export class BotsView {
       e.root.rotation.y = p.yaw;
       const sy = hitboxScaleY(p.crouched);
       e.body.scale.y = sy;
+
       // 쓰러짐: 뒤로 넘어간다
       const fall = p.alive ? 0 : Math.min(1, e.dead / FALL_TIME);
       e.body.rotation.x = fall * (Math.PI / 2) * 0.95;
       e.body.position.y = fall * 0.12;
-      // 걷기: 속도에 비례해 다리를 흔든다
+
+      // 2단 관절 걷기 + 상체 바운스 + 아이들 호흡 모션
+      e.idle += dt * 2.4;
       const k = Math.min(1, pose.speed / 5.5);
-      e.walk += dt * (4 + 8 * k);
-      const swing = p.alive ? Math.sin(e.walk) * 0.7 * k : 0;
-      e.legL.rotation.x = swing;
-      e.legR.rotation.x = -swing;
+      e.walk += dt * (4 + 8.5 * k);
+      const s = p.alive ? Math.sin(e.walk) * k : 0;
+      const swingL = s * 0.68;
+      const swingR = -s * 0.68;
+      e.legL.hip.rotation.x = swingL;
+      e.legR.hip.rotation.x = swingR;
+      // 뒤로 빠지는 다리 무릎이 자연스럽게 접힌다
+      e.legL.knee.rotation.x = p.alive ? Math.max(0, -swingL) * 1.05 + (p.crouched ? 0.35 : 0) : 0.25;
+      e.legR.knee.rotation.x = p.alive ? Math.max(0, -swingR) * 1.05 + (p.crouched ? 0.35 : 0) : 0.15;
+
+      const breath = p.alive ? Math.sin(e.idle) * 0.012 : 0;
+      const bounce = p.alive ? Math.abs(Math.cos(e.walk)) * 0.032 * k : 0;
+      e.upper.position.y = breath + bounce;
+      e.upper.rotation.y = p.alive ? s * 0.08 : 0;
+      e.headGroup.rotation.x = p.alive ? p.pitch * 0.55 : 0;
       e.arms.rotation.x = p.alive ? p.pitch : 0;
+
       e.tag.visible = p.alive && showTag(bot);
-      e.tag.position.y = 2.05 * sy;
+      e.tag.position.y = 2.08 * sy;
       e.flash = Math.max(0, e.flash - dt);
       const white = e.flash > 0;
       e.mats.forEach((m) => m.emissive.setHex(white ? 0x553333 : 0x000000));

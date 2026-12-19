@@ -320,7 +320,13 @@ export class NetMatch {
       p.crouched = to.crouched;
       p.grounded = to.grounded;
       p.gait = to.gait;
-      if (b.loadout.primary?.id !== to.weapon && b.loadout.secondary?.id !== to.weapon && to.weapon !== 'knife') {
+      if (to.weapon === 'knife') {
+        b.loadout.current = 'melee';
+      } else if (b.loadout.primary?.id === to.weapon) {
+        b.loadout.current = 'primary';
+      } else if (b.loadout.secondary?.id === to.weapon) {
+        b.loadout.current = 'secondary';
+      } else {
         giveWeapon(b.loadout, to.weapon);
       }
     }

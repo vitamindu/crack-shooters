@@ -1,9 +1,12 @@
 /** 1인칭 무기 장면: 월드와 따로 그려 벽에 파묻히지 않게 한다. 반동·재장전·교체·걷기 흔들림·폭탄 설치 동작 */
 import * as THREE from 'three';
 import { WEAPONS, type WeaponId } from '../data/weapons';
+import type { PlayerState } from '../game/player';
+import { currentWeapon, type Loadout } from '../game/weapons';
 import { buildBombViewModel, buildViewModel } from './models/weapons';
 
 const BASE = new THREE.Vector3(0.2, -0.2, -0.62);
+const ADS_BASE = new THREE.Vector3(0, -0.092, -0.41);
 const BOMB_BASE = new THREE.Vector3(0, -0.17, -0.5);
 /** 모델 크기 배율(화면 전용) */
 const SCALE = 0.75;
@@ -29,7 +32,10 @@ export interface ViewModelPose {
   /** 수평 속도(m/s), 걷기 흔들림용 */
   speed: number;
   grounded: boolean;
+  /** 저격 원형 스코프 등 총기를 숨기는 줌 */
   scoped: boolean;
+  /** 소총 ADS: 총기를 중앙으로 끌어올려 조준 */
+  ads?: boolean;
   throwArmed: boolean;
   visible: boolean;
   /** 폭탄 설치 진행률(0..1). 설치 중이 아니면 null */
@@ -53,6 +59,7 @@ export class ViewModel {
   private swingSide = -1;
   private reloadBlend = 0;
   private lowerBlend = 0;
+  private adsBlend = 0;
   private bobPhase = 0;
 
   constructor() {
@@ -152,19 +159,24 @@ export class ViewModel {
     const planting = pose.plantingProgress !== undefined && pose.plantingProgress !== null && pose.visible;
     this.reloadBlend += ((pose.reloading ? 1 : 0) - this.reloadBlend) * k(0.08);
     this.lowerBlend += ((pose.throwArmed || planting ? 1 : 0) - this.lowerBlend) * k(0.06);
+    this.adsBlend += ((pose.ads && !pose.reloading && !planting ? 1 : 0) - this.adsBlend) * k(0.055);
     if (pose.grounded) this.bobPhase += dt * pose.speed * 2.2;
-    const bob = pose.grounded ? Math.min(1, pose.speed / 5.5) : 0;
+    const bob = (pose.grounded ? Math.min(1, pose.speed / 5.5) : 0) * (1 - this.adsBlend * 0.65);
 
     const h = this.holder;
-    h.position.copy(BASE);
+    h.position.copy(BASE).lerp(ADS_BASE, this.adsBlend);
     h.position.x += Math.sin(this.bobPhase) * 0.012 * bob;
     h.position.y += -Math.abs(Math.cos(this.bobPhase)) * 0.012 * bob;
-    h.position.z += this.kick * 0.05;
+    h.position.z += this.kick * (0.05 - 0.02 * this.adsBlend);
     h.position.x += sw.x;
     h.position.y += sw.y;
     h.position.z += sw.z;
     h.position.y -= pose.equipFrac * 0.3 + this.reloadBlend * 0.12 + this.lowerBlend * 0.25;
-    h.rotation.set(this.kick * 0.12 - this.reloadBlend * 0.3 + sw.rx, 0.06 + sw.ry, this.reloadBlend * 0.45 + sw.rz);
+    h.rotation.set(
+      this.kick * (0.12 - 0.05 * this.adsBlend) - this.reloadBlend * 0.3 + sw.rx,
+      0.06 * (1 - this.adsBlend) + sw.ry,
+      this.reloadBlend * 0.45 + sw.rz,
+    );
     h.visible = pose.visible && !pose.scoped && !planting;
 
     if (planting) {
@@ -299,3 +311,35 @@ function swingPose(u: number, side: number): { x: number; y: number; z: number; 
   if (u < 0.45) return lerp(start, end, smooth((u - 0.12) / 0.33));
   return lerp(end, zero, smooth((u - 0.45) / 0.55));
 }
+
+export interface ViewModelSource {
+  p: Pick<PlayerState, 'alive' | 'vx' | 'vz' | 'grounded'>;
+  loadout: Loadout;
+  plantingProgress: number | null;
+}
+
+/**
+ * 1인칭 뷰모델 포즈 결정: 본인이 살아 있으면 본인, 죽은 뒤 아군을 관전 중이면 아군의 무기와 손을 표시한다.
+ * 관전할 아군도 없으면 숨긴다(탑뷰 관전).
+ */
+export function resolveViewModelPose(self: ViewModelSource, ally: ViewModelSource | null): ViewModelPose {
+  const src = self.p.alive ? self : ally;
+  const target = src ?? self;
+  const w = currentWeapon(target.loadout);
+  const def = WEAPONS[w.id];
+  const scoped = target.loadout.scopeLevel > 0;
+  const ads = scoped && def.scopeStyle === 'full';
+  return {
+    weapon: w.id,
+    reloading: w.reloading,
+    equipFrac: def.equipTime > 0 ? target.loadout.equipLeft / def.equipTime : 0,
+    speed: Math.hypot(target.p.vx, target.p.vz),
+    grounded: target.p.grounded,
+    scoped: scoped && !ads,
+    ads,
+    throwArmed: target.loadout.throwArmed,
+    visible: src !== null,
+    plantingProgress: src ? src.plantingProgress : null,
+  };
+}
+

@@ -129,6 +129,20 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData): GameVie
       renderer.compile(scene, camera);
       if (overlay) renderer.compile(overlay.scene, overlay.camera);
       renderer.compile(scopeScene, ortho);
+      // 화면 밖 물체(처음 보는 적 등)의 지오메트리도 지금 GPU에 올린다: 시야 밖 거르기를 잠깐 끄고 1×1에 한 번 그린다
+      const unculled: THREE.Object3D[] = [];
+      scene.traverse((o) => {
+        if (o.frustumCulled && (o as THREE.Mesh).isMesh) {
+          o.frustumCulled = false;
+          unculled.push(o);
+        }
+      });
+      const tiny = new THREE.WebGLRenderTarget(1, 1);
+      renderer.setRenderTarget(tiny);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      tiny.dispose();
+      for (const o of unculled) o.frustumCulled = true;
     },
     render(overlay, scope) {
       renderer.autoClear = true;

@@ -34,7 +34,7 @@ import { WorldEffects } from './render/effects';
 import { lobbyCameraPose } from './render/lobby-backdrop';
 import { createGameView } from './render/scene';
 import { StepSmoother } from './render/step-smoother';
-import { ViewModel } from './render/viewmodel';
+import { resolveViewModelPose, ViewModel } from './render/viewmodel';
 import { waitForFirstTouch } from './ui/boot';
 import { decorateBootScreen } from './ui/boot-screen';
 import { Hud } from './ui/hud';
@@ -180,6 +180,7 @@ let prev = { x: st.player.x, y: st.player.y, z: st.player.z };
 let prevDummies = st.dummies.map((d) => ({ x: d.x, z: d.z }));
 let deadFor = 0;
 let shownEye = eyeHeight(st.player);
+let shownFov: number = VIEW.fovY;
 let shownKickPitch = 0;
 let shownKickYaw = 0;
 /** 폭파 모드 관전 시점 전환(0 → 1) */
@@ -194,6 +195,8 @@ let prevBots = new Map<number, { x: number; y: number; z: number }>();
 const botSteps = new Map<number, number>();
 /** 폭파 모드에서 죽은 뒤 관전하는 아군 봇 */
 let spectateId: number | null = null;
+/** 현재 프레임에서 실제로 1인칭 관전 중인 아군 ID */
+let spectatingAllyId: number | null = null;
 let deadShown = 0;
 
 function snapBots(): void {
@@ -221,6 +224,7 @@ function resetView(full: boolean): void {
   controls.crouch = false;
   controls.setView(p.yaw, p.pitch);
   shownEye = eyeHeight(p);
+  shownFov = VIEW.fovY;
   shownKickPitch = 0;
   shownKickYaw = 0;
   spectate = 0;
@@ -229,6 +233,7 @@ function resetView(full: boolean): void {
   deadFor = 0;
   deadShown = 0;
   spectateId = null;
+  spectatingAllyId = null;
   deathLabel.classList.add('hidden');
   snapBots();
 }
@@ -544,9 +549,15 @@ function handle(e: MatchEvent): void {
       }
       break;
     case 'botShot': {
+      const isSpectated = spectatingAllyId !== null && e.id === spectatingAllyId;
       const enemy = m?.bots.find((b) => b.id === e.id)?.team === 'them';
-      sound.shot(WEAPONS[e.weapon].cls, e.origin);
-      effects.addMuzzleFlash(e.origin, enemy);
+      if (isSpectated) {
+        viewModel.fire();
+        sound.shot(WEAPONS[e.weapon].cls, null);
+      } else {
+        sound.shot(WEAPONS[e.weapon].cls, e.origin);
+        effects.addMuzzleFlash(e.origin, enemy);
+      }
       muzzle.set(e.origin[0], e.origin[1], e.origin[2]);
       e.pellets.forEach((pl, i) => {
         for (const h of pl.holes) effects.addImpact(h.point, h.normal);
@@ -691,9 +702,12 @@ function frame(now: number): void {
   shownKickYaw += (w.kickYaw - shownKickYaw) * kr;
   // 줌은 화면 가운데 원 안만 확대한다(바깥은 그대로). 감도는 배율만큼 낮춘다
   const zoom = p.alive ? scopeZoom(l) : null;
-  // 소총: 화면 전체 줌(시야각을 배율만큼 좁힘). 저격: 화면은 그대로, 가운데 원 안만 확대
+  // 소총: 과하지 않은 완만한 ADS 줌(~1.13배, 부드럽게 보간) + 총기 중앙 조준. 저격: 원형 스코프
   const fullZoom = zoom !== null && def.scopeStyle === 'full';
-  const fov = fullZoom ? (2 * Math.atan(Math.tan((VIEW.fovY * Math.PI) / 360) / zoom) * 180) / Math.PI : VIEW.fovY;
+  const visualZoom = fullZoom ? 1 + (zoom - 1) * 0.52 : 1;
+  const targetFov = fullZoom ? (2 * Math.atan(Math.tan((VIEW.fovY * Math.PI) / 360) / visualZoom) * 180) / Math.PI : VIEW.fovY;
+  shownFov += (targetFov - shownFov) * (1 - Math.exp(-elapsed / 0.08));
+  const fov = shownFov;
   controls.lookScale = zoom ? 1 / zoom : 1;
   // 봇 위치 보간
   const poses = new Map<number, BotPose>();
@@ -710,6 +724,7 @@ function frame(now: number): void {
   const dead = mode === 'bomb' && !p.alive;
   deadShown = dead ? deadShown + elapsed : 0;
   const ally = dead && m && deadShown > 1.5 ? spectateTarget(m) : null;
+  spectatingAllyId = ally ? ally.id : null;
   const spectating = dead && !ally;
   spectate = spectating ? Math.min(1, spectate + elapsed / 0.6) : 0;
   const yaw = p.alive || spectating ? controls.yaw : p.yaw;
@@ -766,17 +781,12 @@ function frame(now: number): void {
 
   const scoped = l.scopeLevel > 0;
   const plantingNow = m !== null && p.alive && plantableSite(map, m) !== null && controls.isHeld('bomb');
-  viewModel.update({
-    weapon: w.id,
-    reloading: w.reloading,
-    equipFrac: def.equipTime > 0 ? l.equipLeft / def.equipTime : 0,
-    speed: Math.hypot(p.vx, p.vz),
-    grounded: p.grounded,
-    scoped,
-    throwArmed: l.throwArmed,
-    visible: p.alive,
-    plantingProgress: plantingNow ? m.bomb.plantProgress / BOMB_MODE.plantTime : null,
-  }, view.camera, window.innerWidth / Math.max(1, window.innerHeight), elapsed);
+  const allyPlanting = m !== null && ally !== null && m.bomb.status === 'carried' && m.bomb.carrier === ally.id && m.bomb.plantProgress > 0;
+  const vmPose = resolveViewModelPose(
+    { p, loadout: l, plantingProgress: plantingNow ? m.bomb.plantProgress / BOMB_MODE.plantTime : null },
+    ally ? { p: ally.p, loadout: ally.loadout, plantingProgress: allyPlanting ? m.bomb.plantProgress / BOMB_MODE.plantTime : null } : null,
+  );
+  viewModel.update(vmPose, view.camera, window.innerWidth / Math.max(1, window.innerHeight), elapsed);
   if (needWarm) {
     needWarm = false;
     viewModel.prepareAll();
