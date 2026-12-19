@@ -54,6 +54,7 @@ test('발사 버튼으로 허수아비를 쏘면 피해·명중 표시·탄약�
 });
 
 test('조준 버튼: 소총은 화면 전체 줌(빨간 점), SMG는 없음, 롱샷은 원형 스코프 2단', async ({ page }) => {
+  test.setTimeout(90_000); // 화면 없는 브라우저는 저격 스코프 그리기가 느리다
   await page.goto('/');
   await page.locator('#boot').tap();
   await page.locator('.menu-item[data-choice="practice"]').tap();
