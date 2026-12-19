@@ -21,3 +21,8 @@ export const DAMAGE_FX = {
 export function damageFlashOpacity(damage: number): number {
   return Math.min(DAMAGE_FX.maxOpacity, DAMAGE_FX.baseOpacity + damage * DAMAGE_FX.perDamage);
 }
+
+/** 반동 화면 표시: 판정 값(발마다 계단식)을 이 시간 상수로 따라가 부드럽게 보인다. 탄 방향은 판정 값 그대로 */
+export const RECOIL_FX = {
+  smoothTime: 0.045,
+} as const;

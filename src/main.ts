@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { SoundEngine } from './audio/sound';
 import { GAME_TITLE, GAME_VERSION } from './config';
 import { VIEW } from './data/controls';
-import { CAMERA_FX, DAMAGE_FX, damageFlashOpacity } from './data/effects';
+import { CAMERA_FX, DAMAGE_FX, RECOIL_FX, damageFlashOpacity } from './data/effects';
 import { TEST_BOX_MAP } from './data/maps/test-box';
 import { SIM } from './data/movement';
 import { PRACTICE } from './data/practice';
@@ -70,6 +70,8 @@ let prevDummies = st.dummies.map((d) => ({ x: d.x, z: d.z }));
 controls.setView(st.player.yaw, st.player.pitch);
 let deadFor = 0;
 let shownEye = eyeHeight(st.player);
+let shownKickPitch = 0;
+let shownKickYaw = 0;
 const stepSmoother = new StepSmoother();
 let damageFlash = 0;
 let footDist = 0;
@@ -250,6 +252,9 @@ function frame(now: number): void {
 
   shownEye += (eyeHeight(p) - shownEye) * (1 - Math.exp(-elapsed / CAMERA_FX.crouchSmoothTime));
   stepSmoother.update(elapsed);
+  const kr = 1 - Math.exp(-elapsed / RECOIL_FX.smoothTime);
+  shownKickPitch += (w.kickPitch - shownKickPitch) * kr;
+  shownKickYaw += (w.kickYaw - shownKickYaw) * kr;
   const fov = scopeFov(l) ?? VIEW.fovY;
   controls.lookScale = fov / VIEW.fovY;
   const yaw = p.alive ? controls.yaw : p.yaw;
@@ -258,8 +263,8 @@ function frame(now: number): void {
     x: prev.x + (p.x - prev.x) * a,
     y: prev.y + (p.y - prev.y) * a + shownEye + stepSmoother.offset,
     z: prev.z + (p.z - prev.z) * a,
-    yaw: yaw + w.kickYaw,
-    pitch: pitch + w.kickPitch,
+    yaw: yaw + shownKickYaw,
+    pitch: pitch + shownKickPitch,
   };
   view.setPose(cam, fov);
   sound.setListener(cam.x, cam.y, cam.z, cam.yaw);

@@ -3,7 +3,7 @@
  * 사격 판정(히트스캔·관통)과 폭발 판정을 여기서 한다. 3단계 이후 경기 시뮬레이션도 같은 판정 함수를 쓴다.
  */
 import { HITBOX } from '../data/hitbox';
-import { SHOOTING, WEAPONS, damageAt, type HitZone, type WeaponId } from '../data/weapons';
+import { MELEE, SHOOTING, WEAPONS, damageAt, type HitZone, type WeaponId } from '../data/weapons';
 import type { ThrowableId } from '../data/throwables';
 import { createDummy, damageDummy, rayHitDummy, stepDummy, type Dummy } from './dummies';
 import type { MapData, Vec3, World } from './map';
@@ -120,6 +120,31 @@ export function traceRay(
   return { t: stopT, normal: stopNormal, target: null, penetrated: false, holes };
 }
 
+/**
+ * 칼 판정: 조준선 + 둘레 원뿔(MELEE). 가운데 줄이 맞으면 그것, 아니면 가장 가까이 맞은 줄.
+ * 벽을 관통한 대상은 맞지 않는다.
+ */
+export function meleeTrace(
+  world: World, dummies: readonly Dummy[], ex: number, ey: number, ez: number, yaw: number, pitch: number, range: number,
+): { dummy: Dummy; zone: HitZone; t: number; point: Vec3 } | null {
+  let best: { dummy: Dummy; zone: HitZone; t: number; point: Vec3 } | null = null;
+  for (let i = 0; i <= MELEE.rays; i++) {
+    let ry = yaw;
+    let rp = pitch;
+    if (i > 0) {
+      const th = ((i - 1) / MELEE.rays) * Math.PI * 2;
+      ry += MELEE.coneDeg * DEG * Math.cos(th);
+      rp += MELEE.coneDeg * DEG * Math.sin(th);
+    }
+    const [dx, dy, dz] = dirFromAngles(ry, rp);
+    const tr = traceRay(world, dummies, ex, ey, ez, dx, dy, dz, range);
+    if (!tr.target || tr.penetrated) continue;
+    if (i === 0) return { dummy: tr.target.dummy, zone: tr.target.zone, t: tr.t, point: point(ex, ey, ez, dx, dy, dz, tr.t) };
+    if (!best || tr.t < best.t) best = { dummy: tr.target.dummy, zone: tr.target.zone, t: tr.t, point: point(ex, ey, ez, dx, dy, dz, tr.t) };
+  }
+  return best;
+}
+
 function point(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, t: number): Vec3 {
   return [ox + dx * t, oy + dy * t, oz + dz * t];
 }
@@ -174,14 +199,12 @@ export function stepPractice(world: World, st: PracticeState, input: PracticeInp
       }
     } else if (a.type === 'melee') {
       const def = WEAPONS[a.weapon];
-      const [dx, dy, dz] = dirFromAngles(a.yaw, a.pitch);
-      const tr = traceRay(world, st.dummies, ex, ey, ez, dx, dy, dz, def.range);
-      const hit = tr.target !== null && !tr.penetrated;
-      events.push({ type: 'swing', weapon: a.weapon, hit });
-      if (hit && tr.target) {
-        const damage = damageAt(def, tr.t, tr.target.zone);
-        const killed = damageDummy(tr.target.dummy, damage);
-        events.push({ type: 'hit', targetId: tr.target.dummy.id, zone: tr.target.zone, damage, killed, penetrated: false, point: point(ex, ey, ez, dx, dy, dz, tr.t), source: a.weapon });
+      const m = meleeTrace(world, st.dummies, ex, ey, ez, a.yaw, a.pitch, def.range);
+      events.push({ type: 'swing', weapon: a.weapon, hit: m !== null });
+      if (m) {
+        const damage = damageAt(def, m.t, m.zone);
+        const killed = damageDummy(m.dummy, damage);
+        events.push({ type: 'hit', targetId: m.dummy.id, zone: m.zone, damage, killed, penetrated: false, point: m.point, source: a.weapon });
       }
     } else if (a.type === 'throwRelease') {
       const id = st.nextId++;

@@ -103,7 +103,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   knife: {
     id: 'knife', name: '칼', slot: 'melee', cls: 'knife', mode: 'melee',
     damage: 50, pellets: 1, rpm: 120, magSize: 0, reserve: 0, reloadTime: 0, reloadPerShell: false,
-    rangeMul: 1, range: 1.6, spread: 0, spreadPerShot: 0, spreadMax: 0,
+    rangeMul: 1, range: 2.4, spread: 0, spreadPerShot: 0, spreadMax: 0,
     recoil: NO_RECOIL,
     equipTime: 0.3, scopeFov: [], scopedSpread: 0,
   },
@@ -134,6 +134,12 @@ export const SHOOTING = {
   penetrationMul: 0.5,
   /** 관통 가능한 벽 수 */
   maxPenetrations: 1,
+} as const;
+
+/** 칼 판정: 조준선 한 줄 + 둘레 원뿔(coneDeg) 위 rays줄. 가운데가 맞으면 가운데, 아니면 가장 가까운 줄 */
+export const MELEE = {
+  coneDeg: 14,
+  rays: 8,
 } as const;
 
 /** 반동 패턴: n번째 발(0부터)의 누적 반동 [위, 좌우](도) */

@@ -85,12 +85,12 @@ describe('사격 판정', () => {
     expect(ev.filter((e) => e.type === 'hit').length).toBe(1);
   });
 
-  it('칼은 1.6m 안에서만 맞는다', () => {
-    const near = rangeMap([], [{ pos: [0, 0, -1.2], yaw: 0 }]);
+  it('칼은 2.4m 안에서만 맞는다', () => {
+    const near = rangeMap([], [{ pos: [0, 0, -2.0], yaw: 0 }]);
     const st = createPractice(near);
     giveWeapon(st.loadout, 'knife');
     step(near, st, 0.5);
-    st.player.pitch = pitchTo(1.2, 1.2);
+    st.player.pitch = pitchTo(1.2, 2.0);
     const ev = step(near, st, 0.05, { fire: true, pitch: st.player.pitch });
     expect(ev.find((e) => e.type === 'hit')).toMatchObject({ damage: 50 });
 
@@ -99,6 +99,32 @@ describe('사격 판정', () => {
     giveWeapon(st2.loadout, 'knife');
     step(far, st2, 0.5);
     expect(step(far, st2, 0.05, { fire: true }).some((e) => e.type === 'hit')).toBe(false);
+  });
+
+  it('칼은 조준선이 조금 빗나가도(원뿔 안) 맞고, 크게 빗나가면 안 맞는다', () => {
+    const map = rangeMap([], [{ pos: [0, 0, -1.5], yaw: 0 }]);
+    const st = createPractice(map);
+    giveWeapon(st.loadout, 'knife');
+    step(map, st, 0.5);
+    // 몸통 옆 0.35m(몸 반폭 0.24 바깥)를 겨눈다 → 가운데 줄은 빗나가고 둘레 줄이 맞는다
+    const yawOff = Math.atan2(0.35, 1.5);
+    const ev = step(map, st, 0.05, { fire: true, yaw: yawOff, pitch: pitchTo(1.2, 1.5) });
+    expect(ev.some((e) => e.type === 'hit')).toBe(true);
+
+    const st2 = createPractice(map);
+    giveWeapon(st2.loadout, 'knife');
+    step(map, st2, 0.5);
+    const ev2 = step(map, st2, 0.05, { fire: true, yaw: Math.atan2(1.2, 1.5), pitch: pitchTo(1.2, 1.5) });
+    expect(ev2.some((e) => e.type === 'hit')).toBe(false);
+  });
+
+  it('칼은 벽 너머 대상을 맞히지 않는다', () => {
+    const map = rangeMap([box(-2, 0, -1.05, 2, 3, -1.0, 'plank', true)], [{ pos: [0, 0, -1.6], yaw: 0 }]);
+    const st = createPractice(map);
+    giveWeapon(st.loadout, 'knife');
+    step(map, st, 0.5);
+    const ev = step(map, st, 0.05, { fire: true, pitch: pitchTo(1.2, 1.6) });
+    expect(ev.some((e) => e.type === 'hit')).toBe(false);
   });
 
   it('같은 시드·입력이면 같은 탄착(결정성)', () => {

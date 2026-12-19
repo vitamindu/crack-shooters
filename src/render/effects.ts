@@ -158,9 +158,10 @@ export class WorldEffects {
     const n = 16;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 * 2.618;
-      const r = s.radius * 0.55 * ((i % 4) / 4 + 0.25);
-      const m = new THREE.Mesh(new THREE.SphereGeometry(s.radius * (0.42 + (i % 3) * 0.08), 10, 8), this.smokeMat.clone());
-      m.position.set(Math.cos(a) * r, s.radius * 0.35 + (i % 5) * 0.35, Math.sin(a) * r);
+      // 구 바깥 끝이 판정 반경 안에 들도록: 중심 거리 ≤ 0.5r, 구 반지름 ≤ 0.5r
+      const r = s.radius * 0.5 * ((i % 4) / 4 + 0.25);
+      const m = new THREE.Mesh(new THREE.SphereGeometry(s.radius * (0.36 + (i % 3) * 0.07), 10, 8), this.smokeMat.clone());
+      m.position.set(Math.cos(a) * r, s.radius * 0.35 + (i % 5) * s.radius * 0.1, Math.sin(a) * r);
       g.add(m);
     }
     return g;

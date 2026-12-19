@@ -42,7 +42,10 @@ export class ViewModel {
   private flash: THREE.Sprite;
   private flashLeft = 0;
   private kick = 0;
+  private kickTarget = 0;
+  /** 휘두르기 진행(0이면 쉬는 중, 0→1로 진행) */
   private swing = 0;
+  private swingSide = -1;
   private reloadBlend = 0;
   private lowerBlend = 0;
   private bobPhase = 0;
@@ -70,12 +73,14 @@ export class ViewModel {
   }
 
   fire(): void {
-    this.kick = 1;
+    this.kickTarget = 1;
     this.flashLeft = 0.05;
   }
 
   melee(): void {
-    this.swing = 1;
+    // 오른쪽→왼쪽, 왼쪽→오른쪽을 번갈아 휘두른다
+    this.swingSide = -this.swingSide;
+    this.swing = 1e-6;
   }
 
   /** 총구의 월드 위치(예광 시작점): 월드 카메라 기준으로 환산 */
@@ -103,8 +108,13 @@ export class ViewModel {
     this.camera.updateProjectionMatrix();
 
     const k = (tau: number) => 1 - Math.exp(-dt / tau);
-    this.kick += (0 - this.kick) * k(0.06);
-    this.swing = Math.max(0, this.swing - dt / 0.25);
+    this.kickTarget += (0 - this.kickTarget) * k(0.06);
+    this.kick += (this.kickTarget - this.kick) * k(0.018);
+    if (this.swing > 0) {
+      this.swing += dt / SWING_TIME;
+      if (this.swing >= 1) this.swing = 0;
+    }
+    const sw = swingPose(this.swing, this.swingSide);
     this.reloadBlend += ((pose.reloading ? 1 : 0) - this.reloadBlend) * k(0.08);
     this.lowerBlend += ((pose.throwArmed ? 1 : 0) - this.lowerBlend) * k(0.06);
     if (pose.grounded) this.bobPhase += dt * pose.speed * 2.2;
@@ -115,11 +125,39 @@ export class ViewModel {
     h.position.x += Math.sin(this.bobPhase) * 0.012 * bob;
     h.position.y += -Math.abs(Math.cos(this.bobPhase)) * 0.012 * bob;
     h.position.z += this.kick * 0.05;
+    h.position.x += sw.x;
+    h.position.y += sw.y;
+    h.position.z += sw.z;
     h.position.y -= pose.equipFrac * 0.3 + this.reloadBlend * 0.12 + this.lowerBlend * 0.25;
-    h.rotation.set(this.kick * 0.12 - this.reloadBlend * 0.3, 0.06 + this.swing * -1.2 * Math.sin(this.swing * Math.PI), this.reloadBlend * 0.45);
+    h.rotation.set(this.kick * 0.12 - this.reloadBlend * 0.3 + sw.rx, 0.06 + sw.ry, this.reloadBlend * 0.45 + sw.rz);
     h.visible = pose.visible && !pose.scoped;
 
     this.flashLeft -= dt;
     this.flash.visible = this.flashLeft > 0 && h.visible;
   }
+}
+
+const SWING_TIME = 0.34;
+
+function smooth(t: number): number {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
+}
+
+/**
+ * 칼 휘두르기 자세(u: 0→1). 한쪽으로 살짝 들어 올렸다가(준비) 반대쪽으로 크게 베고(휘두름) 제자리로 돌아온다.
+ * side 1: 오른쪽 → 왼쪽, -1: 왼쪽 → 오른쪽
+ */
+function swingPose(u: number, side: number): { x: number; y: number; z: number; rx: number; ry: number; rz: number } {
+  if (u <= 0) return { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
+  const start = { x: side * 0.14, y: 0.1, z: 0.02, rx: 0.25, ry: side * 0.7, rz: side * -1.1 };
+  const end = { x: side * -0.32, y: -0.08, z: -0.06, rx: -0.15, ry: side * -1.1, rz: side * -1.3 };
+  const zero = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
+  const lerp = (a: typeof zero, b: typeof zero, t: number) => ({
+    x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t,
+    rx: a.rx + (b.rx - a.rx) * t, ry: a.ry + (b.ry - a.ry) * t, rz: a.rz + (b.rz - a.rz) * t,
+  });
+  if (u < 0.12) return lerp(zero, start, smooth(u / 0.12));
+  if (u < 0.45) return lerp(start, end, smooth((u - 0.12) / 0.33));
+  return lerp(end, zero, smooth((u - 0.45) / 0.55));
 }
