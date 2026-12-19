@@ -15,7 +15,11 @@ const TACTICAL_SLATE = new THREE.MeshStandardMaterial({ color: 0x465b6e, metalne
 const SHELL_RED = new THREE.MeshStandardMaterial({ color: 0xb9382c, metalness: 0.1, roughness: 0.5 });
 const BRASS = new THREE.MeshStandardMaterial({ color: 0xc9a24b, metalness: 0.75, roughness: 0.3 });
 const LENS = new THREE.MeshStandardMaterial({ color: 0x1b5685, emissive: 0x0b253d, metalness: 0.9, roughness: 0.12 });
-const GLOVE = new THREE.MeshStandardMaterial({ color: 0x2e2a27, metalness: 0.04, roughness: 0.88 });
+const GLOVE = new THREE.MeshStandardMaterial({ color: 0x2a2d33, metalness: 0.05, roughness: 0.86 });
+const KNUCKLE = new THREE.MeshStandardMaterial({ color: 0x3e444f, metalness: 0.18, roughness: 0.6 });
+const SKIN = new THREE.MeshStandardMaterial({ color: 0xd8a380, metalness: 0.0, roughness: 0.82 });
+const SLEEVE = new THREE.MeshStandardMaterial({ color: 0x263c59, metalness: 0.04, roughness: 0.88 });
+const CUFF = new THREE.MeshStandardMaterial({ color: 0x1c222b, metalness: 0.08, roughness: 0.78 });
 
 let woodMatCache: THREE.MeshStandardMaterial | null = null;
 function woodMat(): THREE.MeshStandardMaterial {
@@ -78,7 +82,57 @@ function curvedMag(
   box(g, DARK_METAL, w + 0.008, 0.014, d + 0.01, x, cy - 0.005, cz - 0.003, -(angle - stepAngle));
 }
 
-/** 방아쇠 울 + 방아쇠 + 권총 손잡이 + 장갑 손 */
+/** 두 점(a → b) 사이를 잇는 로우폴리 전완(팔뚝) 세그먼트 */
+function limbSegment(
+  g: THREE.Group, mat: THREE.Material,
+  ax: number, ay: number, az: number,
+  bx: number, by: number, bz: number,
+  w: number, h: number,
+): THREE.Mesh {
+  const a = new THREE.Vector3(ax, ay, az);
+  const b = new THREE.Vector3(bx, by, bz);
+  const mid = a.clone().add(b).multiplyScalar(0.5);
+  const dir = b.clone().sub(a);
+  const len = dir.length();
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, len), mat);
+  m.position.copy(mid);
+  m.lookAt(b);
+  g.add(m);
+  return m;
+}
+
+/** 오른손(방아쇠 손) + 오른팔 전술 소매 */
+function rightHandAndArm(g: THREE.Group, z: number, y: number): void {
+  // 손바닥·손등 장갑 + 너클 패드
+  box(g, GLOVE, 0.056, 0.064, 0.072, 0.008, y - 0.036, z + 0.018, 0.25);
+  box(g, KNUCKLE, 0.022, 0.046, 0.048, 0.032, y - 0.03, z + 0.008, 0.25);
+  // 감아 쥔 손가락(반장갑 끝 살색)
+  box(g, SKIN, 0.048, 0.042, 0.024, -0.006, y - 0.045, z - 0.012, 0.25);
+  // 방아쇠 위 검지
+  box(g, SKIN, 0.014, 0.016, 0.042, 0.022, y - 0.01, z - 0.026, 0.08);
+  // 엄지(손잡이 안쪽 감싸기)
+  box(g, GLOVE, 0.018, 0.02, 0.042, -0.024, y - 0.014, z + 0.01, 0.1);
+  // 손목 + 밴드 + 오른팔 전완(오른쪽 아래 뒤로 이어짐)
+  limbSegment(g, SKIN, 0.02, y - 0.055, z + 0.045, 0.055, y - 0.095, z + 0.11, 0.058, 0.052);
+  limbSegment(g, CUFF, 0.052, y - 0.092, z + 0.105, 0.075, y - 0.115, z + 0.155, 0.072, 0.066);
+  limbSegment(g, SLEEVE, 0.072, y - 0.112, z + 0.15, 0.24, y - 0.27, z + 0.52, 0.092, 0.086);
+}
+
+/** 왼손(핸드가드/포엔드 받침 손) + 왼팔 전술 소매 */
+function leftSupportArm(g: THREE.Group, x: number, y: number, z: number): void {
+  // 핸드가드 아래를 받치는 손바닥 + 너클
+  box(g, GLOVE, 0.064, 0.042, 0.078, x, y, z, 0.08, 0.18, -0.15);
+  box(g, KNUCKLE, 0.054, 0.018, 0.05, x - 0.01, y - 0.018, z - 0.005, 0.08, 0.18, -0.15);
+  // 손가락(오른쪽 위로 감아 쥠) + 엄지(왼쪽 위)
+  box(g, SKIN, 0.02, 0.042, 0.054, x + 0.032, y + 0.022, z - 0.004, 0.05);
+  box(g, SKIN, 0.02, 0.036, 0.036, x - 0.03, y + 0.022, z + 0.012, 0.12);
+  // 손목 + 밴드 + 왼팔 전완(왼쪽 아래 뒤로 자연스럽게 뻗음)
+  limbSegment(g, SKIN, x - 0.02, y - 0.015, z + 0.035, x - 0.07, y - 0.055, z + 0.11, 0.058, 0.052);
+  limbSegment(g, CUFF, x - 0.068, y - 0.052, z + 0.105, x - 0.105, y - 0.08, z + 0.16, 0.072, 0.066);
+  limbSegment(g, SLEEVE, x - 0.102, y - 0.078, z + 0.155, x - 0.36, y - 0.24, z + 0.56, 0.094, 0.086);
+}
+
+/** 방아쇠 울 + 방아쇠 + 권총 손잡이 + 오른손/팔 */
 function gripAndTrigger(g: THREE.Group, gripMat: THREE.Material, z: number, y = -0.055): void {
   // 방아쇠 울
   box(g, DARK_METAL, 0.016, 0.008, 0.058, 0, y - 0.01, z - 0.045);
@@ -87,8 +141,7 @@ function gripAndTrigger(g: THREE.Group, gripMat: THREE.Material, z: number, y = 
   box(g, STEEL, 0.007, 0.024, 0.008, 0, y + 0.004, z - 0.046, 0.35);
   // 손잡이
   box(g, gripMat, 0.036, 0.105, 0.046, 0, y - 0.04, z + 0.012, 0.28);
-  // 장갑 손
-  box(g, GLOVE, 0.064, 0.068, 0.082, 0, y - 0.045, z + 0.025, 0.26);
+  rightHandAndArm(g, z, y);
 }
 
 /** 바이퍼: 우드 핸드가드·개머리판 + 곡선 탄창 + 가스튜브 + 삼각 가늠쇠(레퍼런스 2 스타일) */
@@ -133,6 +186,7 @@ function buildViper(g: THREE.Group): { muzzleZ: number; muzzleY: number } {
   box(g, DARK_METAL, 0.048, 0.074, 0.018, 0, -0.028, 0.305, -0.12);
 
   gripAndTrigger(g, wood, 0.05, -0.04);
+  leftSupportArm(g, -0.012, -0.044, -0.24);
   return { muzzleZ: -0.58, muzzleY: 0.008 };
 }
 
@@ -163,6 +217,7 @@ function buildLancer(g: THREE.Group): { muzzleZ: number; muzzleY: number } {
   box(g, POLYMER, 0.048, 0.1, 0.018, 0, -0.014, 0.305);
 
   gripAndTrigger(g, POLYMER, 0.05, -0.045);
+  leftSupportArm(g, -0.012, -0.038, -0.25);
   return { muzzleZ: -0.585, muzzleY: 0.01 };
 }
 
@@ -185,6 +240,7 @@ function buildBuzz(g: THREE.Group): { muzzleZ: number; muzzleY: number } {
   box(g, POLYMER, 0.042, 0.088, 0.022, 0, -0.01, 0.245);
 
   gripAndTrigger(g, POLYMER, 0.04, -0.045);
+  leftSupportArm(g, -0.018, -0.068, -0.145);
   return { muzzleZ: -0.33, muzzleY: 0.012 };
 }
 
@@ -214,6 +270,7 @@ function buildLongshot(g: THREE.Group): { muzzleZ: number; muzzleY: number } {
   box(g, POLYMER, 0.05, 0.095, 0.022, 0, -0.014, 0.335);
 
   gripAndTrigger(g, POLYMER, 0.075, -0.045);
+  leftSupportArm(g, -0.012, -0.052, -0.2);
   return { muzzleZ: -0.7, muzzleY: 0.018 };
 }
 
@@ -240,10 +297,11 @@ function buildBreacher(g: THREE.Group): { muzzleZ: number; muzzleY: number } {
   box(g, DARK_METAL, 0.05, 0.086, 0.02, 0, -0.038, 0.33, -0.14);
 
   gripAndTrigger(g, wood, 0.08, -0.042);
+  leftSupportArm(g, -0.012, -0.042, -0.28);
   return { muzzleZ: -0.51, muzzleY: 0.024 };
 }
 
-/** 스파크 / 해머: 권총 2종(슬라이드 + 배출구 + 사이트 + 그립 패널) */
+/** 스파크 / 해머: 권총 2종(슬라이드 + 배출구 + 사이트 + 양손 파지) */
 function buildPistol(g: THREE.Group, heavy: boolean): { muzzleZ: number; muzzleY: number } {
   const slideLen = heavy ? 0.25 : 0.2;
   const slideMat = heavy ? STEEL : GUNMETAL;
@@ -264,11 +322,18 @@ function buildPistol(g: THREE.Group, heavy: boolean): { muzzleZ: number; muzzleY
   box(g, DARK_METAL, 0.014, 0.022, 0.007, 0, -0.014, -0.034);
   box(g, gripMat, heavy ? 0.04 : 0.034, 0.11, 0.052, 0, -0.055, 0.032, 0.24);
   box(g, DARK_METAL, heavy ? 0.044 : 0.038, 0.014, 0.056, 0, -0.11, 0.045, 0.24);
-  box(g, GLOVE, 0.062, 0.066, 0.082, 0, -0.062, 0.044, 0.24);
+  // 오른손 파지 + 오른팔
+  rightHandAndArm(g, 0.026, -0.018);
+  // 왼손 보조 파지(오른손 바깥을 감싸고 왼쪽 뒤로 뻗는 왼팔)
+  box(g, GLOVE, 0.042, 0.062, 0.068, -0.032, -0.058, 0.034, 0.22);
+  box(g, SKIN, 0.034, 0.038, 0.026, -0.008, -0.072, 0.002, 0.22);
+  limbSegment(g, SKIN, -0.038, -0.075, 0.065, -0.088, -0.11, 0.13, 0.056, 0.05);
+  limbSegment(g, CUFF, -0.084, -0.108, 0.125, -0.115, -0.13, 0.175, 0.07, 0.064);
+  limbSegment(g, SLEEVE, -0.112, -0.128, 0.17, -0.34, -0.28, 0.54, 0.09, 0.084);
   return { muzzleZ: -0.04 - slideLen / 2 - 0.025, muzzleY: 0.026 };
 }
 
-/** 칼: 택티컬 컴뱃 나이프(테이퍼드 블레이드 + 크로스가드 + 랩핑 핸들) */
+/** 칼: 택티컬 컴뱃 나이프(테이퍼드 블레이드 + 크로스가드 + 랩핑 핸들 + 오른손/팔) */
 function buildKnife(g: THREE.Group): { muzzleZ: number; muzzleY: number } {
   // 칼날 본체 + 끝 테이퍼
   box(g, STEEL, 0.008, 0.032, 0.17, 0, 0.02, -0.115);
@@ -283,7 +348,13 @@ function buildKnife(g: THREE.Group): { muzzleZ: number; muzzleY: number } {
     box(g, DARK_METAL, 0.027, 0.037, 0.008, 0, 0.012, -0.002 + i * 0.022);
   }
   box(g, GUNMETAL, 0.026, 0.036, 0.016, 0, 0.012, 0.09);
-  box(g, GLOVE, 0.064, 0.066, 0.085, 0, -0.004, 0.045);
+  // 오른손 + 손가락 + 오른팔 소매
+  box(g, GLOVE, 0.056, 0.058, 0.078, 0.008, 0.004, 0.036);
+  box(g, KNUCKLE, 0.022, 0.042, 0.05, 0.032, 0.01, 0.03);
+  box(g, SKIN, 0.046, 0.032, 0.06, -0.01, -0.008, 0.028);
+  limbSegment(g, SKIN, 0.02, -0.01, 0.072, 0.065, -0.055, 0.145, 0.058, 0.052);
+  limbSegment(g, CUFF, 0.062, -0.052, 0.14, 0.09, -0.08, 0.195, 0.072, 0.066);
+  limbSegment(g, SLEEVE, 0.088, -0.078, 0.19, 0.27, -0.25, 0.56, 0.094, 0.086);
   return { muzzleZ: -0.24, muzzleY: 0.02 };
 }
 
