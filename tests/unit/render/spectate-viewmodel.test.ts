@@ -42,3 +42,24 @@ describe('관전 시 1인칭 뷰모델 포즈 결정', () => {
     expect(pose.plantingProgress).toBeNull();
   });
 });
+
+describe('재장전 동작용 포즈(§H1-6)', () => {
+  it('재장전 진행률·빈 탄창·한 발씩 여부를 넘긴다', () => {
+    const lo = createLoadout('lancer', 'spark', false);
+    const w = lo.primary!;
+    w.reloading = true;
+    w.mag = 0;
+    w.reloadLeft = 2.5 * 0.25;
+    const pose = resolveViewModelPose({ p: { alive: true, vx: 0, vz: 0, grounded: true }, loadout: lo, plantingProgress: null }, null);
+    expect(pose.reloadProgress).toBeCloseTo(0.75, 5);
+    expect(pose.reloadEmpty).toBe(true);
+    expect(pose.reloadPerShell).toBe(false);
+  });
+
+  it('재장전 중이 아니면 진행률은 0', () => {
+    const lo = createLoadout('breacher', 'spark', false);
+    const pose = resolveViewModelPose({ p: { alive: true, vx: 0, vz: 0, grounded: true }, loadout: lo, plantingProgress: null }, null);
+    expect(pose.reloadProgress).toBe(0);
+    expect(pose.reloadPerShell).toBe(true);
+  });
+});

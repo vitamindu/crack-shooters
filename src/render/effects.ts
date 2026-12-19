@@ -21,7 +21,10 @@ interface Timed {
 }
 
 /** 이펙트 풀 크기: 전투 중 쏠 때마다 새로 만들지 않고 돌려 쓴다(프레임 드랍 방지) */
-const POOL = { tracer: 48, muzzle: 24, spark: 40, blast: 4, burst: 3 } as const;
+const POOL = { tracer: 48, muzzle: 24, spark: 40, blast: 4, burst: 3, blood: 72 } as const;
+/** 피격 입자(§H1-1): 몸 6개, 머리 12개. 수명·중력은 화면 전용 */
+const BLOOD_LIFE = 0.38;
+const BLOOD_GRAVITY = 9;
 
 function additive(color: number): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -32,9 +35,9 @@ class MeshPool {
   readonly items: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
   private next = 0;
 
-  constructor(group: THREE.Group, n: number, geo: THREE.BufferGeometry, color: number) {
+  constructor(group: THREE.Group, n: number, geo: THREE.BufferGeometry, color: number, mat: (c: number) => THREE.MeshBasicMaterial = additive) {
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(geo, additive(color));
+      const m = new THREE.Mesh(geo, mat(color));
       m.visible = false;
       m.frustumCulled = false;
       group.add(m);
@@ -78,6 +81,8 @@ export class WorldEffects {
   private sparks: MeshPool;
   private blasts: MeshPool;
   private bursts: MeshPool;
+  private blood: MeshPool;
+  private bloodGeo = new THREE.TetrahedronGeometry(0.035, 0);
   /** 셰이더를 미리 만들기 위한 숨은 견본(투척물·연막). 그려지지는 않는다 */
   private samples = new THREE.Group();
 
@@ -93,6 +98,7 @@ export class WorldEffects {
     this.sparks = new MeshPool(this.group, POOL.spark, this.sparkGeo, 0xffe2a0);
     this.blasts = new MeshPool(this.group, POOL.blast, this.ballGeo, 0xffa040);
     this.bursts = new MeshPool(this.group, POOL.burst, this.ballGeo, 0xffffff);
+    this.blood = new MeshPool(this.group, POOL.blood, this.bloodGeo, 0xc01a1a, (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 1, depthWrite: false }));
     for (const kind of ['grenade', 'smoke', 'flash'] as const) this.samples.add(buildThrowableMesh(kind, THROW.radius));
     this.samples.add(new THREE.Mesh(this.sparkGeo, this.smokeMat));
     const d = new THREE.Mesh(this.decalGeo, this.decalMat);
@@ -146,6 +152,32 @@ export class WorldEffects {
       spark.material.opacity = k;
       spark.scale.setScalar(1 + (1 - k) * 1.5);
     });
+  }
+
+  /**
+   * 피격 입자(§H1-1): 맞은 자리에서 탄이 날아간 쪽(dir, 수평 단위 벡터)으로 검붉은 조각이 튄다. 머리는 더 많이.
+   */
+  addBlood(point: Vec3, dirX: number, dirZ: number, head: boolean): void {
+    const n = head ? 12 : 6;
+    for (let i = 0; i < n; i++) {
+      const m = this.blood.take();
+      const mat = m.material;
+      const sp = 1.2 + Math.random() * 1.8;
+      const vx = dirX * sp + (Math.random() - 0.5) * 1.6;
+      const vy = 0.3 + Math.random() * 1.1;
+      const vz = dirZ * sp + (Math.random() - 0.5) * 1.6;
+      const x0 = point[0], y0 = point[1], z0 = point[2];
+      const s0 = (head ? 0.9 : 0.7) + Math.random() * 0.6;
+      m.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+      m.position.set(x0, y0, z0);
+      m.scale.setScalar(s0);
+      this.add(m, BLOOD_LIFE, (k) => {
+        const t = BLOOD_LIFE * (1 - k);
+        m.position.set(x0 + vx * t, y0 + vy * t - 0.5 * BLOOD_GRAVITY * t * t, z0 + vz * t);
+        m.scale.setScalar(s0 * (0.5 + 0.5 * k));
+        mat.opacity = Math.min(1, k * 2);
+      });
+    }
   }
 
   /** 라운드·모드가 바뀔 때 탄흔을 지운다 */

@@ -181,9 +181,19 @@ export class SoundEngine {
   hit(head: boolean, killed: boolean): void {
     if (!this.ready) return;
     const t = this.ctx!.currentTime;
-    if (head) this.tone(this.master!, t, 0.18, 0.3, 2400, 2000, 'triangle');
-    else this.tone(this.master!, t, 0.06, 0.25, 900, 700, 'square');
-    if (killed) this.tone(this.master!, t + 0.06, 0.25, 0.25, 600, 300, 'triangle');
+    // 머리: 높고 맑은 '팅'(배음 하나 더), 몸: 짧은 '틱'
+    if (head) {
+      this.tone(this.master!, t, 0.2, 0.3, 2600, 2300, 'triangle');
+      this.tone(this.master!, t, 0.12, 0.12, 5200, 4600, 'sine');
+    } else this.tone(this.master!, t, 0.06, 0.25, 900, 700, 'square');
+    // 처치(§H1-3): 낮은 '쿵' + 내려가는 음. 머리 처치는 올라가는 두 음
+    if (killed) {
+      this.tone(this.master!, t + 0.04, 0.16, 0.35, 160, 70, 'sine');
+      if (head) {
+        this.tone(this.master!, t + 0.07, 0.12, 0.22, 1300, 1300, 'triangle');
+        this.tone(this.master!, t + 0.16, 0.22, 0.22, 1950, 1950, 'triangle');
+      } else this.tone(this.master!, t + 0.06, 0.25, 0.25, 600, 300, 'triangle');
+    }
   }
 
   footstep(pos: Pos | null, gain = 0.18): void {

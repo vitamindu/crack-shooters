@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { THROW } from '../../../src/data/throwables';
 import { createDummy, rayHitbox } from '../../../src/game/dummies';
 import { box, type MapData } from '../../../src/game/map';
-import { createPractice, stepPractice, traceRay, type GameEvent, type PracticeInput } from '../../../src/game/practice';
+import { createPractice, resolveFire, stepPractice, traceRay, type GameEvent, type PracticeInput } from '../../../src/game/practice';
+import { createRng } from '../../../src/game/rng';
 import { grenadeDamage, flashDuration, launch, moveProjectile } from '../../../src/game/throwables';
 import { emptyCombatInput, giveWeapon } from '../../../src/game/weapons';
 import { emptyInput } from '../../../src/game/player';
@@ -169,6 +170,18 @@ describe('사격 판정', () => {
     const tr = traceRay({ boxes: map.boxes, ladders: [] }, [], 0, 1.6, 0, 0, 0, -1, 50);
     expect(tr.t).toBe(50);
     expect(tr.target).toBeNull();
+  });
+
+  it('resolveFire: 몸에 맞은 탄에는 부위를 적고, 허공 탄에는 적지 않는다(§H1-1 피격 입자)', () => {
+    const map = rangeMap([], []);
+    const world = { boxes: map.boxes, ladders: [] };
+    const d = createDummy(1, { pos: [0, 0, -6], yaw: 0 });
+    const hit = resolveFire(world, createRng(1), [d], 0, 1.3, 0, { weapon: 'lancer', yaw: 0, pitch: 0, spread: 0 });
+    expect(hit.hits.length).toBe(1);
+    expect(hit.pellets[0]!.flesh).toBe(hit.hits[0]!.zone);
+    const miss = resolveFire(world, createRng(1), [d], 0, 1.3, 0, { weapon: 'lancer', yaw: Math.PI, pitch: 0, spread: 0 });
+    expect(miss.hits.length).toBe(0);
+    expect(miss.pellets[0]!.flesh).toBeUndefined();
   });
 });
 

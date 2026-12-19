@@ -13,6 +13,8 @@ const CLASS_NAME: Record<WeaponClass, string> = {
 
 /** 화면 효과 시간(화면 전용) */
 const HITMARK_TIME = 0.18;
+/** 처치하면 빨간 X를 더 크게, 더 오래(§H1-3) */
+const KILLMARK_TIME = 0.4;
 /** 피격 방향 표시 시간(초) */
 const DAMAGE_DIR_TIME = 1.1;
 
@@ -148,7 +150,9 @@ export class Hud {
   }
 
   hitMarker(head: boolean, killed: boolean): void {
-    this.hitLeft = HITMARK_TIME;
+    // 처치 표시가 떠 있는 동안에는 일반 명중으로 덮지 않는다
+    if (!killed && this.hitmark.classList.contains('kill') && this.hitLeft > 0) return;
+    this.hitLeft = killed ? KILLMARK_TIME : HITMARK_TIME;
     this.hitmark.classList.remove('hidden');
     this.hitmark.classList.toggle('head', head);
     this.hitmark.classList.toggle('kill', killed);

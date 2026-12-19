@@ -9,6 +9,8 @@ export interface CameraPose {
   z: number;
   yaw: number;
   pitch: number;
+  /** 옆으로 기울기(라디안, 사망 연출) */
+  roll?: number;
 }
 
 /** 스코프: 배율과 원 지름(화면 높이 비율) */
@@ -136,7 +138,7 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
     },
     setPose(pose, fovY) {
       camera.position.set(pose.x, pose.y, pose.z);
-      camera.rotation.set(pose.pitch, pose.yaw, 0);
+      camera.rotation.set(pose.pitch, pose.yaw, pose.roll ?? 0);
       if (camera.fov !== fovY) {
         camera.fov = fovY;
         camera.updateProjectionMatrix();

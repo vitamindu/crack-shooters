@@ -3,13 +3,42 @@ import * as THREE from 'three';
 import { WEAPONS, type WeaponId } from '../data/weapons';
 import type { PlayerState } from '../game/player';
 import { currentWeapon, type Loadout } from '../game/weapons';
-import { buildBombViewModel, buildViewModel } from './models/weapons';
+import { buildBombViewModel, buildCasing, buildViewModel, type GunRig } from './models/weapons';
 
 const BASE = new THREE.Vector3(0.2, -0.2, -0.62);
 const ADS_BASE = new THREE.Vector3(0, -0.092, -0.41);
 const BOMB_BASE = new THREE.Vector3(0, -0.17, -0.5);
 /** 모델 크기 배율(화면 전용) */
 const SCALE = 0.75;
+/** 무기 교체(§H1-6): 꺼내는 시간 앞부분은 이전 총을 내리고, 나머지에 새 총을 올린다 */
+const SWAP_SPLIT = 0.35;
+/** 탄피: 개수(돌려 쓰기)·수명·중력(카메라 좌표) */
+const CASINGS = 12;
+const CASING_LIFE = 0.55;
+const CASING_GRAVITY = 5.5;
+/** 볼트액션(쏜 뒤 지연·들어올림·당김·밀기·내림), 펌프(지연·당김·밀기) 시간 */
+const BOLT_STEPS = [0.18, 0.08, 0.12, 0.12, 0.08] as const;
+const PUMP_STEPS = [0.1, 0.13, 0.13] as const;
+
+interface Casing {
+  mesh: THREE.Mesh;
+  left: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  spin: number;
+}
+
+/** 0..1 구간 진행(경계 밖은 0 또는 1) */
+function span(t: number, a: number, b: number): number {
+  return Math.min(1, Math.max(0, (t - a) / (b - a)));
+}
+
+/** a..b 사이에서 0→1→0 */
+function bump(t: number, a: number, b: number): number {
+  const u = span(t, a, b);
+  return u > 0 && u < 1 ? Math.sin(u * Math.PI) : 0;
+}
 
 function flashTexture(): THREE.Texture {
   const c = document.createElement('canvas');
@@ -40,6 +69,12 @@ export interface ViewModelPose {
   visible: boolean;
   /** 폭탄 설치 진행률(0..1). 설치 중이 아니면 null */
   plantingProgress?: number | null;
+  /** 재장전 진행(0..1, 한 발씩 넣는 총은 한 발마다 0→1) */
+  reloadProgress?: number;
+  /** 탄창이 빈 채로 재장전(끝에 노리쇠를 당긴다) */
+  reloadEmpty?: boolean;
+  /** 한 발씩 넣는 재장전 */
+  reloadPerShell?: boolean;
 }
 
 export class ViewModel {
@@ -61,6 +96,16 @@ export class ViewModel {
   private lowerBlend = 0;
   private adsBlend = 0;
   private bobPhase = 0;
+  /** 연사·권총: 노리쇠·슬라이드가 뒤로 간 정도(1→0) */
+  private boltKick = 0;
+  /** 볼트·펌프: 쏜 뒤 지난 시간(-1이면 쉬는 중) */
+  private cycleT = -1;
+  private cycleEjected = true;
+  private casings: Casing[] = [];
+  private casingNext = 0;
+  private shellCasings: Casing[] = [];
+  private shellNext = 0;
+  private tmp = new THREE.Vector3();
 
   constructor() {
     this.scene.add(new THREE.HemisphereLight(0xdfeeff, 0x7c6248, 1.35));
@@ -78,6 +123,58 @@ export class ViewModel {
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     this.flash.scale.set(0.16, 0.16, 1);
     this.flash.visible = false;
+    for (let i = 0; i < CASINGS; i++) {
+      for (const shell of [false, true]) {
+        const mesh = buildCasing(shell);
+        mesh.visible = false;
+        mesh.frustumCulled = false;
+        this.camera.add(mesh);
+        (shell ? this.shellCasings : this.casings).push({ mesh, left: 0, vx: 0, vy: 0, vz: 0, spin: 0 });
+      }
+    }
+  }
+
+  private rig(): GunRig | null {
+    return this.current ? (this.model(this.current).userData.rig as GunRig) : null;
+  }
+
+  private partOf(name: string): THREE.Object3D | undefined {
+    return this.current ? this.model(this.current).getObjectByName(name) : undefined;
+  }
+
+  /** 배출구에서 탄피를 오른쪽 위로 튕긴다(카메라 좌표) */
+  private eject(): void {
+    const rig = this.rig();
+    const at = this.partOf('eject');
+    if (!rig || !at || !this.holder.visible) return;
+    const pool = rig.shell ? this.shellCasings : this.casings;
+    const i = rig.shell ? this.shellNext++ % CASINGS : this.casingNext++ % CASINGS;
+    const c = pool[i]!;
+    this.camera.updateMatrixWorld(true);
+    at.getWorldPosition(this.tmp);
+    this.camera.worldToLocal(this.tmp);
+    c.mesh.position.copy(this.tmp);
+    c.mesh.rotation.set(Math.random() * 3, 0, Math.PI / 2);
+    c.mesh.scale.setScalar(SCALE);
+    c.mesh.visible = true;
+    c.left = CASING_LIFE;
+    c.vx = 0.7 + Math.random() * 0.5;
+    c.vy = 0.8 + Math.random() * 0.5;
+    c.vz = 0.15 + Math.random() * 0.25;
+    c.spin = 14 + Math.random() * 10;
+  }
+
+  private stepCasings(dt: number): void {
+    for (const c of [...this.casings, ...this.shellCasings]) {
+      if (c.left <= 0) continue;
+      c.left -= dt;
+      c.vy -= CASING_GRAVITY * dt;
+      c.mesh.position.x += c.vx * dt;
+      c.mesh.position.y += c.vy * dt;
+      c.mesh.position.z += c.vz * dt;
+      c.mesh.rotation.x += c.spin * dt;
+      if (c.left <= 0) c.mesh.visible = false;
+    }
   }
 
   private ensureBomb(): THREE.Group {
@@ -102,8 +199,9 @@ export class ViewModel {
    * 처음 줍거나 사거나 폭탄을 들 때 화면이 멈추지 않게 한다.
    */
   prepareAll(): void {
+    // 숨기면 셰이더 미리 만들기(compile)가 건너뛴다: 보이게 두되 카메라 뒤 멀리 둔다
     const spare = new THREE.Group();
-    spare.visible = false;
+    spare.position.set(0, 0, 8);
     spare.scale.setScalar(SCALE);
     this.camera.add(spare);
     for (const id of Object.keys(WEAPONS) as WeaponId[]) {
@@ -116,6 +214,15 @@ export class ViewModel {
   fire(): void {
     this.kickTarget = 1;
     this.flashLeft = 0.05;
+    const rig = this.rig();
+    if (!rig) return;
+    if (rig.cycle === 'auto' || rig.cycle === 'slide') {
+      this.boltKick = 1;
+      this.eject();
+    } else if (rig.cycle === 'bolt' || rig.cycle === 'pump') {
+      this.cycleT = 0;
+      this.cycleEjected = false;
+    }
   }
 
   melee(): void {
@@ -136,13 +243,21 @@ export class ViewModel {
   }
 
   update(pose: ViewModelPose, worldCamera: THREE.Camera, aspect: number, dt: number): void {
-    if (pose.weapon !== this.current) {
+    // 교체(§H1-6): 꺼내는 시간 앞부분은 이전 총을 내리고, 그다음 새 총으로 바꿔 올린다
+    const e = pose.equipFrac;
+    const lowering = pose.weapon !== this.current && this.current !== null && pose.visible && e > 1 - SWAP_SPLIT;
+    if (pose.weapon !== this.current && !lowering) {
       if (this.current) this.holder.remove(this.model(this.current));
       this.current = pose.weapon;
       const m = this.model(pose.weapon);
       this.holder.add(m);
       m.getObjectByName('muzzle')?.add(this.flash);
+      this.cycleT = -1;
+      this.boltKick = 0;
     }
+    // 내리는 정도(0..1): 이전 총은 앞부분 동안 내려가고, 새 총은 나머지 동안 올라온다
+    const down = lowering ? span(1 - e, 0, SWAP_SPLIT) : span(e, 0, 1 - SWAP_SPLIT);
+    const downS = smooth(down);
     this.camera.position.copy(worldCamera.position);
     this.camera.quaternion.copy(worldCamera.quaternion);
     this.camera.aspect = aspect;
@@ -171,12 +286,13 @@ export class ViewModel {
     h.position.x += sw.x;
     h.position.y += sw.y;
     h.position.z += sw.z;
-    h.position.y -= pose.equipFrac * 0.3 + this.reloadBlend * 0.12 + this.lowerBlend * 0.25;
+    h.position.y -= downS * 0.3 + this.reloadBlend * 0.12 + this.lowerBlend * 0.25;
     h.rotation.set(
-      this.kick * (0.12 - 0.05 * this.adsBlend) - this.reloadBlend * 0.3 + sw.rx,
+      this.kick * (0.12 - 0.05 * this.adsBlend) - this.reloadBlend * 0.3 + sw.rx - downS * 0.55,
       0.06 * (1 - this.adsBlend) + sw.ry,
-      this.reloadBlend * 0.45 + sw.rz,
+      this.reloadBlend * 0.45 + sw.rz + downS * 0.25,
     );
+    this.animateParts(pose, lowering ? 0 : down, dt);
     h.visible = pose.visible && !pose.scoped && !planting;
 
     if (planting) {
@@ -201,6 +317,98 @@ export class ViewModel {
 
     this.flashLeft -= dt;
     this.flash.visible = this.flashLeft > 0 && h.visible;
+    this.stepCasings(dt);
+  }
+
+  /** 움직이는 부품(§H1-6): 노리쇠·슬라이드·펌프, 탄창, 왼팔, 칼날 */
+  private animateParts(pose: ViewModelPose, raise: number, dt: number): void {
+    const rig = this.rig();
+    if (!rig) return;
+    const bolt = this.partOf('bolt');
+    const mag = this.partOf('mag');
+    const left = this.partOf('leftArm');
+    const blade = this.partOf('blade');
+    const r = pose.reloading ? pose.reloadProgress ?? 0 : 0;
+
+    // 칼: 꺼내며 손잡이 축으로 한 바퀴
+    if (blade) blade.rotation.x = -smooth(raise) * Math.PI * 2;
+
+    // 쏠 때: 연사·권총은 바로 뒤로 튀었다 돌아오고, 볼트·펌프는 쏜 뒤 손으로 당긴다
+    let boltZ = 0;
+    let boltRot = 0;
+    this.boltKick = Math.max(0, this.boltKick - dt / 0.07);
+    if (rig.cycle === 'auto' || rig.cycle === 'slide') boltZ = rig.travel * this.boltKick;
+    let cycleLeft = 0;
+    if (this.cycleT >= 0) {
+      this.cycleT += dt;
+      const steps: readonly number[] = rig.cycle === 'bolt' ? BOLT_STEPS : PUMP_STEPS;
+      let t = this.cycleT;
+      const ph: number[] = [];
+      for (const d of steps) {
+        ph.push(Math.min(1, Math.max(0, t / d)));
+        t -= d;
+      }
+      if (rig.cycle === 'bolt') {
+        const up = ph[1]! - ph[4]!;
+        const back = ph[2]! - ph[3]!;
+        boltRot = -1.1 * smooth(up);
+        boltZ = rig.travel * smooth(back);
+        if (!this.cycleEjected && ph[2]! >= 1) {
+          this.cycleEjected = true;
+          this.eject();
+        }
+        cycleLeft = up;
+      } else {
+        const back = ph[1]! - ph[2]!;
+        boltZ = rig.travel * smooth(back);
+        if (!this.cycleEjected && ph[1]! >= 1) {
+          this.cycleEjected = true;
+          this.eject();
+        }
+        cycleLeft = back;
+      }
+      if (t > 0) this.cycleT = -1;
+    }
+
+    // 재장전: 탄창 빼기 → 새 탄창 넣기 → (비었으면) 노리쇠 당기기. 한 발씩은 왼손이 장전구로 오간다
+    let magY = 0;
+    const reach = new THREE.Vector3();
+    if (pose.reloading && pose.reloadPerShell) {
+      const k = bump(r, 0.05, 0.95);
+      reach.set(0.012, -0.045, 0.2).multiplyScalar(k);
+    } else if (pose.reloading) {
+      const out = smooth(span(r, 0.12, 0.38));
+      const inn = smooth(span(r, 0.5, 0.78));
+      const drop = out * (1 - inn);
+      magY = -0.32 * drop;
+      const hand = smooth(span(r, 0.04, 0.16)) * (1 - smooth(span(r, 0.8, 0.95)));
+      if (rig.cycle === 'slide') reach.set(0.02, -0.05, 0.01).multiplyScalar(hand);
+      else reach.set(0.012, -0.03, 0.14).multiplyScalar(hand);
+      reach.y += magY;
+      if (pose.reloadEmpty) {
+        const pull = bump(r, 0.8, 0.96);
+        if (rig.cycle === 'bolt') {
+          boltRot = -1.1 * Math.min(1, pull * 1.6);
+          boltZ = rig.travel * pull;
+        } else boltZ = Math.max(boltZ, rig.travel * 1.4 * pull);
+      }
+    }
+    if (bolt) {
+      const rest = bolt.userData.rest as THREE.Vector3;
+      bolt.position.set(rest.x, rest.y, rest.z + boltZ);
+      bolt.rotation.z = boltRot;
+    }
+    if (mag) {
+      const rest = mag.userData.rest as THREE.Vector3;
+      mag.position.set(rest.x, rest.y + magY, rest.z);
+      mag.rotation.x = magY * 0.6;
+    }
+    if (left) {
+      const rest = left.userData.rest as THREE.Vector3;
+      left.position.set(rest.x + reach.x, rest.y + reach.y, rest.z + reach.z);
+    }
+    // 볼트를 당기는 동안 총을 살짝 비튼다
+    this.holder.rotation.z += cycleLeft * 0.12;
   }
 }
 
@@ -340,6 +548,9 @@ export function resolveViewModelPose(self: ViewModelSource, ally: ViewModelSourc
     throwArmed: target.loadout.throwArmed,
     visible: src !== null,
     plantingProgress: src ? src.plantingProgress : null,
+    reloadProgress: w.reloading && def.reloadTime > 0 ? Math.min(1, Math.max(0, 1 - w.reloadLeft / def.reloadTime)) : 0,
+    reloadEmpty: w.mag === 0,
+    reloadPerShell: def.reloadPerShell,
   };
 }
 

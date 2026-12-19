@@ -18,7 +18,12 @@ const GEAR = 0x1c2129;
 const SKIN = 0xd9a884;
 const GUN_BODY = 0x262b33;
 const GUN_WOOD = 0x8a522d;
-const FALL_TIME = 0.35;
+const FALL_TIME = 0.55;
+/** 머리에 맞아 죽으면 더 빨리 넘어간다(§H1-2) */
+const HEAD_FALL_TIME = 0.3;
+/** 맞으면 상체가 탄이 날아간 쪽으로 움찔(§H1-1) */
+const FLINCH_TIME = 0.18;
+const FLINCH_ANGLE = 0.22;
 /** 쓰러진 몸을 보여 주는 시간(초) */
 const BODY_TIME = 4;
 
@@ -42,6 +47,11 @@ interface Entry {
   idle: number;
   dead: number;
   team: 'us' | 'them';
+  /** 마지막으로 맞은 탄의 진행 방향(월드 수평 단위 벡터) */
+  hitX: number;
+  hitZ: number;
+  flinch: number;
+  fallTime: number;
 }
 
 export interface BotPose {
@@ -239,7 +249,7 @@ export class BotsView {
     root.add(tag);
 
     this.group.add(root);
-    return { root, body, upper, headGroup, arms, legL, legR, mats, tag, flash: 0, walk: 0, idle: bot.id * 1.3, dead: 0, team };
+    return { root, body, upper, headGroup, arms, legL, legR, mats, tag, flash: 0, walk: 0, idle: bot.id * 1.3, dead: 0, team, hitX: 0, hitZ: 0, flinch: 0, fallTime: FALL_TIME };
   }
 
   flashHit(id: number): void {
@@ -247,10 +257,30 @@ export class BotsView {
     if (e) e.flash = 0.1;
   }
 
+  /** 탄이 (dirX, dirZ) 쪽으로 날아가며 맞혔다: 움찔하고, 죽으면 그쪽으로 넘어간다 */
+  flinch(id: number, dirX: number, dirZ: number): void {
+    const e = this.entries.get(id);
+    const len = Math.hypot(dirX, dirZ);
+    if (!e || len < 1e-6) return;
+    e.hitX = dirX / len;
+    e.hitZ = dirZ / len;
+    e.flinch = FLINCH_TIME;
+  }
+
+  /** 죽었다(킬 이벤트): 머리면 더 빨리 넘어간다 */
+  die(id: number, head: boolean): void {
+    const e = this.entries.get(id);
+    if (e) e.fallTime = head ? HEAD_FALL_TIME : FALL_TIME;
+  }
+
   /** 라운드가 바뀌어 다시 살아나면 쓰러짐 표시를 지운다 */
   revive(id: number): void {
     const e = this.entries.get(id);
-    if (e) e.dead = 0;
+    if (e) {
+      e.dead = 0;
+      e.hitX = e.hitZ = 0;
+      e.fallTime = FALL_TIME;
+    }
   }
 
   /**
@@ -269,8 +299,13 @@ export class BotsView {
       }
       const p = bot.p;
       const pose = poses.get(bot.id) ?? { x: p.x, y: p.y, z: p.z, speed: 0 };
-      if (p.alive) e.dead = 0;
-      else e.dead += dt;
+      if (p.alive) {
+        if (e.dead > 0) {
+          e.hitX = e.hitZ = 0;
+          e.fallTime = FALL_TIME;
+        }
+        e.dead = 0;
+      } else e.dead += dt;
       const visible = bot.id !== hiddenId && (p.alive || e.dead < BODY_TIME);
       e.root.visible = visible;
       if (!visible) continue;
@@ -279,10 +314,26 @@ export class BotsView {
       const sy = hitboxScaleY(p.crouched);
       e.body.scale.y = sy;
 
-      // 쓰러짐: 뒤로 넘어간다
-      const fall = p.alive ? 0 : Math.min(1, e.dead / FALL_TIME);
-      e.body.rotation.x = fall * (Math.PI / 2) * 0.95;
+      // 맞은 탄의 진행 방향을 몸 기준으로(맞은 적 없으면 뒤쪽)
+      const c = Math.cos(p.yaw);
+      const sn = Math.sin(p.yaw);
+      let lx = e.hitX * c - e.hitZ * sn;
+      let lz = e.hitX * sn + e.hitZ * c;
+      if (e.hitX === 0 && e.hitZ === 0) {
+        lx = 0;
+        lz = 1;
+      }
+      // 쓰러짐(§H1-2): 탄이 날아간 쪽으로 넘어간다. 가속하듯 넘어가고 바닥에서 살짝 튄다
+      const u = p.alive ? 0 : Math.min(1, e.dead / e.fallTime);
+      const settle = u > 0.85 && u < 1 ? Math.sin(((u - 0.85) / 0.15) * Math.PI) * 0.04 : 0;
+      const fall = u * u * (1.6 - 0.6 * u) - settle;
+      const ang = fall * (Math.PI / 2) * 0.95;
+      e.body.rotation.x = ang * lz;
+      e.body.rotation.z = -ang * lx;
       e.body.position.y = fall * 0.12;
+      // 움찔: 상체가 맞은 쪽으로 잠깐 젖혀진다
+      e.flinch = Math.max(0, e.flinch - dt);
+      const fl = p.alive ? Math.sin((e.flinch / FLINCH_TIME) * Math.PI) * FLINCH_ANGLE : 0;
 
       // 2단 관절 걷기 + 상체 바운스 + 아이들 호흡 모션
       e.idle += dt * 2.4;
@@ -301,6 +352,8 @@ export class BotsView {
       const bounce = p.alive ? Math.abs(Math.cos(e.walk)) * 0.032 * k : 0;
       e.upper.position.y = breath + bounce;
       e.upper.rotation.y = p.alive ? s * 0.08 : 0;
+      e.upper.rotation.x = fl * lz;
+      e.upper.rotation.z = -fl * lx;
       e.headGroup.rotation.x = p.alive ? p.pitch * 0.55 : 0;
       e.arms.rotation.x = p.alive ? p.pitch : 0;
 

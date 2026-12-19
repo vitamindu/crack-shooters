@@ -18,7 +18,7 @@ import { SIM } from './data/movement';
 import { PRACTICE } from './data/practice';
 import { WEAPONS, type WeaponId } from './data/weapons';
 import type { Bot } from './game/bots';
-import { worldFromMap, type MapData, type World } from './game/map';
+import { worldFromMap, type MapData, type Vec3, type World } from './game/map';
 import {
   NO_ITEM_INPUT, PLAYER_ID, canChooseWeapon, canShop, meFighter, canDefuse, createMatch, matchWorlds, plantableSite, stepMatch,
   type MatchEvent, type MatchState, type MatchWorlds, type RoundReason,
@@ -33,7 +33,7 @@ import { BotsView, type BotPose } from './render/bots-view';
 import { DummiesView } from './render/dummies-view';
 import { WorldEffects } from './render/effects';
 import { lobbyCameraPose } from './render/lobby-backdrop';
-import { createGameView } from './render/scene';
+import { createGameView, type CameraPose } from './render/scene';
 import { StepSmoother } from './render/step-smoother';
 import { resolveViewModelPose, ViewModel } from './render/viewmodel';
 import { waitForFirstTouch } from './ui/boot';
@@ -264,6 +264,9 @@ let spectateId: number | null = null;
 /** 현재 프레임에서 실제로 1인칭 관전 중인 아군 ID */
 let spectatingAllyId: number | null = null;
 let deadShown = 0;
+/** 내가 죽은 뒤 지난 시간(사망 연출 §H1-4) */
+let deathCam = 0;
+const deathFx = el('hud-death-fx');
 
 function snapBots(): void {
   const m = match();
@@ -298,6 +301,8 @@ function resetView(full: boolean): void {
   damageFlash = 0;
   deadFor = 0;
   deadShown = 0;
+  deathCam = 0;
+  deathFx.style.opacity = '0';
   spectateId = null;
   spectatingAllyId = null;
   deathLabel.classList.add('hidden');
@@ -539,6 +544,27 @@ function tick(dt: number): void {
 }
 
 const tmpV = new THREE.Vector3();
+
+/** 봇이 쏜 탄이 사람 몸에 맞았다: 맞은 자리에 피격 입자, 맞은 봇은 움찔(나는 카메라라 입자를 그리지 않는다) */
+function bloodAt(m: MatchState, shooter: number, from: Vec3, at: Vec3, head: boolean): void {
+  const dx = at[0] - from[0];
+  const dz = at[2] - from[2];
+  const len = Math.hypot(dx, dz) || 1;
+  const cam = view.camera.position;
+  if (Math.hypot(at[0] - cam.x, at[1] - cam.y, at[2] - cam.z) < 1.2) return;
+  effects.addBlood(at, dx / len, dz / len, head);
+  let best: number | null = null;
+  let bestD = 1.2;
+  for (const b of m.bots) {
+    if (b.id === shooter) continue;
+    const d = Math.hypot(b.p.x - at[0], b.p.z - at[2]);
+    if (d < bestD) {
+      bestD = d;
+      best = b.id;
+    }
+  }
+  if (best !== null) botsView.flinch(best, dx, dz);
+}
 const muzzle = new THREE.Vector3();
 
 /** 사망 원인 + 조사 */
@@ -597,6 +623,14 @@ function handle(e: MatchEvent): void {
       }
       if (m) botsView.flashHit(e.targetId);
       else dummiesView.flashHit(e.targetId);
+      // 피격 입자·움찔(§H1-1): 내 눈에서 맞은 자리 쪽으로
+      if (e.source !== 'grenade') {
+        const dx = e.point[0] - view.camera.position.x;
+        const dz = e.point[2] - view.camera.position.z;
+        const len = Math.hypot(dx, dz) || 1;
+        effects.addBlood(e.point, dx / len, dz / len, head);
+        if (m) botsView.flinch(e.targetId, dx, dz);
+      }
       tmpV.set(e.point[0], e.point[1] + 0.25, e.point[2]).project(view.camera);
       if (tmpV.z < 1) {
         const [x, y] = Hud.toDesign(((tmpV.x + 1) / 2) * window.innerWidth, ((1 - tmpV.y) / 2) * window.innerHeight, fit);
@@ -661,6 +695,7 @@ function handle(e: MatchEvent): void {
         for (const h of pl.holes) effects.addImpact(h.point, h.normal);
         if (pl.normal) effects.addImpact(pl.end, pl.normal);
         if (e.tracer && i === 0) effects.addTracer(muzzle, pl.end, enemy);
+        if (pl.flesh && m) bloodAt(m, e.id, e.origin, pl.end, pl.flesh === 'head');
       });
       break;
     }
@@ -676,6 +711,7 @@ function handle(e: MatchEvent): void {
       break;
     }
     case 'kill':
+      botsView.die(e.victimId, e.entry.head);
       matchHud.refreshTable();
       matchHud.kill(e.entry);
       if (e.victimId === PLAYER_ID && e.entry.killerTeam !== null) {
@@ -871,13 +907,14 @@ function frame(now: number): void {
   deadShown = dead ? deadShown + elapsed : 0;
   const ally = dead && m && deadShown > 1.5 ? spectateTarget(m) : null;
   spectatingAllyId = ally ? ally.id : null;
-  const spectating = dead && !ally;
+  // 처음 1.5초는 사망 연출(§H1-4), 그다음 아군 시점이나 위에서 내려다보기
+  const spectating = dead && !ally && deadShown > 1.5;
   spectate = spectating ? Math.min(1, spectate + elapsed / 0.6) : 0;
   const yaw = p.alive || spectating ? controls.yaw : p.yaw;
   const pitch = p.alive || spectating ? controls.pitch : p.pitch;
   const lift = spectate * spectate * (3 - 2 * spectate);
   const allyPose = ally ? poses.get(ally.id) : undefined;
-  const cam = ally && allyPose
+  const cam: CameraPose = ally && allyPose
     ? { x: allyPose.x, y: allyPose.y + eyeHeight(ally.p), z: allyPose.z, yaw: ally.p.yaw, pitch: ally.p.pitch }
     : {
       x: prev.x + (p.x - prev.x) * a + Math.sin(yaw) * 2.5 * lift,
@@ -886,6 +923,15 @@ function frame(now: number): void {
       yaw: yaw + shownKickYaw,
       pitch: pitch + shownKickPitch,
     };
+  // 사망 연출(§H1-4): 쓰러지듯 낮아지며 옆으로 기울고 화면이 검붉어진다. 관전으로 넘어가면 걷힌다
+  deathCam = p.alive ? 0 : deathCam + elapsed;
+  const dc = Math.min(1, deathCam / 0.6);
+  const tilt = ally ? 0 : dc * dc * (3 - 2 * dc) * (1 - lift);
+  if (!ally && tilt > 0) {
+    cam.y -= 1.0 * tilt;
+    cam.roll = 0.42 * tilt;
+  }
+  deathFx.style.opacity = ally || p.alive ? '0' : (Math.min(1, dc * 1.5) * (1 - lift * 0.7)).toFixed(3);
   hud.setSpectate(ally ? `관전 중: ${ally.name} · 눌러서 다른 아군` : null);
   if (ally) deathLabel.classList.add('hidden');
   view.setPose(cam, fov);
@@ -1038,6 +1084,8 @@ declare global {
       bots: () => Bot[];
       reset: () => void;
       showKill: (kills: number, head?: boolean) => void;
+      /** 화면 카메라의 옆 기울기(사망 연출 확인용) */
+      cameraRoll: () => number;
       /** 렌더러 통계(셰이더 수·그리기 호출) */
       gpu: () => { programs: number; geometries: number; textures: number; calls: number; names: string[] };
     };
@@ -1052,6 +1100,7 @@ window.__cs = {
   bots: () => match()?.bots ?? [],
   reset: () => startSession(lastChoice, lastOptions),
   showKill: (kills, head = false) => killBanner.show(kills, head),
+  cameraRoll: () => view.camera.rotation.z,
   gpu: () => {
     const i = view.renderer.info;
     return { programs: i.programs?.length ?? 0, geometries: i.memory.geometries, textures: i.memory.textures, calls: i.render.calls, names: (i.programs ?? []).map((x) => `${x.name}:${x.cacheKey}`) };

@@ -37,6 +37,8 @@ export interface Pellet {
   normal: Vec3 | null;
   /** 관통한 얇은 벽 입구(탄흔용) */
   holes: { point: Vec3; normal: Vec3 }[];
+  /** 사람 몸에 맞았으면 그 부위(화면: 피격 입자·움찔) */
+  flesh?: HitZone;
 }
 
 export type GameEvent =
@@ -182,7 +184,9 @@ export function resolveFire<T extends Body>(
     const [dx, dy, dz] = sampleCone(rng, a.yaw, a.pitch, a.spread);
     const tr = traceRay(world, targets, ex, ey, ez, dx, dy, dz, def.range);
     const end = point(ex, ey, ez, dx, dy, dz, tr.t);
-    pellets.push({ end, normal: tr.normal, holes: tr.holes.map((h) => ({ point: point(ex, ey, ez, dx, dy, dz, h.t), normal: h.normal })) });
+    const pl: Pellet = { end, normal: tr.normal, holes: tr.holes.map((h) => ({ point: point(ex, ey, ez, dx, dy, dz, h.t), normal: h.normal })) };
+    if (tr.target) pl.flesh = tr.target.zone;
+    pellets.push(pl);
     if (tr.target) {
       const dmg = damageAt(def, tr.t, tr.target.zone) * (tr.penetrated ? SHOOTING.penetrationMul : 1);
       const prev = perTarget.get(tr.target.body);

@@ -115,15 +115,16 @@ html, body {
 .hud-death {
   position: absolute;
   left: 340px;
-  top: 300px;
+  top: 560px;
   width: 600px;
-  padding: 16px 0;
+  padding: 12px 0;
   text-align: center;
   font-family: 'Noto Sans KR', sans-serif;
   font-weight: 900;
-  font-size: 30px;
+  font-size: 26px;
   color: #fff;
-  background: rgb(180 30 30 / 70%);
+  background: rgb(20 8 8 / 72%);
+  border-top: 3px solid #ff4d4d;
   border-radius: 8px;
 }
 
@@ -293,7 +294,14 @@ html, body {
 .hm-a { transform: rotate(45deg); }
 .hm-b { transform: rotate(-45deg); }
 .hitmark.head .hm { background: #ffd23f; }
-.hitmark.kill .hm { background: #ff4d4d; width: 30px; left: -15px; }
+.hitmark.kill .hm { background: #ff3b3b; width: 54px; left: -27px; height: 5px; top: -2.5px; box-shadow: 0 0 6px rgb(255 40 40 / 70%), 0 0 2px #000; animation: km-pop 0.4s ease-out; }
+@keyframes km-pop { 0% { opacity: 0; scale: 1.6; } 25% { opacity: 1; scale: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+
+/* 내가 죽으면(§H1-4): 화면 가장자리부터 검붉게 */
+.death-fx {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse at center, rgb(170 0 0 / 30%) 0%, rgb(120 0 0 / 62%) 60%, rgb(40 0 0 / 92%) 100%);
+}
 
 .num-layer { position: absolute; left: 0; top: 0; }
 .dmg-num {
