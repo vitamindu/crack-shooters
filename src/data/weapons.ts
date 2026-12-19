@@ -78,14 +78,14 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     damage: 33, pellets: 1, rpm: 600, magSize: 30, reserve: 90, reloadTime: 2.5, reloadPerShell: false,
     rangeMul: 0.98, range: 200, spread: 0.25, spreadPerShot: 0.08, spreadMax: 1.5,
     recoil: { pitchPerShot: 0.55, climbShots: 8, yawSway: 1.2, swayPeriod: 10 },
-    equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.18, scopeSize: 0.24, scopeStyle: 'full',
+    equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.18, scopeSize: 0.155, scopeStyle: 'full',
   },
   viper: {
     id: 'viper', name: '바이퍼', slot: 'primary', cls: 'rifle', mode: 'auto',
     damage: 38, pellets: 1, rpm: 550, magSize: 25, reserve: 75, reloadTime: 2.4, reloadPerShell: false,
     rangeMul: 0.98, range: 200, spread: 0.2, spreadPerShot: 0.1, spreadMax: 1.8,
     recoil: { pitchPerShot: 0.7, climbShots: 7, yawSway: 1.6, swayPeriod: 8 },
-    equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.14, scopeSize: 0.24, scopeStyle: 'full',
+    equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.14, scopeSize: 0.155, scopeStyle: 'full',
   },
   buzz: {
     id: 'buzz', name: '버즈', slot: 'primary', cls: 'smg', mode: 'auto',

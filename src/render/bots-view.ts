@@ -7,7 +7,6 @@
 import * as THREE from 'three';
 import { HITBOX } from '../data/hitbox';
 import type { Bot } from '../game/bots';
-import { hitboxScaleY } from '../game/dummies';
 
 const TEAM_COLOR = { us: 0x3b82f6, them: 0xef4444 } as const;
 const TEAM_VISOR = { us: 0x7dd3fc, them: 0xfdba74 } as const;
@@ -40,8 +39,30 @@ interface Entry {
   flash: number;
   walk: number;
   idle: number;
+  crouch: number;
   dead: number;
   team: 'us' | 'them';
+}
+
+export interface CrouchLegPose {
+  /** 골반·상체가 수직으로 내려가는 거리(m) */
+  drop: number;
+  /** 허벅지 전방 굽힘 각도(rad, 양수 = 앞으로 들림) */
+  hipRx: number;
+  /** 무릎 후방 접힘 각도(rad, 음수 = 정강이가 뒤로 접혀 발이 바닥에 닿음) */
+  kneeRx: number;
+}
+
+/**
+ * 앉기(crouch: 0→1) 시 상체를 숙이거나 찌그러뜨리지 않고 하체 무릎만 굽혀
+ * 발바닥이 지면(y = 0)에 정확히 닿도록 골반 하강량과 고관절·무릎 각도를 계산한다.
+ */
+export function crouchLegPose(legH: number, crouch: number): CrouchLegPose {
+  const c = Math.max(0, Math.min(1, crouch));
+  const drop = legH * 0.48 * c;
+  const cosA = Math.max(0.25, Math.min(1, (legH - drop) / Math.max(1e-4, legH)));
+  const alpha = Math.acos(cosA);
+  return { drop, hipRx: alpha, kneeRx: alpha === 0 ? 0 : -2 * alpha };
 }
 
 export interface BotPose {
@@ -239,7 +260,7 @@ export class BotsView {
     root.add(tag);
 
     this.group.add(root);
-    return { root, body, upper, headGroup, arms, legL, legR, mats, tag, flash: 0, walk: 0, idle: bot.id * 1.3, dead: 0, team };
+    return { root, body, upper, headGroup, arms, legL, legR, mats, tag, flash: 0, walk: 0, idle: bot.id * 1.3, crouch: 0, dead: 0, team };
   }
 
   flashHit(id: number): void {
@@ -259,6 +280,9 @@ export class BotsView {
    */
   update(bots: readonly Bot[], poses: ReadonlyMap<number, BotPose>, dt: number, showTag: (b: Bot) => boolean, hiddenId: number | null): void {
     const seen = new Set<number>();
+    const legTop = HITBOX.leg.max[1];
+    const legH = HITBOX.leg.max[1] - HITBOX.leg.min[1];
+    const crouchK = 1 - Math.exp(-dt / 0.08);
     for (const bot of bots) {
       seen.add(bot.id);
       let e = this.entries.get(bot.id);
@@ -276,36 +300,43 @@ export class BotsView {
       if (!visible) continue;
       e.root.position.set(pose.x, pose.y, pose.z);
       e.root.rotation.y = p.yaw;
-      const sy = hitboxScaleY(p.crouched);
-      e.body.scale.y = sy;
+      e.body.scale.y = 1;
 
       // 쓰러짐: 뒤로 넘어간다
       const fall = p.alive ? 0 : Math.min(1, e.dead / FALL_TIME);
       e.body.rotation.x = fall * (Math.PI / 2) * 0.95;
       e.body.position.y = fall * 0.12;
 
-      // 2단 관절 걷기 + 상체 바운스 + 아이들 호흡 모션
+      // 앉기: 상체는 꼿꼿하게 세운 채 하체(고관절·무릎)만 굽혀 낮아진다
+      e.crouch += ((p.crouched && p.alive ? 1 : 0) - e.crouch) * crouchK;
+      const cp = crouchLegPose(legH, e.crouch);
+
+      // 2단 관절 걷기 + 하체 앉기 + 상체 바운스·아이들 호흡 모션
       e.idle += dt * 2.4;
       const k = Math.min(1, pose.speed / 5.5);
       e.walk += dt * (4 + 8.5 * k);
       const s = p.alive ? Math.sin(e.walk) * k : 0;
-      const swingL = s * 0.68;
-      const swingR = -s * 0.68;
-      e.legL.hip.rotation.x = swingL;
-      e.legR.hip.rotation.x = swingR;
-      // 뒤로 빠지는 다리 무릎이 자연스럽게 접힌다
-      e.legL.knee.rotation.x = p.alive ? Math.max(0, -swingL) * 1.05 + (p.crouched ? 0.35 : 0) : 0.25;
-      e.legR.knee.rotation.x = p.alive ? Math.max(0, -swingR) * 1.05 + (p.crouched ? 0.35 : 0) : 0.15;
+      const swingScale = 1 - e.crouch * 0.45;
+      const swingL = s * 0.68 * swingScale;
+      const swingR = -s * 0.68 * swingScale;
+      e.legL.hip.position.y = legTop - cp.drop;
+      e.legR.hip.position.y = legTop - cp.drop;
+      e.legL.hip.rotation.x = cp.hipRx + swingL;
+      e.legR.hip.rotation.x = cp.hipRx + swingR;
+      // 뒤로 빠지는 다리 무릎이 뒤쪽(+Z, 음수 각도)으로 자연스럽게 접힌다
+      e.legL.knee.rotation.x = p.alive ? cp.kneeRx - Math.max(0, -swingL) * 0.95 : -0.25;
+      e.legR.knee.rotation.x = p.alive ? cp.kneeRx - Math.max(0, -swingR) * 0.95 : -0.15;
 
       const breath = p.alive ? Math.sin(e.idle) * 0.012 : 0;
-      const bounce = p.alive ? Math.abs(Math.cos(e.walk)) * 0.032 * k : 0;
-      e.upper.position.y = breath + bounce;
+      const bounce = p.alive ? Math.abs(Math.cos(e.walk)) * 0.032 * k * swingScale : 0;
+      e.upper.position.y = -cp.drop + breath + bounce;
+      e.upper.rotation.x = 0;
       e.upper.rotation.y = p.alive ? s * 0.08 : 0;
       e.headGroup.rotation.x = p.alive ? p.pitch * 0.55 : 0;
       e.arms.rotation.x = p.alive ? p.pitch : 0;
 
       e.tag.visible = p.alive && showTag(bot);
-      e.tag.position.y = 2.08 * sy;
+      e.tag.position.y = 2.08 - cp.drop;
       e.flash = Math.max(0, e.flash - dt);
       const white = e.flash > 0;
       e.mats.forEach((m) => m.emissive.setHex(white ? 0x553333 : 0x000000));

@@ -337,6 +337,13 @@ html, body {
 .scope-overlay[data-style='full'] .scope-holo { display: block; }
 .scope-overlay[data-style='full'] .scope-line { display: none; }
 .scope-overlay[data-style='sniper'] .scope-dot { display: none; }
+.scope-overlay[data-reticle='neon_punk'] .scope-holo {
+  filter: drop-shadow(0 0 3px rgb(44 242 255 / 70%)) drop-shadow(0 0 6px rgb(240 50 210 / 45%));
+}
+.scope-overlay[data-reticle='neon_punk'] .scope-dot {
+  background: #2cf2ff;
+  box-shadow: 0 0 8px #2cf2ff, 0 0 4px #f032d2;
+}
 
 .flash-overlay { position: fixed; inset: 0; pointer-events: none; background: #fff; opacity: 0; }
 

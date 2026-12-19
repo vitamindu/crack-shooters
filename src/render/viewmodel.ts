@@ -7,7 +7,7 @@ import { currentWeapon, type Loadout } from '../game/weapons';
 import { buildBombViewModel, buildViewModel } from './models/weapons';
 
 const BASE = new THREE.Vector3(0.2, -0.2, -0.62);
-const ADS_BASE = new THREE.Vector3(0, -0.092, -0.41);
+const ADS_BASE = new THREE.Vector3(0, -0.072, -0.41);
 const BOMB_BASE = new THREE.Vector3(0, -0.17, -0.5);
 /** 모델 크기 배율(화면 전용) */
 const SCALE = 0.75;

@@ -7,6 +7,7 @@ import type { WeaponId } from './weapons';
 export type SkinId = 'default' | 'neon_punk';
 export type SkinSoundPreset = 'default' | 'funky_cyber';
 export type SkinMuzzleStyle = 'default' | 'neon_punk';
+export type SkinAdsReticle = 'default' | 'neon_punk';
 
 export interface WeaponSkinDef {
   readonly id: SkinId;
@@ -15,6 +16,7 @@ export interface WeaponSkinDef {
   /** 적용 가능한 무기 목록 ('all'이면 전체 무기 공통) */
   readonly weapons: 'all' | readonly WeaponId[];
   readonly killBanner: 'default' | 'neon_punk';
+  readonly adsReticle: SkinAdsReticle;
   readonly soundPreset: SkinSoundPreset;
   readonly muzzleStyle: SkinMuzzleStyle;
   /** 예광탄 색상 오버라이드 (null이면 기본 팀 색 사용) */
@@ -31,6 +33,7 @@ export const WEAPON_SKINS: Record<SkinId, WeaponSkinDef> = {
     tagline: '표준 전술 도색 및 기본 사운드',
     weapons: 'all',
     killBanner: 'default',
+    adsReticle: 'default',
     soundPreset: 'default',
     muzzleStyle: 'default',
     tracerColor: null,
@@ -43,11 +46,12 @@ export const WEAPON_SKINS: Record<SkinId, WeaponSkinDef> = {
     tagline: '마젠타·시안 홀로 프레임 · 골드 트림 · 사이버 펑크 펄스',
     weapons: ['viper'],
     killBanner: 'neon_punk',
+    adsReticle: 'neon_punk',
     soundPreset: 'funky_cyber',
     muzzleStyle: 'neon_punk',
     tracerColor: 0xff42dc,
     swatch: ['#d926c4', '#06d6e6', '#e8b954'],
-    features: ['전용 3D 모델', '네온 킬 배너', '펑키 사이버 총성', '네온 화염·예광'],
+    features: ['전용 3D 모델', '네온 킬 배너', '네온 ADS 조준', '펑키 사이버 총성', '네온 화염·예광'],
   },
 };
 

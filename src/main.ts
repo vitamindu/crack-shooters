@@ -954,7 +954,7 @@ function frame(now: number): void {
 
   hud.setWeapon(w.id, w.mag, w.reserve, w.reloading);
   hud.setSpread(currentSpread(l, p), fov, p.alive && !scoped && def.cls !== 'knife');
-  hud.setScope(zoom ? def.scopeStyle : null, def.scopeSize);
+  hud.setScope(zoom ? def.scopeStyle : null, def.scopeSize, equippedSkinFor(equippedSkins, w.id).adsReticle);
   hud.setFlash(Math.min(1, st.flashLeft / 0.7));
   hud.update(elapsed);
   killBanner.update(elapsed);

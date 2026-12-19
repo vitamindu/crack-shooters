@@ -8,6 +8,7 @@ import {
 } from '../../../src/data/skins';
 import { createLoadout } from '../../../src/game/weapons';
 import { resolveViewModelPose } from '../../../src/render/viewmodel';
+import { ADS_RETICLE_SVG } from '../../../src/ui/hud';
 import { KILL_BANNER_SKINS } from '../../../src/ui/kill-banner';
 
 describe('무기 스킨 시스템 & 바이퍼 네온 펑크', () => {
@@ -38,6 +39,13 @@ describe('무기 스킨 시스템 & 바이퍼 네온 펑크', () => {
       expect(count).toBe(kills);
       expect(svg).toContain('data-skin="neon_punk"');
     }
+  });
+
+  it('스킨별 ADS 레티클 SVG가 구분되어 매핑된다', () => {
+    expect(equippedSkinFor(DEFAULT_EQUIPPED_SKINS, 'viper').adsReticle).toBe('neon_punk');
+    expect(equippedSkinFor(DEFAULT_EQUIPPED_SKINS, 'lancer').adsReticle).toBe('default');
+    expect(ADS_RETICLE_SVG.default).toContain('data-reticle="default"');
+    expect(ADS_RETICLE_SVG.neon_punk).toContain('data-reticle="neon_punk"');
   });
 
   it('뷰모델 포즈는 본인 바이퍼에 네온 펑크 스킨을 적용한다', () => {
