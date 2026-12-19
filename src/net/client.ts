@@ -145,6 +145,11 @@ export class NetClient {
 
   logout(): void {
     this.raw({ t: 'logout' });
+    this.forgetToken();
+  }
+
+  /** 이 기기의 로그인 정보를 지운다(서버에 알릴 수 없을 때) */
+  forgetToken(): void {
     this.setToken(null);
     this.loggedIn = false;
     this.account = null;

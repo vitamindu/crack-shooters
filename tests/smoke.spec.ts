@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { E2E_NICK, loginByForm } from './helpers/login';
 
 test('빈 3D 장면이 태블릿 크기에서 뜬다', async ({ page }) => {
   const errors: string[] = [];
@@ -14,6 +15,14 @@ test('빈 3D 장면이 태블릿 크기에서 뜬다', async ({ page }) => {
   // 첫 터치로 시작 오버레이가 사라진다
   await page.locator('#boot').tap();
   await expect(page.locator('#boot')).toBeHidden();
+
+  // 로그인해야 게임을 할 수 있다: 메뉴 대신 로그인 화면(뒤로 가기 없음)
+  await expect(page.locator('#online .on-title')).toHaveText('로그인');
+  await expect(page.locator('#online .on-login')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#menu')).toBeHidden();
+  await expect(page.locator('#online .on-top .on-btn', { hasText: '메뉴' })).toBeHidden();
+  await loginByForm(page);
+  await expect(page.locator('#menu .lobby-account-name')).toHaveText(E2E_NICK);
 
   // 시작 메뉴: 폭파(공격·수비), 팀 데스매치, 연습장(D2-4), 온라인(J-2)
   await expect(page.locator('#menu .menu-item')).toHaveCount(5);
@@ -49,4 +58,20 @@ test('빈 3D 장면이 태블릿 크기에서 뜬다', async ({ page }) => {
 
   await page.screenshot({ path: 'test-results/smoke-1280x800.png' });
   expect(errors).toEqual([]);
+});
+
+test('로그인 유지와 로그아웃: 다시 열면 자동 로그인, 메뉴에서 로그아웃하면 로그인 화면', async ({ page }) => {
+  test.setTimeout(60_000);
+  // 공용 토큰은 다른 테스트가 쓰므로 여기서는 화면으로 새로 로그인한 토큰을 지운다
+  await page.goto('/');
+  await page.locator('#boot').tap();
+  await loginByForm(page);
+  await page.reload();
+  await page.locator('#boot').tap();
+  await expect(page.locator('#menu')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#online .on-login')).toBeHidden();
+  await page.locator('#menu .lobby-logout').tap();
+  await expect(page.locator('#online .on-login')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#menu')).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem('cs.token'))).toBeNull();
 });

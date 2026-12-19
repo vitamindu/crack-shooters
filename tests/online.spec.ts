@@ -7,19 +7,22 @@ async function join(browser: Browser, username: string, nickname: string): Promi
   page.on('pageerror', (e) => console.log(`[${nickname}] pageerror`, e.message));
   await page.goto('/');
   await page.locator('#boot').tap();
-  await page.locator('.menu-item[data-choice="online"]').tap();
+  // 게임을 시작하기 전에 가입·로그인한다
   await expect(page.locator('#online .on-status')).toHaveText('연결됨', { timeout: 15_000 });
   await page.locator('#online .on-tab', { hasText: '가입' }).tap();
   await page.locator('#online input[name="username"]').fill(username);
   await page.locator('#online input[name="password"]').fill('secret1');
   await page.locator('#online input[name="nickname"]').fill(nickname);
   await page.locator('#online .on-login .on-primary').tap();
-  await expect(page.locator('#online .on-me')).toHaveText(`나: ${nickname}`);
+  await expect(page.locator('#menu .lobby-account-name')).toHaveText(nickname);
+  // 온라인을 누르면 저장된 로그인으로 바로 들어간다
+  await page.locator('.menu-item[data-choice="online"]').tap();
+  await expect(page.locator('#online .on-me')).toHaveText(`나: ${nickname}`, { timeout: 15_000 });
   return page;
 }
 
 test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 팀 데스매치 → 나가면 상대 승리', async ({ browser }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
   const tag = String(Date.now() % 100000);
   const a = await join(browser, `ea${tag}`, `에이${tag.slice(-4)}`);
   const nickB = `비이${tag.slice(-4)}`;

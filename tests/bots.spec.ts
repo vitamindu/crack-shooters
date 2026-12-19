@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enter } from './helpers/login';
 
 async function boot(page: Page): Promise<void> {
   await page.goto('/');
-  await page.locator('#boot').tap();
+  await enter(page);
   await expect(page.locator('#menu')).toBeVisible();
 }
 
@@ -24,7 +25,7 @@ test('메뉴: 인원·난이도를 고르면 그대로 경기가 만들어지고
   await expect(page.locator('.sb-pips.them .pip')).toHaveCount(3);
 
   await page.reload();
-  await page.locator('#boot').tap();
+  await enter(page);
   await expect(page.locator('.menu-chip[data-size="3"]')).toHaveClass(/on/);
   await expect(page.locator('.menu-chip[data-difficulty="hard"]')).toHaveClass(/on/);
   expect(errors).toEqual([]);

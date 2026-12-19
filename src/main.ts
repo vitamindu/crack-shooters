@@ -186,8 +186,21 @@ const netClient = new NetClient({
     onlineScreen.setStatus(s);
     if (s === 'closed' && net) endOnline('연결이 끊겨 경기에서 나갔습니다(탈주 처리)');
   },
-  session: (loggedIn) => onlineScreen.setSession(loggedIn),
-  state: (s) => onlineScreen.setState(s),
+  session: (loggedIn) => {
+    onlineScreen.setSession(loggedIn);
+    if (loggedIn && pendingLogout) netClient.logout();
+    else if (!loggedIn) {
+      pendingLogout = false;
+      // 온라인 화면에서 로그아웃했거나 다른 기기에서 같은 계정으로 들어왔다: 다시 로그인 화면으로
+      if (!gate && !net && onlineScreen.visible) openGate();
+    }
+  },
+  state: (s) => {
+    onlineScreen.setState(s);
+    if (!s) return;
+    menu.setAccount(s.nickname);
+    if (gate && !pendingLogout && netClient.loggedIn) finishGate();
+  },
   start: (m) => startOnline(m),
   snap: (s) => net?.applySnap(s, performance.now() / 1000),
   end: () => endOnline(null),
@@ -326,6 +339,38 @@ function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void
     sound.roundStart();
   }
 }
+
+/** 게임 시작 전 로그인 화면(로그인해야 게임을 할 수 있다) */
+let gate = false;
+/** 메뉴에서 로그아웃: 서버에 접속해서 로그인 정보를 지운다 */
+let pendingLogout = false;
+function openGate(): void {
+  gate = true;
+  paused = true;
+  menu.hide();
+  onlineScreen.setGate(true, netClient.token !== null);
+  onlineScreen.show();
+  netClient.connect();
+}
+
+/** 로그인됐다: 메뉴로. 서버 연결은 온라인을 누를 때 다시 연다(서버가 쉴 수 있게) */
+function finishGate(): void {
+  gate = false;
+  onlineScreen.setGate(false);
+  onlineScreen.hide();
+  netClient.disconnect();
+  openMenu();
+}
+
+menu.onLogout = () => {
+  sound.click();
+  if (!netClient.token) {
+    openGate();
+    return;
+  }
+  pendingLogout = true;
+  openGate();
+};
 
 function openOnline(): void {
   paused = true;
@@ -966,7 +1011,7 @@ requestAnimationFrame(frame);
 
 void waitForFirstTouch(boot).then((r) => {
   if (r.audio) sound.attach(r.audio);
-  openMenu();
+  openGate();
 });
 
 // E2E·디버그용

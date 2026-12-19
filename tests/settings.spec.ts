@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enter } from './helpers/login';
 
 /** 범위 입력에 값을 넣는다(터치로 막대를 끄는 것과 같은 input 이벤트) */
 async function setSlider(page: Page, key: string, value: number): Promise<void> {
@@ -14,7 +15,7 @@ test('설정: 감도·조준선·소리를 바꾸면 바로 적용되고 다시 
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.locator('#boot').tap();
+  await enter(page);
   await page.locator('.menu-settings').tap();
   await expect(page.locator('#settings')).toBeVisible();
 
@@ -45,7 +46,7 @@ test('설정: 감도·조준선·소리를 바꾸면 바로 적용되고 다시 
 
   // 다시 켜도 남는다
   await page.reload();
-  await page.locator('#boot').tap();
+  await enter(page);
   await page.locator('.menu-settings').tap();
   await expect(page.locator('.set-row[data-key="sensX"] .set-value')).toHaveText('0.35');
   await expect(page.locator('.set-row[data-key="aimAssist"] .set-switch')).not.toHaveClass(/on/);
@@ -58,7 +59,7 @@ test('설정: 감도·조준선·소리를 바꾸면 바로 적용되고 다시 
 test('경기 중 톱니 → 버튼 배치 편집: 끌어 옮기고 크기를 바꿔 저장하면 그 자리에서 눌린다 (F2-11)', async ({ page }) => {
   test.setTimeout(90_000);
   await page.goto('/');
-  await page.locator('#boot').tap();
+  await enter(page);
   await page.locator('.menu-item[data-choice="practice"]').tap();
   await page.locator('.settings-btn').tap();
   await page.locator('.set-tab[data-tab="buttons"]').tap();

@@ -1,4 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { enter } from './helpers/login';
 
 interface Pt { x: number; y: number; id: number }
 
@@ -32,7 +33,7 @@ test('발사 버튼으로 허수아비를 쏘면 피해·명중 표시·탄약�
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.locator('#boot').tap();
+  await enter(page);
   await page.locator('.menu-item[data-choice="practice"]').tap();
   const cdp = await page.context().newCDPSession(page);
   await aimAtFirstDummy(page);
@@ -56,7 +57,7 @@ test('발사 버튼으로 허수아비를 쏘면 피해·명중 표시·탄약�
 test('조준 버튼: 소총은 화면 전체 줌(빨간 점), SMG는 없음, 롱샷은 원형 스코프 2단', async ({ page }) => {
   test.setTimeout(90_000); // 화면 없는 브라우저는 저격 스코프 그리기가 느리다
   await page.goto('/');
-  await page.locator('#boot').tap();
+  await enter(page);
   await page.locator('.menu-item[data-choice="practice"]').tap();
   const cdp = await page.context().newCDPSession(page);
   // 연습장 기본 무기 랜서(소총)
@@ -88,7 +89,7 @@ test('조준 버튼: 소총은 화면 전체 줌(빨간 점), SMG는 없음, 롱
 
 test('아래 무기 칸: 누르면 바로 그 무기, 투척물을 들면 발사 버튼이 누르면 궤적·떼면 던지기', async ({ page }) => {
   await page.goto('/');
-  await page.locator('#boot').tap();
+  await enter(page);
   await page.locator('.menu-item[data-choice="practice"]').tap();
   // 버튼 정리: 교체·투척·변경 버튼은 없다
   await expect(page.locator('.btn-swap, .btn-throw, .btn-throwCycle')).toHaveCount(0);

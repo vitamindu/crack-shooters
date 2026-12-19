@@ -1,4 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { enter } from './helpers/login';
 
 async function touch(cdp: CDPSession, type: 'touchStart' | 'touchEnd', x = 0, y = 0): Promise<void> {
   await cdp.send('Input.dispatchTouchEvent', {
@@ -9,7 +10,7 @@ async function touch(cdp: CDPSession, type: 'touchStart' | 'touchEnd', x = 0, y 
 
 async function start(page: Page, choice: string, size = '5'): Promise<void> {
   await page.goto('/');
-  await page.locator('#boot').tap();
+  await enter(page);
   await page.locator(`.menu-chip[data-size="${size}"]`).tap();
   await page.locator(`.menu-item[data-choice="${choice}"]`).tap();
   await expect(page.locator('#menu')).toBeHidden();

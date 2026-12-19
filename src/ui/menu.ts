@@ -50,6 +50,9 @@ export class Menu {
   /** 설정 화면 열기(§F-2 F2-2) */
   readonly settingsButton: HTMLDivElement;
   private onPick: (c: MenuChoice, o: MenuOptions) => void = () => undefined;
+  private readonly accountName: HTMLSpanElement;
+  /** 로그아웃을 누르면 */
+  onLogout: () => void = () => undefined;
   readonly options: MenuOptions = load();
 
   constructor(title: string) {
@@ -126,6 +129,21 @@ export class Menu {
       <span class="lobby-ver-tag">v${GAME_VERSION}</span>
     `;
 
+    // 로그인한 계정(게임은 로그인해야 할 수 있다)
+    const account = document.createElement('div');
+    account.className = 'lobby-account';
+    this.accountName = document.createElement('span');
+    this.accountName.className = 'lobby-account-name';
+    const out = document.createElement('div');
+    out.className = 'lobby-logout';
+    out.textContent = '로그아웃';
+    out.addEventListener('pointerup', (e) => {
+      e.stopPropagation();
+      this.onLogout();
+    });
+    account.append(this.accountName, out);
+    this.headerRightSlot.prepend(account);
+
     this.root.append(rail, this.headerRightSlot);
     document.body.appendChild(this.root);
   }
@@ -161,6 +179,10 @@ export class Menu {
     }
     row.appendChild(group);
     parent.appendChild(row);
+  }
+
+  setAccount(nickname: string): void {
+    this.accountName.textContent = nickname;
   }
 
   show(onPick: (c: MenuChoice, o: MenuOptions) => void): void {

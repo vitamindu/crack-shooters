@@ -37,6 +37,13 @@ export class OnlineScreen {
   private readonly root: HTMLDivElement;
   private readonly statusEl: HTMLDivElement;
   private readonly logoutBtn: HTMLDivElement;
+  private readonly backBtn: HTMLDivElement;
+  private readonly titleEl: HTMLDivElement;
+  /** 게임 시작 전 로그인 화면(이때는 메뉴로 돌아갈 수 없다) */
+  private gate = false;
+  /** 저장된 로그인으로 자동 로그인을 확인하는 중 */
+  private checking = false;
+  private loggedIn = false;
   private readonly loginBox: HTMLDivElement;
   private readonly mainBox: HTMLDivElement;
   private readonly err: HTMLDivElement;
@@ -68,9 +75,9 @@ export class OnlineScreen {
     this.root = el(document.body, 'div', 'hidden');
     this.root.id = 'online';
     const top = el(this.root, 'div', 'on-top');
-    const back = el(top, 'div', 'on-btn', '← 메뉴');
-    tap(back, onBack);
-    el(top, 'div', 'on-title', '온라인');
+    this.backBtn = el(top, 'div', 'on-btn', '← 메뉴');
+    tap(this.backBtn, onBack);
+    this.titleEl = el(top, 'div', 'on-title', '온라인');
     this.statusEl = el(top, 'div', 'on-status');
     this.logoutBtn = el(top, 'div', 'on-btn on-logout', '로그아웃');
     tap(this.logoutBtn, () => this.net.logout());
@@ -168,10 +175,25 @@ export class OnlineScreen {
   }
 
   setSession(loggedIn: boolean): void {
-    this.loginBox.classList.toggle('hidden', loggedIn);
-    this.mainBox.classList.toggle('hidden', !loggedIn);
-    this.logoutBtn.classList.toggle('hidden', !loggedIn);
+    this.loggedIn = loggedIn;
+    this.checking = false;
     if (!loggedIn) this.state = null;
+    this.layout();
+  }
+
+  /** 게임 시작 전 로그인 화면으로 쓴다(뒤로 가기 없음, 로그인되면 바깥에서 메뉴로 넘긴다) */
+  setGate(on: boolean, checking = false): void {
+    this.gate = on;
+    this.checking = on && checking;
+    this.titleEl.textContent = on ? '로그인' : '온라인';
+    this.layout();
+  }
+
+  private layout(): void {
+    this.backBtn.classList.toggle('hidden', this.gate);
+    this.loginBox.classList.toggle('hidden', this.loggedIn || this.checking);
+    this.mainBox.classList.toggle('hidden', !this.loggedIn || this.gate);
+    this.logoutBtn.classList.toggle('hidden', !this.loggedIn || this.gate);
   }
 
   error(text: string | null): void {

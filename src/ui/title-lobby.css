@@ -411,3 +411,28 @@
   align-self: flex-start;
 }
 #menu .menu-settings svg { width: 18px; height: 18px; }
+
+/* 로그인한 계정 + 로그아웃 */
+.lobby-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px 3px 12px;
+  background: rgb(10 14 22 / 62%);
+  border-left: 2px solid #3d7bea;
+  color: #ece8e1;
+  letter-spacing: 0;
+  font-family: system-ui, sans-serif;
+  font-size: 15px;
+  pointer-events: auto;
+}
+
+.lobby-logout {
+  padding: 6px 12px;
+  border: 1px solid rgb(236 232 225 / 30%);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lobby-logout:active { background: rgb(255 255 255 / 20%); }

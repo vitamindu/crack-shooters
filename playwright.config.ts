@@ -5,6 +5,8 @@ export default defineConfig({
   testDir: 'tests',
   testMatch: '*.spec.ts',
   workers: 1,
+  // 헤드리스는 3~7 FPS라 느리다. 첫 테스트는 서버 연결·로그인도 기다린다
+  timeout: 60_000,
   reporter: 'list',
   use: {
     baseURL: 'http://localhost:4173',

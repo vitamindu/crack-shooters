@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enter } from './helpers/login';
 
 async function startBomb(page: Page): Promise<void> {
   await page.goto('/');
-  await page.locator('#boot').tap();
+  await enter(page);
   await expect(page.locator('#menu')).toBeVisible();
   await page.locator('.menu-chip[data-size="1"]').tap();
   await page.locator('.menu-item[data-choice="bomb-attack"]').tap();
