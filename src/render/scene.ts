@@ -16,7 +16,10 @@ export interface GameView {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   resize(width: number, height: number): void;
-  render(pose: CameraPose): void;
+  /** 카메라만 옮긴다(이펙트가 카메라 위치를 쓰기 전에 부른다) */
+  setPose(pose: CameraPose, fovY: number): void;
+  /** 월드를 그리고, overlay(1인칭 무기)를 깊이를 비운 뒤 덧그린다 */
+  render(overlay?: { scene: THREE.Scene; camera: THREE.Camera }): void;
 }
 
 export function createGameView(canvas: HTMLCanvasElement, map: MapData): GameView {
@@ -48,10 +51,23 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData): GameVie
       camera.aspect = width / Math.max(1, height);
       camera.updateProjectionMatrix();
     },
-    render(pose) {
+    setPose(pose, fovY) {
       camera.position.set(pose.x, pose.y, pose.z);
       camera.rotation.set(pose.pitch, pose.yaw, 0);
+      if (camera.fov !== fovY) {
+        camera.fov = fovY;
+        camera.updateProjectionMatrix();
+      }
+      camera.updateMatrixWorld();
+    },
+    render(overlay) {
+      renderer.autoClear = true;
       renderer.render(scene, camera);
+      if (overlay) {
+        renderer.autoClear = false;
+        renderer.clearDepth();
+        renderer.render(overlay.scene, overlay.camera);
+      }
     },
   };
 }

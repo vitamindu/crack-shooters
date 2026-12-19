@@ -1,14 +1,15 @@
 /**
- * 터치 조작(멀티터치): 왼쪽 아래 떠다니는 조이스틱, 오른쪽 절반 시점 드래그, 점프·앉기 버튼.
+ * 터치 조작(멀티터치): 왼쪽 아래 떠다니는 조이스틱, 오른쪽 절반 시점 드래그, 버튼들.
  * 모든 포인터를 한 곳에서 받아 설계 좌표(1280×800)로 바꿔 판정한다.
+ * 발사 버튼을 누른 채 드래그하면 시점도 움직인다(E1-4).
  */
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from '../config';
-import { BUTTONS, JOYSTICK, LOOK } from '../data/controls';
+import { BUTTONS, JOYSTICK, LOOK, type ButtonId } from '../data/controls';
 import { clampPitch } from '../game/player';
 import type { DesignFit } from './layout';
 
 const DEG = Math.PI / 180;
-type ButtonId = keyof typeof BUTTONS;
+const BUTTON_IDS = Object.keys(BUTTONS) as ButtonId[];
 
 export class TouchControls {
   yaw = 0;
@@ -16,30 +17,29 @@ export class TouchControls {
   moveX = 0;
   moveY = 0;
   crouch = false;
-  private jumpQueued = false;
+  /** 스코프 중 시점 감도 배율(시야각 비율) */
+  lookScale = 1;
+
+  private pressedSinceTick = new Set<ButtonId>();
+  private held = new Map<number, ButtonId>();
+  private hidden = new Set<ButtonId>();
 
   private joyId: number | null = null;
   private joyOrigin = { x: 0, y: 0 };
   private lookId: number | null = null;
   private lookLast = { x: 0, y: 0 };
-  private buttonPointers = new Map<number, ButtonId>();
 
   private readonly joyBase: HTMLDivElement;
   private readonly joyKnob: HTMLDivElement;
-  private readonly buttons: Record<ButtonId, HTMLDivElement>;
+  readonly buttons: Record<ButtonId, HTMLDivElement>;
 
-  constructor(
-    target: HTMLElement,
-    hud: HTMLElement,
-    private readonly getFit: () => DesignFit,
-  ) {
+  constructor(target: HTMLElement, hud: HTMLElement, private readonly getFit: () => DesignFit) {
     this.joyBase = div(hud, 'joy-base');
     this.joyKnob = div(this.joyBase, 'joy-knob');
     this.joyBase.style.width = this.joyBase.style.height = `${JOYSTICK.radius * 2}px`;
-    this.buttons = {
-      jump: this.makeButton(hud, 'jump', '점프'),
-      crouch: this.makeButton(hud, 'crouch', '앉기'),
-    };
+    const buttons = {} as Record<ButtonId, HTMLDivElement>;
+    for (const id of BUTTON_IDS) buttons[id] = this.makeButton(hud, id);
+    this.buttons = buttons;
     target.addEventListener('pointerdown', this.onDown);
     target.addEventListener('pointermove', this.onMove);
     target.addEventListener('pointerup', this.onUp);
@@ -47,11 +47,24 @@ export class TouchControls {
     target.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
-  /** 점프는 누른 순간 한 번만 전달한다 */
-  takeJump(): boolean {
-    const j = this.jumpQueued;
-    this.jumpQueued = false;
-    return j;
+  /** 버튼이 지금 눌려 있는가 */
+  isHeld(id: ButtonId): boolean {
+    for (const b of this.held.values()) if (b === id) return true;
+    return false;
+  }
+
+  /** 지난 틱 이후 눌린 적이 있는가(한 번 읽으면 지워진다) */
+  takePressed(id: ButtonId): boolean {
+    const had = this.pressedSinceTick.has(id);
+    this.pressedSinceTick.delete(id);
+    return had;
+  }
+
+  /** 누르고 있거나, 지난 틱 사이에 잠깐 눌렀다 뗀 경우도 한 틱은 누른 것으로 본다(짧은 탭을 놓치지 않게) */
+  heldForTick(...ids: ButtonId[]): boolean {
+    let any = false;
+    for (const id of ids) if (this.takePressed(id) || this.isHeld(id)) any = true;
+    return any;
   }
 
   setView(yaw: number, pitch: number): void {
@@ -59,19 +72,30 @@ export class TouchControls {
     this.pitch = pitch;
   }
 
+  setButtonVisible(id: ButtonId, visible: boolean): void {
+    if (visible) this.hidden.delete(id);
+    else this.hidden.add(id);
+    this.buttons[id].classList.toggle('hidden', !visible);
+  }
+
+  setLabel(id: ButtonId, text: string): void {
+    if (this.buttons[id].textContent !== text) this.buttons[id].textContent = text;
+  }
+
   /** 죽거나 다시 시작할 때 입력을 비운다 */
   reset(): void {
     this.endJoystick();
     this.lookId = null;
     this.crouch = false;
-    this.jumpQueued = false;
+    this.held.clear();
+    this.pressedSinceTick.clear();
     this.refreshButtons();
   }
 
-  private makeButton(hud: HTMLElement, id: ButtonId, label: string): HTMLDivElement {
+  private makeButton(hud: HTMLElement, id: ButtonId): HTMLDivElement {
     const b = BUTTONS[id];
     const el = div(hud, `touch-btn btn-${id}`);
-    el.textContent = label;
+    el.textContent = b.label;
     el.style.left = `${b.x - b.r}px`;
     el.style.top = `${b.y - b.r}px`;
     el.style.width = el.style.height = `${b.r * 2}px`;
@@ -84,7 +108,8 @@ export class TouchControls {
   }
 
   private hitButton(p: { x: number; y: number }): ButtonId | null {
-    for (const id of Object.keys(BUTTONS) as ButtonId[]) {
+    for (const id of BUTTON_IDS) {
+      if (this.hidden.has(id)) continue;
       const b = BUTTONS[id];
       if (Math.hypot(p.x - b.x, p.y - b.y) <= b.r) return id;
     }
@@ -96,9 +121,14 @@ export class TouchControls {
     const p = this.toDesign(e);
     const btn = this.hitButton(p);
     if (btn) {
-      this.buttonPointers.set(e.pointerId, btn);
-      if (btn === 'jump') this.jumpQueued = true;
+      this.held.set(e.pointerId, btn);
+      this.pressedSinceTick.add(btn);
       if (btn === 'crouch') this.crouch = !this.crouch;
+      // 발사 버튼은 누른 채 끌면 시점도 움직인다
+      if ((btn === 'fire' || btn === 'fire2') && this.lookId === null) {
+        this.lookId = e.pointerId;
+        this.lookLast = p;
+      }
       this.refreshButtons();
       return;
     }
@@ -130,10 +160,11 @@ export class TouchControls {
       this.moveX = dx / JOYSTICK.radius;
       this.moveY = -dy / JOYSTICK.radius;
       this.setKnob(dx, dy);
-    } else if (e.pointerId === this.lookId) {
+    }
+    if (e.pointerId === this.lookId) {
       const p = this.toDesign(e);
-      this.yaw -= (p.x - this.lookLast.x) * LOOK.sensitivityX * DEG;
-      this.pitch = clampPitch(this.pitch - (p.y - this.lookLast.y) * LOOK.sensitivityY * DEG);
+      this.yaw -= (p.x - this.lookLast.x) * LOOK.sensitivityX * DEG * this.lookScale;
+      this.pitch = clampPitch(this.pitch - (p.y - this.lookLast.y) * LOOK.sensitivityY * DEG * this.lookScale);
       this.lookLast = p;
     }
   };
@@ -141,7 +172,7 @@ export class TouchControls {
   private onUp = (e: PointerEvent): void => {
     if (e.pointerId === this.joyId) this.endJoystick();
     if (e.pointerId === this.lookId) this.lookId = null;
-    if (this.buttonPointers.delete(e.pointerId)) this.refreshButtons();
+    if (this.held.delete(e.pointerId)) this.refreshButtons();
   };
 
   private endJoystick(): void {
@@ -156,9 +187,7 @@ export class TouchControls {
   }
 
   private refreshButtons(): void {
-    const held = new Set(this.buttonPointers.values());
-    this.buttons.jump.classList.toggle('pressed', held.has('jump'));
-    this.buttons.crouch.classList.toggle('pressed', held.has('crouch'));
+    for (const id of BUTTON_IDS) this.buttons[id].classList.toggle('pressed', this.isHeld(id));
     this.buttons.crouch.classList.toggle('on', this.crouch);
   }
 }

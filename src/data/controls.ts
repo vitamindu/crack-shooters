@@ -23,6 +23,15 @@ export const JOYSTICK = {
 
 /** 버튼 기본 배치(설계 좌표, 중심과 반지름). 크기·위치 조절은 7단계 */
 export const BUTTONS = {
-  jump: { x: 1150, y: 620, r: 60 },
-  crouch: { x: 1020, y: 700, r: 48 },
+  fire: { x: 1110, y: 500, r: 72, label: '발사' },
+  /** 왼손 보조 발사(E1-3) */
+  fire2: { x: 150, y: 300, r: 46, label: '발사' },
+  jump: { x: 1200, y: 660, r: 52, label: '점프' },
+  crouch: { x: 1060, y: 705, r: 44, label: '앉기' },
+  reload: { x: 1222, y: 388, r: 38, label: '장전' },
+  swap: { x: 1105, y: 335, r: 38, label: '교체' },
+  scope: { x: 985, y: 585, r: 38, label: '조준' },
+  throw: { x: 975, y: 425, r: 42, label: '투척' },
+  throwCycle: { x: 900, y: 395, r: 28, label: '변경' },
 } as const;
+export type ButtonId = keyof typeof BUTTONS;

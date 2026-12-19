@@ -18,6 +18,7 @@ const STYLES: Record<MaterialKey, MatStyle> = {
   concrete: { base: '#a7a59f', line: '#8b8983', noise: 12, tileSize: 2, pattern: 'tiles' },
   trim: { base: '#5d6670', line: '#48505a', noise: 6, tileSize: 1, pattern: 'stripes' },
   metal: { base: '#c9ced4', line: '#8f969e', noise: 4, tileSize: 1, pattern: 'plain' },
+  plank: { base: '#a27a4c', line: '#6e4e2c', noise: 12, tileSize: 1, pattern: 'stripes' },
 };
 
 function makeCanvas(style: MatStyle, seed: number): HTMLCanvasElement {

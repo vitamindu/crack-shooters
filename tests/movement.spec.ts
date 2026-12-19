@@ -45,7 +45,7 @@ test('터치: 조이스틱 이동 + 시점 드래그 + 점프를 동시에(멀�
   await touch(cdp, 'touchEnd', [joyUp]);
 
   // 세 번째 손가락: 점프 버튼
-  const jump = { x: 1150, y: 620, id: 3 };
+  const jump = { x: 1200, y: 660, id: 3 };
   await touch(cdp, 'touchStart', [joyUp, jump]);
   await page.waitForTimeout(150);
   const air = await state(page);
@@ -54,7 +54,7 @@ test('터치: 조이스틱 이동 + 시점 드래그 + 점프를 동시에(멀�
   await touch(cdp, 'touchEnd', []);
 
   // 앉기 버튼은 토글
-  const crouch = { x: 1020, y: 700, id: 4 };
+  const crouch = { x: 1060, y: 705, id: 4 };
   await touch(cdp, 'touchStart', [crouch]);
   await touch(cdp, 'touchEnd', []);
   await page.waitForTimeout(100);

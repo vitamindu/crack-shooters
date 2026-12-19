@@ -1,0 +1,159 @@
+/** HUD: 탄약, 명중 표시, 피해 숫자, 조준점 퍼짐, 스코프, 섬광, 연습용 무기 선택 창 */
+import { DESIGN_HEIGHT } from '../config';
+import { DUMMY } from '../data/practice';
+import { WEAPONS, WEAPON_ORDER, type WeaponClass, type WeaponId } from '../data/weapons';
+import type { DesignFit } from './layout';
+
+const CLASS_NAME: Record<WeaponClass, string> = {
+  pistol: '권총', rifle: '소총', smg: 'SMG', sniper: '저격', shotgun: '샷건', knife: '근접',
+};
+
+/** 화면 효과 시간(화면 전용) */
+const HITMARK_TIME = 0.18;
+
+function div(parent: HTMLElement, className: string, text = ''): HTMLDivElement {
+  const el = document.createElement('div');
+  el.className = className;
+  if (text) el.textContent = text;
+  parent.appendChild(el);
+  return el;
+}
+
+interface FloatNum {
+  el: HTMLDivElement;
+  x: number;
+  y: number;
+  left: number;
+}
+
+export class Hud {
+  private ammoMain: HTMLDivElement;
+  private ammoReserve: HTMLDivElement;
+  private weaponName: HTMLDivElement;
+  private reloadLabel: HTMLDivElement;
+  private crossLines: HTMLDivElement[];
+  private crosshair: HTMLDivElement;
+  private hitmark: HTMLDivElement;
+  private hitLeft = 0;
+  private scope: HTMLDivElement;
+  private flash: HTMLDivElement;
+  private nums: FloatNum[] = [];
+  private numLayer: HTMLDivElement;
+  private panel: HTMLDivElement;
+
+  constructor(private readonly root: HTMLElement, onSelectWeapon: (id: WeaponId) => void) {
+    this.scope = div(document.body, 'scope-overlay hidden');
+    div(this.scope, 'scope-line scope-h');
+    div(this.scope, 'scope-line scope-v');
+    this.flash = div(document.body, 'flash-overlay');
+    // 스코프·섬광은 HUD보다 아래, 입력층보다 위에 둔다
+    const input = document.getElementById('input');
+    if (input) {
+      document.body.insertBefore(this.scope, input);
+      document.body.insertBefore(this.flash, input);
+    }
+
+    const ammo = div(root, 'hud-ammo');
+    this.ammoMain = div(ammo, 'ammo-main', '0');
+    this.ammoReserve = div(ammo, 'ammo-reserve', '/ 0');
+    this.weaponName = div(root, 'hud-weapon');
+    this.reloadLabel = div(root, 'hud-reload hidden', '재장전');
+
+    const old = root.querySelector('.crosshair');
+    old?.remove();
+    this.crosshair = div(root, 'crosshair2');
+    this.crossLines = ['l', 'r', 't', 'b'].map((k) => div(this.crosshair, `cl cl-${k}`));
+    this.hitmark = div(root, 'hitmark hidden');
+    div(this.hitmark, 'hm hm-a');
+    div(this.hitmark, 'hm hm-b');
+    this.numLayer = div(root, 'num-layer');
+
+    const btn = div(root, 'weapon-menu-btn', '무기 선택');
+    this.panel = div(root, 'weapon-panel hidden');
+    div(this.panel, 'weapon-panel-title', '연습용 무기 선택');
+    const grid = div(this.panel, 'weapon-grid');
+    for (const id of WEAPON_ORDER) {
+      const w = WEAPONS[id];
+      const b = div(grid, 'weapon-choice');
+      b.dataset.weapon = id;
+      div(b, 'wc-name', w.name);
+      div(b, 'wc-class', CLASS_NAME[w.cls]);
+      b.addEventListener('pointerup', (e) => {
+        e.stopPropagation();
+        onSelectWeapon(id);
+        this.panel.classList.add('hidden');
+      });
+    }
+    const close = div(this.panel, 'weapon-close', '닫기');
+    close.addEventListener('pointerup', () => this.panel.classList.add('hidden'));
+    btn.addEventListener('pointerup', () => this.panel.classList.toggle('hidden'));
+  }
+
+  setWeapon(id: WeaponId, mag: number, reserve: number, reloading: boolean): void {
+    const def = WEAPONS[id];
+    const melee = def.cls === 'knife';
+    this.ammoMain.textContent = melee ? '-' : String(mag);
+    this.ammoReserve.textContent = melee ? '' : `/ ${reserve}`;
+    this.ammoMain.classList.toggle('low', !melee && mag <= Math.ceil(def.magSize * 0.25));
+    this.weaponName.textContent = def.name;
+    this.reloadLabel.classList.toggle('hidden', !reloading);
+  }
+
+  /** 퍼짐(도)과 시야각으로 조준점 간격을 맞춘다 */
+  setSpread(spreadDeg: number, fovY: number, visible: boolean): void {
+    const gap = Math.max(4, (Math.tan((spreadDeg * Math.PI) / 180) / Math.tan((fovY * Math.PI) / 360)) * (DESIGN_HEIGHT / 2));
+    const [l, r, t, b] = this.crossLines as [HTMLDivElement, HTMLDivElement, HTMLDivElement, HTMLDivElement];
+    l.style.transform = `translateX(${-gap}px)`;
+    r.style.transform = `translateX(${gap}px)`;
+    t.style.transform = `translateY(${-gap}px)`;
+    b.style.transform = `translateY(${gap}px)`;
+    this.crosshair.classList.toggle('hidden', !visible);
+  }
+
+  hitMarker(head: boolean, killed: boolean): void {
+    this.hitLeft = HITMARK_TIME;
+    this.hitmark.classList.remove('hidden');
+    this.hitmark.classList.toggle('head', head);
+    this.hitmark.classList.toggle('kill', killed);
+  }
+
+  /** 설계 좌표에 피해 숫자 */
+  damageNumber(x: number, y: number, damage: number, head: boolean): void {
+    const el = div(this.numLayer, head ? 'dmg-num head' : 'dmg-num', String(damage));
+    this.nums.push({ el, x, y, left: DUMMY.damageNumberTime });
+  }
+
+  setScope(on: boolean): void {
+    this.scope.classList.toggle('hidden', !on);
+  }
+
+  setFlash(opacity: number): void {
+    this.flash.style.opacity = opacity.toFixed(3);
+  }
+
+  update(dt: number): void {
+    if (this.hitLeft > 0) {
+      this.hitLeft -= dt;
+      if (this.hitLeft <= 0) this.hitmark.classList.add('hidden');
+    }
+    for (const n of [...this.nums]) {
+      n.left -= dt;
+      const k = n.left / DUMMY.damageNumberTime;
+      n.el.style.transform = `translate(${n.x}px, ${n.y - (1 - k) * 40}px)`;
+      n.el.style.opacity = String(Math.min(1, k * 2));
+      if (n.left <= 0) {
+        n.el.remove();
+        this.nums.splice(this.nums.indexOf(n), 1);
+      }
+    }
+  }
+
+  /** 화면 픽셀 → 설계 좌표 */
+  static toDesign(px: number, py: number, fit: DesignFit): [number, number] {
+    return [(px - fit.offsetX) / fit.scale, (py - fit.offsetY) / fit.scale];
+  }
+
+  get element(): HTMLElement {
+    return this.root;
+  }
+}
