@@ -15,22 +15,22 @@ const CLASS_NAME: Record<WeaponClass, string> = {
 /** 스킨별 소총 ADS 홀로그래픽 레티클 SVG */
 export const ADS_RETICLE_SVG: Record<SkinAdsReticle, string> = {
   default: `<svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" data-reticle="default" aria-hidden="true">
-    <path d="M40 26 A 42 42 0 0 0 40 94" stroke="#111111" stroke-width="2.8" stroke-linecap="round"/>
-    <path d="M80 26 A 42 42 0 0 1 80 94" stroke="#111111" stroke-width="2.8" stroke-linecap="round"/>
-    <path d="M35 36 A 35 35 0 0 0 35 84" stroke="rgba(17,17,17,0.55)" stroke-width="1.4" stroke-linecap="round"/>
-    <path d="M85 36 A 35 35 0 0 1 85 84" stroke="rgba(17,17,17,0.55)" stroke-width="1.4" stroke-linecap="round"/>
-    <line x1="16" y1="60" x2="26" y2="60" stroke="#111111" stroke-width="2.4" stroke-linecap="round"/>
-    <line x1="94" y1="60" x2="104" y2="60" stroke="#111111" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M36 22 A 46 46 0 0 0 36 98" stroke="#111111" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M84 22 A 46 46 0 0 1 84 98" stroke="#111111" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M31 32 A 39 39 0 0 0 31 88" stroke="rgba(17,17,17,0.55)" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M89 32 A 39 39 0 0 1 89 88" stroke="rgba(17,17,17,0.55)" stroke-width="1.3" stroke-linecap="round"/>
+    <line x1="12" y1="60" x2="22" y2="60" stroke="#111111" stroke-width="2.2" stroke-linecap="round"/>
+    <line x1="98" y1="60" x2="108" y2="60" stroke="#111111" stroke-width="2.2" stroke-linecap="round"/>
   </svg>`,
   neon_punk: `<svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" data-reticle="neon_punk" aria-hidden="true">
-    <path d="M42 24 L26 40 L26 80 L42 96" stroke="#f032d2" stroke-width="3" stroke-linecap="square" stroke-linejoin="miter"/>
-    <path d="M78 24 L94 40 L94 80 L78 96" stroke="#2cf2ff" stroke-width="3" stroke-linecap="square" stroke-linejoin="miter"/>
-    <path d="M45 34 L34 45 L34 75 L45 86" stroke="#2cf2ff" stroke-width="1.5" opacity="0.85"/>
-    <path d="M75 34 L86 45 L86 75 L75 86" stroke="#f032d2" stroke-width="1.5" opacity="0.85"/>
-    <line x1="16" y1="60" x2="26" y2="60" stroke="#f0c252" stroke-width="2.6"/>
-    <line x1="94" y1="60" x2="104" y2="60" stroke="#f0c252" stroke-width="2.6"/>
-    <line x1="60" y1="18" x2="60" y2="27" stroke="#f0c252" stroke-width="2.2"/>
-    <line x1="60" y1="93" x2="60" y2="102" stroke="#f0c252" stroke-width="2.2"/>
+    <path d="M38 20 L20 38 L20 82 L38 100" stroke="#f032d2" stroke-width="2.8" stroke-linecap="square" stroke-linejoin="miter"/>
+    <path d="M82 20 L100 38 L100 82 L82 100" stroke="#2cf2ff" stroke-width="2.8" stroke-linecap="square" stroke-linejoin="miter"/>
+    <path d="M41 31 L29 43 L29 77 L41 89" stroke="#2cf2ff" stroke-width="1.4" opacity="0.85"/>
+    <path d="M79 31 L91 43 L91 77 L79 89" stroke="#f032d2" stroke-width="1.4" opacity="0.85"/>
+    <line x1="10" y1="60" x2="20" y2="60" stroke="#f0c252" stroke-width="2.4"/>
+    <line x1="100" y1="60" x2="110" y2="60" stroke="#f0c252" stroke-width="2.4"/>
+    <line x1="60" y1="14" x2="60" y2="23" stroke="#f0c252" stroke-width="2.0"/>
+    <line x1="60" y1="97" x2="60" y2="106" stroke="#f0c252" stroke-width="2.0"/>
   </svg>`,
 };
 
