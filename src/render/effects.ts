@@ -8,8 +8,10 @@ import { buildThrowableMesh } from './models/weapons';
 const MAX_DECALS = 64;
 const TRACER_LIFE = 0.09;
 const EXPLOSION_LIFE = 0.4;
-/** 내 팀 색(H3): 예광 */
+/** 팀 색(H3, 보는 사람 기준): 예광·총구 화염 */
 const ALLY = 0x5b9bff;
+const ENEMY = 0xff5a4a;
+const MUZZLE_LIFE = 0.06;
 
 interface Timed {
   obj: THREE.Object3D;
@@ -27,6 +29,7 @@ export class WorldEffects {
   private smokes = new Map<number, THREE.Group>();
   private trajectory: THREE.Line;
   private decalGeo = new THREE.CircleGeometry(0.045, 8);
+  private flashGeo = new THREE.OctahedronGeometry(0.12, 0);
   private decalMat = new THREE.MeshBasicMaterial({ color: 0x1b1b1b, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   private sparkMat = new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   private smokeMat = new THREE.MeshLambertMaterial({ color: 0xb8bcc0, transparent: true, opacity: 0.9, depthWrite: false });
@@ -40,15 +43,27 @@ export class WorldEffects {
     this.group.add(this.trajectory);
   }
 
-  addTracer(from: THREE.Vector3, to: Vec3): void {
+  addTracer(from: THREE.Vector3, to: Vec3, enemy = false): void {
     const end = new THREE.Vector3(to[0], to[1], to[2]);
     const len = from.distanceTo(end);
     if (len < 0.5) return;
-    const mat = new THREE.MeshBasicMaterial({ color: ALLY, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
+    const mat = new THREE.MeshBasicMaterial({ color: enemy ? ENEMY : ALLY, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, len), mat);
     m.position.copy(from).add(end).multiplyScalar(0.5);
     m.lookAt(end);
     this.add(m, TRACER_LIFE, (k) => (mat.opacity = 0.9 * k));
+  }
+
+  /** 봇 총구 화염(팀 색이 섞인 짧은 빛) */
+  addMuzzleFlash(pos: Vec3, enemy: boolean): void {
+    const mat = new THREE.MeshBasicMaterial({ color: enemy ? 0xffb27a : 0xbfd8ff, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending });
+    const m = new THREE.Mesh(this.flashGeo, mat);
+    m.position.set(pos[0], pos[1], pos[2]);
+    m.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+    this.add(m, MUZZLE_LIFE, (k) => {
+      mat.opacity = k;
+      m.scale.setScalar(0.6 + 0.4 * k);
+    });
   }
 
   addImpact(point: Vec3, normal: Vec3): void {
@@ -96,6 +111,17 @@ export class WorldEffects {
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 8), mat);
     ball.position.set(pos[0], pos[1], pos[2]);
     this.add(ball, 0.25, (k) => (mat.opacity = k));
+  }
+
+  /** 다 쓴 이펙트의 GPU 자원을 돌려준다(같이 쓰는 지오메트리는 남긴다) */
+  private dispose(obj: THREE.Object3D): void {
+    obj.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      if (o.geometry !== this.flashGeo && o.geometry !== this.decalGeo) o.geometry.dispose();
+      const m = o.material;
+      if (Array.isArray(m)) m.forEach((x) => x.dispose());
+      else if (m !== this.decalMat && m !== this.sparkMat && m !== this.smokeMat) m.dispose();
+    });
   }
 
   private add(obj: THREE.Object3D, life: number, update?: (k: number) => void): void {
@@ -153,6 +179,7 @@ export class WorldEffects {
       if (t.life <= 0) {
         this.group.remove(t.obj);
         this.timed.splice(this.timed.indexOf(t), 1);
+        this.dispose(t.obj);
       }
     }
   }

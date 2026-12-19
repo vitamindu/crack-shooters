@@ -5,7 +5,7 @@
 import { HITBOX } from '../data/hitbox';
 import { MELEE, SHOOTING, WEAPONS, damageAt, type HitZone, type WeaponId } from '../data/weapons';
 import type { ThrowableId } from '../data/throwables';
-import { createDummy, damageDummy, rayHitDummy, stepDummy, type Dummy } from './dummies';
+import { createDummy, damageDummy, rayHitDummy, stepDummy, type Body, type Dummy } from './dummies';
 import type { MapData, Vec3, World } from './map';
 import { createPlayer, damagePlayer, eyeHeight, stepPlayer, type PlayerEvent, type PlayerInput, type PlayerState } from './player';
 import { dirFromAngles, rayAabb } from './ray';
@@ -51,7 +51,7 @@ export type GameEvent =
   | { type: 'smokeStart'; smokeId: number; pos: Vec3 }
   | { type: 'smokeEnd'; smokeId: number }
   | { type: 'flash'; id: number; pos: Vec3; duration: number }
-  | { type: 'playerHurt'; damage: number; cause: 'grenade' | 'bomb' }
+  | { type: 'playerHurt'; damage: number; cause: 'grenade' | 'bomb' | 'shot'; from?: Vec3 }
   | { type: 'dummyRespawn'; id: number };
 
 export function createPractice(map: MapData, seed = 1): PracticeState {
@@ -71,18 +71,18 @@ export function createPractice(map: MapData, seed = 1): PracticeState {
   };
 }
 
-export interface TraceResult {
+export interface TraceResult<T extends Body = Body> {
   t: number;
   normal: Vec3 | null;
-  target: { dummy: Dummy; zone: HitZone } | null;
+  target: { body: T; zone: HitZone } | null;
   penetrated: boolean;
   holes: { t: number; normal: Vec3 }[];
 }
 
-/** 히트스캔 한 줄: 얇은 벽은 최대 N개 관통, 두꺼운 벽에서 멈춘다. 가장 가까운 허수아비 하나만 맞는다 */
-export function traceRay(
-  world: World, dummies: readonly Dummy[], ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, range: number,
-): TraceResult {
+/** 히트스캔 한 줄: 얇은 벽은 최대 N개 관통, 두꺼운 벽에서 멈춘다. 가장 가까운 몸 하나만 맞는다 */
+export function traceRay<T extends Body>(
+  world: World, targets: readonly T[], ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, range: number,
+): TraceResult<T> {
   const hits: { tIn: number; normal: Vec3; thin: boolean }[] = [];
   for (const b of world.boxes) {
     const h = rayAabb(ox, oy, oz, dx, dy, dz, b, range);
@@ -105,13 +105,13 @@ export function traceRay(
     stopNormal = h.normal;
     break;
   }
-  let target: TraceResult['target'] = null;
+  let target: TraceResult<T>['target'] = null;
   let targetT = stopT;
-  for (const d of dummies) {
+  for (const d of targets) {
     const r = rayHitDummy(d, ox, oy, oz, dx, dy, dz, targetT);
     if (r && r.t < targetT) {
       targetT = r.t;
-      target = { dummy: d, zone: r.zone };
+      target = { body: d, zone: r.zone };
     }
   }
   if (target) {
@@ -124,10 +124,10 @@ export function traceRay(
  * 칼 판정: 조준선 + 둘레 원뿔(MELEE). 가운데 줄이 맞으면 그것, 아니면 가장 가까이 맞은 줄.
  * 벽을 관통한 대상은 맞지 않는다.
  */
-export function meleeTrace(
-  world: World, dummies: readonly Dummy[], ex: number, ey: number, ez: number, yaw: number, pitch: number, range: number,
-): { dummy: Dummy; zone: HitZone; t: number; point: Vec3 } | null {
-  let best: { dummy: Dummy; zone: HitZone; t: number; point: Vec3 } | null = null;
+export function meleeTrace<T extends Body>(
+  world: World, targets: readonly T[], ex: number, ey: number, ez: number, yaw: number, pitch: number, range: number,
+): { body: T; zone: HitZone; t: number; point: Vec3 } | null {
+  let best: { body: T; zone: HitZone; t: number; point: Vec3 } | null = null;
   for (let i = 0; i <= MELEE.rays; i++) {
     let ry = yaw;
     let rp = pitch;
@@ -137,10 +137,10 @@ export function meleeTrace(
       rp += MELEE.coneDeg * DEG * Math.sin(th);
     }
     const [dx, dy, dz] = dirFromAngles(ry, rp);
-    const tr = traceRay(world, dummies, ex, ey, ez, dx, dy, dz, range);
+    const tr = traceRay(world, targets, ex, ey, ez, dx, dy, dz, range);
     if (!tr.target || tr.penetrated) continue;
-    if (i === 0) return { dummy: tr.target.dummy, zone: tr.target.zone, t: tr.t, point: point(ex, ey, ez, dx, dy, dz, tr.t) };
-    if (!best || tr.t < best.t) best = { dummy: tr.target.dummy, zone: tr.target.zone, t: tr.t, point: point(ex, ey, ez, dx, dy, dz, tr.t) };
+    if (i === 0) return { body: tr.target.body, zone: tr.target.zone, t: tr.t, point: point(ex, ey, ez, dx, dy, dz, tr.t) };
+    if (!best || tr.t < best.t) best = { body: tr.target.body, zone: tr.target.zone, t: tr.t, point: point(ex, ey, ez, dx, dy, dz, tr.t) };
   }
   return best;
 }
@@ -154,6 +154,83 @@ function sampleCone(rng: Rng, yaw: number, pitch: number, spreadDeg: number): [n
   const r = spreadDeg * DEG * Math.sqrt(rng.next());
   const th = rng.next() * Math.PI * 2;
   return dirFromAngles(yaw + r * Math.cos(th), pitch + r * Math.sin(th));
+}
+
+export interface BodyHit<T extends Body> {
+  body: T;
+  damage: number;
+  zone: HitZone;
+  penetrated: boolean;
+  point: Vec3;
+}
+
+/**
+ * 한 번 쏜 판정(산탄 포함): 퍼짐 안에서 방향을 뽑아 광선을 쏘고, 맞은 몸마다 피해를 합친다(부위는 가장 높은 것).
+ * 피해를 실제로 주는 것은 호출한 쪽이 한다.
+ */
+export function resolveFire<T extends Body>(
+  world: World, rng: Rng, targets: readonly T[], ex: number, ey: number, ez: number,
+  a: { weapon: WeaponId; yaw: number; pitch: number; spread: number },
+): { pellets: Pellet[]; hits: BodyHit<T>[] } {
+  const def = WEAPONS[a.weapon];
+  const pellets: Pellet[] = [];
+  const perTarget = new Map<T, BodyHit<T>>();
+  const zoneRank = { head: 2, body: 1, leg: 0 };
+  for (let i = 0; i < def.pellets; i++) {
+    const [dx, dy, dz] = sampleCone(rng, a.yaw, a.pitch, a.spread);
+    const tr = traceRay(world, targets, ex, ey, ez, dx, dy, dz, def.range);
+    const end = point(ex, ey, ez, dx, dy, dz, tr.t);
+    pellets.push({ end, normal: tr.normal, holes: tr.holes.map((h) => ({ point: point(ex, ey, ez, dx, dy, dz, h.t), normal: h.normal })) });
+    if (tr.target) {
+      const dmg = damageAt(def, tr.t, tr.target.zone) * (tr.penetrated ? SHOOTING.penetrationMul : 1);
+      const prev = perTarget.get(tr.target.body);
+      if (prev) {
+        prev.damage += dmg;
+        if (zoneRank[tr.target.zone] > zoneRank[prev.zone]) prev.zone = tr.target.zone;
+      } else {
+        perTarget.set(tr.target.body, { body: tr.target.body, damage: dmg, zone: tr.target.zone, penetrated: tr.penetrated, point: end });
+      }
+    }
+  }
+  const hits = [...perTarget.values()];
+  for (const h of hits) h.damage = Math.round(h.damage);
+  return { pellets, hits };
+}
+
+/** 투척물이 터질 때 호출한 쪽이 할 일(피해·섬광) */
+export interface ThrownHandlers {
+  grenade: (pr: Projectile) => void;
+  flash: (pr: Projectile) => void;
+}
+
+/** 투척물 이동·폭발과 연막 시간. 연습과 경기가 같이 쓴다 */
+export function stepThrown(
+  world: World, st: Pick<PracticeState, 'projectiles' | 'smokes' | 'nextId'>, dt: number, events: GameEvent[], on: ThrownHandlers,
+): void {
+  for (const pr of [...st.projectiles]) {
+    if (moveProjectile(world.boxes, pr, dt)) events.push({ type: 'bounce', id: pr.id, pos: [pr.x, pr.y, pr.z] });
+    pr.fuse -= dt;
+    if (pr.fuse > 0) continue;
+    st.projectiles.splice(st.projectiles.indexOf(pr), 1);
+    const pos: Vec3 = [pr.x, pr.y, pr.z];
+    if (pr.kind === 'grenade') {
+      events.push({ type: 'explode', id: pr.id, pos });
+      on.grenade(pr);
+    } else if (pr.kind === 'smoke') {
+      const sm = createSmoke(st.nextId++, pr.x, pr.y, pr.z);
+      st.smokes.push(sm);
+      events.push({ type: 'smokeStart', smokeId: sm.id, pos });
+    } else {
+      on.flash(pr);
+    }
+  }
+  for (const sm of [...st.smokes]) {
+    sm.left -= dt;
+    if (sm.left <= 0) {
+      st.smokes.splice(st.smokes.indexOf(sm), 1);
+      events.push({ type: 'smokeEnd', smokeId: sm.id });
+    }
+  }
 }
 
 export function stepPractice(world: World, st: PracticeState, input: PracticeInput, dt: number): GameEvent[] {
@@ -171,31 +248,11 @@ export function stepPractice(world: World, st: PracticeState, input: PracticeInp
 
   for (const a of actions) {
     if (a.type === 'fire') {
-      const def = WEAPONS[a.weapon];
-      const pellets: Pellet[] = [];
-      const perTarget = new Map<number, { dummy: Dummy; damage: number; zone: HitZone; penetrated: boolean; point: Vec3 }>();
-      for (let i = 0; i < def.pellets; i++) {
-        const [dx, dy, dz] = sampleCone(st.rng, a.yaw, a.pitch, a.spread);
-        const tr = traceRay(world, st.dummies, ex, ey, ez, dx, dy, dz, def.range);
-        const end = point(ex, ey, ez, dx, dy, dz, tr.t);
-        pellets.push({ end, normal: tr.normal, holes: tr.holes.map((h) => ({ point: point(ex, ey, ez, dx, dy, dz, h.t), normal: h.normal })) });
-        if (tr.target) {
-          const dmg = damageAt(def, tr.t, tr.target.zone) * (tr.penetrated ? SHOOTING.penetrationMul : 1);
-          const prev = perTarget.get(tr.target.dummy.id);
-          const zoneRank = { head: 2, body: 1, leg: 0 };
-          if (prev) {
-            prev.damage += dmg;
-            if (zoneRank[tr.target.zone] > zoneRank[prev.zone]) prev.zone = tr.target.zone;
-          } else {
-            perTarget.set(tr.target.dummy.id, { dummy: tr.target.dummy, damage: dmg, zone: tr.target.zone, penetrated: tr.penetrated, point: end });
-          }
-        }
-      }
+      const { pellets, hits } = resolveFire(world, st.rng, st.dummies, ex, ey, ez, a);
       events.push({ type: 'shot', weapon: a.weapon, origin: [ex, ey, ez], pellets, tracer: a.shotNumber % SHOOTING.tracerEvery === 0 });
-      for (const h of perTarget.values()) {
-        const damage = Math.round(h.damage);
-        const killed = damageDummy(h.dummy, damage);
-        events.push({ type: 'hit', targetId: h.dummy.id, zone: h.zone, damage, killed, penetrated: h.penetrated, point: h.point, source: a.weapon });
+      for (const h of hits) {
+        const killed = damageDummy(h.body, h.damage);
+        events.push({ type: 'hit', targetId: h.body.id, zone: h.zone, damage: h.damage, killed, penetrated: h.penetrated, point: h.point, source: a.weapon });
       }
     } else if (a.type === 'melee') {
       const def = WEAPONS[a.weapon];
@@ -203,8 +260,8 @@ export function stepPractice(world: World, st: PracticeState, input: PracticeInp
       events.push({ type: 'swing', weapon: a.weapon, hit: m !== null });
       if (m) {
         const damage = damageAt(def, m.t, m.zone);
-        const killed = damageDummy(m.dummy, damage);
-        events.push({ type: 'hit', targetId: m.dummy.id, zone: m.zone, damage, killed, penetrated: false, point: m.point, source: a.weapon });
+        const killed = damageDummy(m.body, damage);
+        events.push({ type: 'hit', targetId: m.body.id, zone: m.zone, damage, killed, penetrated: false, point: m.point, source: a.weapon });
       }
     } else if (a.type === 'throwRelease') {
       const id = st.nextId++;
@@ -215,15 +272,8 @@ export function stepPractice(world: World, st: PracticeState, input: PracticeInp
     }
   }
 
-  // 투척물
-  for (const pr of [...st.projectiles]) {
-    if (moveProjectile(world.boxes, pr, dt)) events.push({ type: 'bounce', id: pr.id, pos: [pr.x, pr.y, pr.z] });
-    pr.fuse -= dt;
-    if (pr.fuse > 0) continue;
-    st.projectiles.splice(st.projectiles.indexOf(pr), 1);
-    const pos: Vec3 = [pr.x, pr.y, pr.z];
-    if (pr.kind === 'grenade') {
-      events.push({ type: 'explode', id: pr.id, pos });
+  stepThrown(world, st, dt, events, {
+    grenade: (pr) => {
       for (const d of st.dummies) {
         if (!d.alive) continue;
         const cy = d.y + HITBOX.body.min[1];
@@ -240,28 +290,17 @@ export function stepPractice(world: World, st: PracticeState, input: PracticeInp
           events.push(...damagePlayer(p, dmg, 'grenade'));
         }
       }
-    } else if (pr.kind === 'smoke') {
-      const sm = createSmoke(st.nextId++, pr.x, pr.y, pr.z);
-      st.smokes.push(sm);
-      events.push({ type: 'smokeStart', smokeId: sm.id, pos });
-    } else {
+    },
+    flash: (pr) => {
       const [vx, vy, vz] = dirFromAngles(p.yaw, p.pitch);
       const dur = p.alive ? flashDuration(world.boxes, pr.x, pr.y, pr.z, ex, ey, ez, vx, vy, vz) : 0;
       if (dur > st.flashLeft) {
         st.flashLeft = dur;
         st.flashTotal = dur;
       }
-      events.push({ type: 'flash', id: pr.id, pos, duration: dur });
-    }
-  }
-
-  for (const sm of [...st.smokes]) {
-    sm.left -= dt;
-    if (sm.left <= 0) {
-      st.smokes.splice(st.smokes.indexOf(sm), 1);
-      events.push({ type: 'smokeEnd', smokeId: sm.id });
-    }
-  }
+      events.push({ type: 'flash', id: pr.id, pos: [pr.x, pr.y, pr.z], duration: dur });
+    },
+  });
 
   for (const d of st.dummies) {
     if (stepDummy(d, dt)) events.push({ type: 'dummyRespawn', id: d.id });

@@ -1,13 +1,13 @@
-/** 경기 HUD(3단계): 점수판, 킬피드, 라운드 배너, 설치·해체 진행, 경기 결과 화면. docs/00-spec.md D2-15 */
+/** 경기 HUD(3·4단계): 점수판, 킬피드, 라운드 배너, 설치·해체 진행, 경기 결과 화면. docs/00-spec.md D2-15 */
 import { TDM } from '../data/match';
 import { WEAPONS, type WeaponId } from '../data/weapons';
-import { aliveEnemies, type KillEntry, type MatchState } from '../game/match';
+import { aliveCount, teamCount, type KillEntry, type MatchState } from '../game/match';
 import type { DeathCause } from '../game/player';
 
 const FEED_LIFE = 5;
 const FEED_MAX = 5;
 
-const CAUSE_NAME: Record<DeathCause, string> = { fall: '낙하', grenade: '수류탄', bomb: '폭탄' };
+const CAUSE_NAME: Record<DeathCause, string> = { fall: '낙하', grenade: '수류탄', bomb: '폭탄', shot: '총격' };
 
 function div(parent: HTMLElement, className: string, text = ''): HTMLDivElement {
   const el = document.createElement('div');
@@ -115,8 +115,8 @@ export class MatchHud {
       const side = st.side === 'attack' ? '공격' : '수비';
       const bomb = st.bomb.status === 'carried' ? ' · 폭탄 소지' : st.bomb.status === 'dropped' ? ' · 폭탄 떨어짐' : '';
       this.roundLine.textContent = `라운드 ${st.round} · ${side}${bomb}`;
-      this.pips(this.usPips, st.player.alive ? 1 : 0, 1);
-      this.pips(this.themPips, aliveEnemies(st), st.dummies.length);
+      this.pips(this.usPips, aliveCount(st, 'us'), teamCount(st, 'us'));
+      this.pips(this.themPips, aliveCount(st, 'them'), teamCount(st, 'them'));
     }
 
     for (const f of [...this.feedItems]) {
@@ -138,7 +138,7 @@ export class MatchHud {
     const killer = div(el, `kf-name ${e.killerTeam ?? 'world'}`, e.killer === e.victim ? '' : e.killer);
     if (!killer.textContent) killer.remove();
     div(el, 'kf-weapon', `[${weaponLabel(e.weapon)}${e.head ? ' · 머리' : ''}]`);
-    div(el, `kf-name ${e.victim === '나' ? 'us' : 'them'}`, e.victim);
+    div(el, `kf-name ${e.victimTeam}`, e.victim);
     this.feedItems.push({ el, left: FEED_LIFE });
     while (this.feedItems.length > FEED_MAX) this.feedItems.shift()?.el.remove();
   }

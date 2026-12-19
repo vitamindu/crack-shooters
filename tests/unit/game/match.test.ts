@@ -2,24 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { BOMB_MODE, TDM } from '../../../src/data/match';
 import { WEAPONS } from '../../../src/data/weapons';
 import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
-import { damageDummy } from '../../../src/game/dummies';
 import { damagePlayer, emptyInput } from '../../../src/game/player';
 import {
-  createMatch, matchWorlds, stepMatch, type MatchEvent, type MatchInput, type MatchState,
+  aliveCount, createMatch, matchWorlds, stepMatch, teamCount, type MatchEvent, type MatchInput, type MatchOptions, type MatchState,
 } from '../../../src/game/match';
 import { emptyCombatInput, giveWeapon } from '../../../src/game/weapons';
 import { DT } from './helpers';
 
 const MAP = TWINROOF_MAP;
 const WORLDS = matchWorlds(MAP);
+/** 규칙 테스트: 봇은 가만히 서 있다 */
+const STILL: Partial<MatchOptions> = { teamSize: 1, ai: false };
 
-function run(st: MatchState, seconds: number, input: Partial<MatchInput> = {}): MatchEvent[] {
+function run(st: MatchState, seconds: number, input: Partial<MatchInput> = {}, each?: () => void): MatchEvent[] {
   const out: MatchEvent[] = [];
   const n = Math.round(seconds / DT);
   for (let i = 0; i < n; i++) {
     out.push(...stepMatch(MAP, WORLDS, st, {
       ...emptyInput(), ...emptyCombatInput(), bombHeld: false, yaw: st.player.yaw, pitch: st.player.pitch, ...input,
     }, DT));
+    each?.();
   }
   return out;
 }
@@ -33,11 +35,42 @@ function toLive(st: MatchState): void {
   expect(st.phase).toBe('live');
 }
 
+function plantAt(st: MatchState, x: number, z: number): void {
+  st.bomb.status = 'planted';
+  st.bomb.carrier = null;
+  st.bomb.pos = [x, 0, z];
+  st.bomb.site = x < 0 ? 'A' : 'B';
+  st.bomb.timer = BOMB_MODE.bombTimer;
+  st.phase = 'planted';
+  st.phaseLeft = BOMB_MODE.bombTimer;
+}
+
+function killTeam(st: MatchState, team: 'us' | 'them'): void {
+  for (const b of st.bots) if (b.team === team) damagePlayer(b.p, 1000, 'fall');
+}
+
 const has = (ev: MatchEvent[], type: MatchEvent['type']) => ev.some((e) => e.type === type);
+
+describe('팀 구성 (K-1)', () => {
+  it.each([1, 3, 5])('%d대%d: 우리 팀 빈자리는 봇, 상대는 전원 봇', (n) => {
+    const st = createMatch(MAP, 'bomb', 'attack', 1, { teamSize: n });
+    expect(teamCount(st, 'us')).toBe(n);
+    expect(teamCount(st, 'them')).toBe(n);
+    expect(new Set(st.bots.map((b) => b.id)).size).toBe(st.bots.length);
+    expect(st.bots.every((b) => b.p.alive)).toBe(true);
+  });
+
+  it('공격이면 내가 폭탄을 들고, 수비면 상대 봇 하나가 든다', () => {
+    const a = createMatch(MAP, 'bomb', 'attack', 1, { teamSize: 3 });
+    expect(a.bomb).toMatchObject({ status: 'carried', carrier: 0 });
+    const d = createMatch(MAP, 'bomb', 'defend', 1, { teamSize: 3 });
+    expect(d.bots.find((b) => b.id === d.bomb.carrier)?.team).toBe('them');
+  });
+});
 
 describe('구매 단계 (D2-5)', () => {
   it('장벽이 막고 사격이 안 되며, 끝나면 지나갈 수 있다', () => {
-    const st = createMatch(MAP, 'bomb', 'attack');
+    const st = createMatch(MAP, 'bomb', 'attack', 1, STILL);
     expect(st.phase).toBe('buy');
     const ev = run(st, 3, { moveY: 1, fire: true });
     expect(st.player.z).toBeGreaterThan(18.2);
@@ -46,12 +79,10 @@ describe('구매 단계 (D2-5)', () => {
     expect(has(ev2, 'live')).toBe(true);
     expect(st.player.z).toBeLessThan(17);
   });
-});
 
-describe('수비 스폰 장벽', () => {
   it('구매 단계에는 수비 스폰을 벗어나지 못한다', () => {
     for (const yaw of [Math.PI / 2, -Math.PI / 2]) {
-      const st = createMatch(MAP, 'bomb', 'defend');
+      const st = createMatch(MAP, 'bomb', 'defend', 1, STILL);
       run(st, 4, { moveY: 1, yaw });
       expect(Math.abs(st.player.x)).toBeLessThan(8);
     }
@@ -60,7 +91,7 @@ describe('수비 스폰 장벽', () => {
 
 describe('폭탄 (D2-7)', () => {
   it('지점 안에서 3초 누르면 설치, 40초 뒤 폭발 → 공격 승리', () => {
-    const st = createMatch(MAP, 'bomb', 'attack');
+    const st = createMatch(MAP, 'bomb', 'attack', 1, STILL);
     toLive(st);
     teleport(st, -26, 0, -11);
     run(st, 2.9, { bombHeld: true });
@@ -72,9 +103,8 @@ describe('폭탄 (D2-7)', () => {
     expect(Math.hypot(st.player.x + 26, st.player.z + 11)).toBeLessThan(0.01);
     run(st, 0.05);
     const ev = run(st, 3.05, { bombHeld: true });
-    expect(has(ev, 'planted')).toBe(true);
+    expect(ev.find((e) => e.type === 'planted')).toMatchObject({ site: 'A', by: 0 });
     expect(st.phase).toBe('planted');
-    expect(st.bomb.site).toBe('A');
     teleport(st, 0, 0, 20); // 폭발에서 멀리
     const ev2 = run(st, BOMB_MODE.bombTimer + 0.1);
     expect(has(ev2, 'bombExplode')).toBe(true);
@@ -83,14 +113,14 @@ describe('폭탄 (D2-7)', () => {
   });
 
   it('지점 밖에서는 설치되지 않는다', () => {
-    const st = createMatch(MAP, 'bomb', 'attack');
+    const st = createMatch(MAP, 'bomb', 'attack', 1, STILL);
     toLive(st);
     run(st, 4, { bombHeld: true });
     expect(st.bomb.status).toBe('carried');
   });
 
-  it('폭발은 가까운 대상을 죽이고 벽 뒤는 지킨다', () => {
-    const st = createMatch(MAP, 'bomb', 'attack');
+  it('폭발은 가까운 대상을 죽인다', () => {
+    const st = createMatch(MAP, 'bomb', 'attack', 1, STILL);
     toLive(st);
     teleport(st, -26, 0, -11);
     run(st, 3.05, { bombHeld: true });
@@ -99,96 +129,141 @@ describe('폭탄 (D2-7)', () => {
     expect(st.player.alive).toBe(false); // 폭탄 옆
   });
 
-  it('수비: 20초에 임시 설치, 5초 해체 → 수비 승리. 떼면 처음부터', () => {
-    const st = createMatch(MAP, 'bomb', 'defend');
+  it('수비: 5초 해체 → 수비 승리. 떼면 처음부터', () => {
+    const st = createMatch(MAP, 'bomb', 'defend', 1, STILL);
     toLive(st);
-    const ev = run(st, BOMB_MODE.soloAutoPlantAt + 0.05);
-    expect(has(ev, 'planted')).toBe(true);
-    const [bx, by, bz] = st.bomb.pos;
-    teleport(st, bx + 0.5, by, bz);
+    plantAt(st, -26, -11);
+    teleport(st, -25.5, 0, -11);
     run(st, 4.5, { bombHeld: true });
     expect(st.bomb.status).toBe('planted');
     run(st, 0.05);
     expect(st.bomb.defuseProgress).toBe(0);
     const ev2 = run(st, 5.05, { bombHeld: true });
-    expect(has(ev2, 'defused')).toBe(true);
+    expect(ev2.find((e) => e.type === 'defused')).toMatchObject({ by: 0 });
     expect(ev2.find((e) => e.type === 'roundEnd')).toMatchObject({ winner: 'us', reason: 'defuse' });
   });
 
   it('설치 후에는 공격팀이 전멸해도 해체해야 이긴다', () => {
-    const st = createMatch(MAP, 'bomb', 'defend');
+    const st = createMatch(MAP, 'bomb', 'defend', 1, STILL);
     toLive(st);
-    run(st, BOMB_MODE.soloAutoPlantAt + 0.05);
-    for (const d of st.dummies) damageDummy(d, 1000);
+    plantAt(st, -26, -11);
+    killTeam(st, 'them');
     run(st, 1);
     expect(st.phase).toBe('planted');
     const ev = run(st, BOMB_MODE.bombTimer);
     expect(ev.find((e) => e.type === 'roundEnd')).toMatchObject({ winner: 'them', reason: 'bomb' });
   });
 
-  it('같은 시드면 같은 지점에 설치된다(결정성)', () => {
-    const sites = [1, 1, 7].map((seed) => {
-      const st = createMatch(MAP, 'bomb', 'defend', seed);
-      run(st, BOMB_MODE.buyTime + BOMB_MODE.soloAutoPlantAt + 0.1);
-      return st.bomb.site;
-    });
-    expect(sites[0]).toBe(sites[1]);
+  it('공격: 죽으면 폭탄이 그 자리에 떨어지고, 살아 있는 아군이 밟으면 줍는다', () => {
+    const st = createMatch(MAP, 'bomb', 'attack', 1, { teamSize: 3, ai: false });
+    toLive(st);
+    damagePlayer(st.player, 1000, 'fall');
+    const ev = run(st, 0.05);
+    expect(has(ev, 'bombDrop')).toBe(true);
+    expect(st.bomb.status).toBe('dropped');
+    const ally = st.bots.find((b) => b.team === 'us')!;
+    Object.assign(ally.p, { x: st.bomb.pos[0] + 0.5, z: st.bomb.pos[2] });
+    const ev2 = run(st, 0.05);
+    expect(ev2.find((e) => e.type === 'bombPickup')).toMatchObject({ id: ally.id });
+    expect(st.bomb.carrier).toBe(ally.id);
   });
 });
 
 describe('라운드 승패 (D2-12)', () => {
   it('공격: 적 전멸 → 승리', () => {
-    const st = createMatch(MAP, 'bomb', 'attack');
+    const st = createMatch(MAP, 'bomb', 'attack', 1, STILL);
     toLive(st);
-    for (const d of st.dummies) damageDummy(d, 1000);
+    killTeam(st, 'them');
     const ev = run(st, 0.05);
     expect(ev.find((e) => e.type === 'roundEnd')).toMatchObject({ winner: 'us', reason: 'elimination' });
   });
 
   it('공격: 시간 초과 → 패배', () => {
-    const st = createMatch(MAP, 'bomb', 'attack');
+    const st = createMatch(MAP, 'bomb', 'attack', 1, STILL);
     toLive(st);
     const ev = run(st, BOMB_MODE.roundTime + 0.1);
     expect(ev.find((e) => e.type === 'roundEnd')).toMatchObject({ winner: 'them', reason: 'time' });
   });
 
-  it('수비: 내가 죽으면 패배', () => {
-    const st = createMatch(MAP, 'bomb', 'defend');
+  it('수비: 혼자면 내가 죽을 때 패배', () => {
+    const st = createMatch(MAP, 'bomb', 'defend', 1, STILL);
     toLive(st);
     damagePlayer(st.player, 1000, 'fall');
     const ev = run(st, 0.05);
     expect(ev.find((e) => e.type === 'roundEnd')).toMatchObject({ winner: 'them', reason: 'elimination' });
   });
 
-  it('공격: 죽으면 폭탄이 그 자리에 떨어진다', () => {
-    const st = createMatch(MAP, 'bomb', 'attack');
+  it('3대3: 내가 죽어도 아군 봇이 살아 있으면 계속, 모두 죽으면 패배', () => {
+    const st = createMatch(MAP, 'bomb', 'defend', 1, { teamSize: 3, ai: false });
     toLive(st);
     damagePlayer(st.player, 1000, 'fall');
+    expect(has(run(st, 0.1), 'roundEnd')).toBe(false);
+    expect(aliveCount(st, 'us')).toBe(2);
+    killTeam(st, 'us');
     const ev = run(st, 0.05);
-    expect(has(ev, 'bombDrop')).toBe(true);
-    expect(st.bomb.status).toBe('dropped');
+    expect(ev.find((e) => e.type === 'roundEnd')).toMatchObject({ winner: 'them', reason: 'elimination' });
+  });
+
+  it('킬피드에 죽인 쪽·죽은 쪽 팀이 나온다', () => {
+    const st = createMatch(MAP, 'bomb', 'attack', 1, STILL);
+    toLive(st);
+    killTeam(st, 'them');
+    const ev = run(st, 0.05);
+    const k = ev.find((e) => e.type === 'kill');
+    expect(k).toMatchObject({ entry: { victimTeam: 'them', killerTeam: null, weapon: 'fall' } });
+  });
+});
+
+describe('사격과 팀 (K-1)', () => {
+  function faceBot(st: MatchState, team: 'us' | 'them') {
+    const b = st.bots.find((x) => x.team === team)!;
+    Object.assign(b.p, { x: 0, y: 0, z: 10, vx: 0, vz: 0, yaw: 0 });
+    teleport(st, 0, 0, 15);
+    giveWeapon(st.loadout, 'lancer');
+    return b;
+  }
+  // 눈(1.62) → 상대 가슴(1.17), 5m
+  const pitch = Math.atan2(1.17 - 1.62, 5);
+
+  it('상대 봇을 쏘면 피해·킬, 킬피드에 내 이름', () => {
+    const st = createMatch(MAP, 'tdm', 'attack', 1, { teamSize: 2, ai: false });
+    const b = faceBot(st, 'them');
+    run(st, 0.7);
+    const ev = run(st, 2, { fire: true, yaw: 0, pitch });
+    expect(ev.some((e) => e.type === 'hit' && e.targetId === b.id)).toBe(true);
+    expect(ev.find((e) => e.type === 'kill')).toMatchObject({ entry: { killer: '나', killerTeam: 'us', victimTeam: 'them' } });
+    expect(st.score.us).toBe(1);
+  });
+
+  it('같은 팀 봇은 총에 맞지 않는다', () => {
+    const st = createMatch(MAP, 'tdm', 'attack', 1, { teamSize: 2, ai: false });
+    const b = faceBot(st, 'us');
+    run(st, 0.7);
+    const ev = run(st, 2, { fire: true, yaw: 0, pitch });
+    expect(has(ev, 'hit')).toBe(false);
+    expect(b.p.health).toBe(100);
   });
 });
 
 describe('라운드 사이 (D2-10, D2-11)', () => {
-  it('결과 5초 뒤 다음 라운드: 체력 100, 살아남으면 무기 유지', () => {
-    const st = createMatch(MAP, 'bomb', 'attack');
+  it('결과 5초 뒤 다음 라운드: 체력 100, 살아남으면 무기 유지, 봇도 다시 산다', () => {
+    const st = createMatch(MAP, 'bomb', 'attack', 1, STILL);
     giveWeapon(st.loadout, 'lancer');
     toLive(st);
     st.player.health = 30;
     st.loadout.primary!.mag = 3;
-    for (const d of st.dummies) damageDummy(d, 1000);
+    killTeam(st, 'them');
     run(st, 0.05);
     const ev = run(st, BOMB_MODE.endTime + 0.05);
     expect(ev.find((e) => e.type === 'roundStart')).toMatchObject({ round: 2, side: 'attack' });
     expect(st.player.health).toBe(100);
     expect(st.loadout.primary?.id).toBe('lancer');
     expect(st.loadout.primary?.mag).toBe(WEAPONS.lancer.magSize);
-    expect(st.dummies.every((d) => d.alive)).toBe(true);
+    expect(st.bots.every((b) => b.p.alive)).toBe(true);
   });
 
   it('죽으면 다음 라운드는 기본 무기', () => {
-    const st = createMatch(MAP, 'bomb', 'attack');
+    const st = createMatch(MAP, 'bomb', 'attack', 1, STILL);
     giveWeapon(st.loadout, 'lancer');
     toLive(st);
     damagePlayer(st.player, 1000, 'fall');
@@ -199,7 +274,7 @@ describe('라운드 사이 (D2-10, D2-11)', () => {
   });
 
   it('6라운드 뒤 진영 교대, 7패면 경기 끝', () => {
-    const st = createMatch(MAP, 'bomb', 'attack');
+    const st = createMatch(MAP, 'bomb', 'attack', 1, STILL);
     const ends: MatchEvent[] = [];
     for (let r = 0; r < 7; r++) {
       if (r === 6) expect(st.side).toBe('defend');
@@ -214,23 +289,21 @@ describe('라운드 사이 (D2-10, D2-11)', () => {
 });
 
 describe('팀 데스매치 (D2-13)', () => {
-  it('적을 쓰러뜨리면 킬, 적은 3초 뒤 부활', () => {
-    const st = createMatch(MAP, 'tdm', 'attack');
+  it('상대 봇이 죽으면 우리 +1, 3초 뒤 부활하고 2초 무적', () => {
+    const st = createMatch(MAP, 'tdm', 'attack', 1, STILL);
     expect(st.phase).toBe('live');
-    const target = st.dummies[3]!;
-    teleport(st, target.x, 0, target.z + 5);
-    giveWeapon(st.loadout, 'lancer');
-    run(st, 0.6);
-    const pitch = Math.atan2(1.58 - 1.62, 5);
-    const ev = run(st, 2, { fire: true, yaw: 0, pitch });
-    expect(has(ev, 'kill')).toBe(true);
+    killTeam(st, 'them');
+    run(st, 0.05);
     expect(st.score.us).toBe(1);
-    run(st, TDM.enemyRespawnDelay + 0.1);
-    expect(target.alive).toBe(true);
+    const ev = run(st, TDM.respawnDelay);
+    expect(has(ev, 'botRespawn')).toBe(true);
+    const b = st.bots[0]!;
+    expect(b.p.alive).toBe(true);
+    expect(b.p.invulnerable).toBeGreaterThan(1.5);
   });
 
-  it('죽으면 상대 +1, 3초 뒤 부활하고 2초 무적', () => {
-    const st = createMatch(MAP, 'tdm', 'attack');
+  it('내가 죽으면 상대 +1, 3초 뒤 부활하고 2초 무적', () => {
+    const st = createMatch(MAP, 'tdm', 'attack', 1, STILL);
     damagePlayer(st.player, 1000, 'fall');
     run(st, 0.05);
     expect(st.score.them).toBe(1);
@@ -244,7 +317,7 @@ describe('팀 데스매치 (D2-13)', () => {
   });
 
   it('목표 킬에 닿으면 경기 끝', () => {
-    const st = createMatch(MAP, 'tdm', 'attack');
+    const st = createMatch(MAP, 'tdm', 'attack', 1, STILL);
     st.score.us = TDM.killTarget;
     const ev = run(st, 0.05);
     expect(ev.find((e) => e.type === 'matchEnd')).toMatchObject({ winner: 'us' });

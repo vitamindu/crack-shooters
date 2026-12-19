@@ -51,7 +51,7 @@ export type PlayerEvent =
   | { type: 'step'; dy: number }
   | { type: 'death'; cause: DeathCause };
 
-export type DeathCause = 'fall' | 'grenade' | 'bomb';
+export type DeathCause = 'fall' | 'grenade' | 'bomb' | 'shot';
 
 export function emptyInput(): PlayerInput {
   return { moveX: 0, moveY: 0, yaw: 0, pitch: 0, jump: false, crouch: false };

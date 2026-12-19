@@ -83,7 +83,7 @@ for (const map of MAPS) {
       }
     });
 
-    it('경기 배치: 양 진영 스폰·적 자리·설치 위치가 빈 곳이고 바닥 위다', () => {
+    it('경기 배치: 양 진영 스폰·웨이포인트·설치 위치가 빈 곳이고 바닥 위다', () => {
       const m = map.match;
       if (!m) return;
       const r = PLAYER_SHAPE.radius;
@@ -91,8 +91,7 @@ for (const map of MAPS) {
       const spots: [string, readonly [number, number, number]][] = [
         ...m.spawns.attack.map((sp, i) => [`공격 스폰 ${i}`, sp.pos] as [string, readonly [number, number, number]]),
         ...m.spawns.defend.map((sp, i) => [`수비 스폰 ${i}`, sp.pos] as [string, readonly [number, number, number]]),
-        ...m.enemies.attack.map((d, i) => [`공격 적 ${i}`, d.pos] as [string, readonly [number, number, number]]),
-        ...m.enemies.defend.map((d, i) => [`수비 적 ${i}`, d.pos] as [string, readonly [number, number, number]]),
+        ...m.nav.nodes.map((nd) => [`웨이포인트 ${nd.id}`, nd.pos] as [string, readonly [number, number, number]]),
         ...m.sites.map((st) => [`설치 ${st.id}`, st.plant] as [string, readonly [number, number, number]]),
       ];
       const bad = spots.filter(([, [x, y, z]]) => !isFree(map.boxes, x, y, z, r, h) || !moveVertical(map.boxes, x, y, z, r, h, -0.01).hitFloor);

@@ -15,17 +15,20 @@ import { TWINROOF_MAP } from './data/maps/twinroof';
 import { SIM } from './data/movement';
 import { PRACTICE } from './data/practice';
 import { THROWABLE_NAME } from './data/throwables';
-import { WEAPONS } from './data/weapons';
+import { WEAPONS, type WeaponId } from './data/weapons';
+import type { Bot } from './game/bots';
 import { worldFromMap, type MapData, type World } from './game/map';
 import {
-  canChooseWeapon, canDefuse, createMatch, matchWorlds, plantableSite, stepMatch,
+  PLAYER_ID, canChooseWeapon, canDefuse, createMatch, matchWorlds, plantableSite, stepMatch,
   type MatchEvent, type MatchState, type MatchWorlds, type RoundReason,
 } from './game/match';
 import { eyeHeight, type DeathCause } from './game/player';
+import { firstBlock } from './game/ray';
 import { createPractice, respawnPlayer, stepPractice, type PracticeInput, type PracticeState } from './game/practice';
 import { launch, previewPath } from './game/throwables';
 import { currentSpread, currentWeapon, giveWeapon, scopeZoom } from './game/weapons';
 import { BombView } from './render/bomb-view';
+import { BotsView, type BotPose } from './render/bots-view';
 import { DummiesView } from './render/dummies-view';
 import { WorldEffects } from './render/effects';
 import { createGameView } from './render/scene';
@@ -36,7 +39,7 @@ import { Hud } from './ui/hud';
 import { applyDesignFit, fitDesign, type DesignFit } from './ui/layout';
 import { MapOverlay } from './ui/map-overlay';
 import { MatchHud } from './ui/match-hud';
-import { Menu, type MenuChoice } from './ui/menu';
+import { Menu, type MenuChoice, type MenuOptions } from './ui/menu';
 import { TouchControls } from './ui/touch';
 
 function el<T extends HTMLElement>(id: string): T {
@@ -68,6 +71,7 @@ let st: PracticeState = createPractice(map, 1);
 /** 메뉴가 떠 있는 동안은 시뮬레이션을 멈춘다 */
 let paused = true;
 let lastChoice: MenuChoice = 'practice';
+let lastOptions: MenuOptions = { teamSize: 5, difficulty: 'normal' };
 let seed = 1;
 
 function match(): MatchState | null {
@@ -80,7 +84,8 @@ const viewModel = new ViewModel();
 const effects = new WorldEffects();
 const dummiesView = new DummiesView();
 const bombView = new BombView();
-view.scene.add(effects.group, dummiesView.group, bombView.group);
+const botsView = new BotsView();
+view.scene.add(effects.group, dummiesView.group, bombView.group, botsView.group);
 const controls = new TouchControls(input, hudRoot, () => fit);
 const sound = new SoundEngine();
 const hud = new Hud(hudRoot, (id) => {
@@ -92,7 +97,7 @@ const hud = new Hud(hudRoot, (id) => {
 const menu = new Menu(GAME_TITLE);
 const mapOverlay = new MapOverlay(hudRoot);
 mapOverlay.setMap(map);
-const matchHud = new MatchHud(hudRoot, () => startSession(lastChoice), () => openMenu());
+const matchHud = new MatchHud(hudRoot, () => startSession(lastChoice, lastOptions), () => openMenu());
 
 const exitBtn = document.createElement('div');
 exitBtn.className = 'exit-btn';
@@ -116,6 +121,28 @@ let damageFlash = 0;
 let footDist = 0;
 let queued: MatchEvent[] = [];
 let bombTickLeft = 0;
+/** 봇 보간용 지난 틱 위치와 발소리 누적 거리 */
+let prevBots = new Map<number, { x: number; y: number; z: number }>();
+const botSteps = new Map<number, number>();
+/** 폭파 모드에서 죽은 뒤 관전하는 아군 봇 */
+let spectateId: number | null = null;
+let deadShown = 0;
+
+function snapBots(): void {
+  const m = match();
+  prevBots = new Map((m ? m.bots : []).map((b) => [b.id, { x: b.p.x, y: b.p.y, z: b.p.z }]));
+}
+
+/** 관전할 아군 봇(살아 있는 우리 팀). 없으면 null */
+function spectateTarget(m: MatchState, next = false): Bot | null {
+  const allies = m.bots.filter((b) => b.team === 'us' && b.p.alive);
+  if (allies.length === 0) return null;
+  let i = allies.findIndex((b) => b.id === spectateId);
+  if (i < 0) i = 0;
+  else if (next) i = (i + 1) % allies.length;
+  spectateId = allies[i]!.id;
+  return allies[i]!;
+}
 
 /** 플레이어가 새로 놓였을 때(부활·라운드 시작) 카메라 관련 상태를 맞춘다 */
 function resetView(full: boolean): void {
@@ -132,11 +159,15 @@ function resetView(full: boolean): void {
   stepSmoother.reset();
   damageFlash = 0;
   deadFor = 0;
+  deadShown = 0;
+  spectateId = null;
   deathLabel.classList.add('hidden');
+  snapBots();
 }
 
-function startSession(choice: MenuChoice): void {
+function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void {
   lastChoice = choice;
+  lastOptions = opts;
   mode = choice === 'practice' ? 'practice' : choice === 'tdm' ? 'tdm' : 'bomb';
   map = mode === 'practice' ? TEST_BOX_MAP : TWINROOF_MAP;
   world = worldFromMap(map);
@@ -147,11 +178,12 @@ function startSession(choice: MenuChoice): void {
     st = createPractice(map, seed);
   } else {
     worlds = matchWorlds(map);
-    st = createMatch(map, mode, choice === 'bomb-defend' ? 'defend' : 'attack', seed);
+    st = createMatch(map, mode, choice === 'bomb-defend' ? 'defend' : 'attack', seed, { teamSize: opts.teamSize, difficulty: opts.difficulty });
   }
   const m = match();
   if (m && map.match) bombView.setBarriers(map.match.barriers[m.side]);
   effects.clearDecals();
+  botsView.clear();
   hud.closeWeaponPanel();
   mapOverlay.setMap(map);
   mapOverlay.close();
@@ -164,7 +196,7 @@ function startSession(choice: MenuChoice): void {
     if (m.mode === 'bomb') {
       matchHud.showBanner('라운드 1', sideHint(m), 'info', 3);
     } else {
-      matchHud.showBanner('팀 데스매치', `먼저 ${TDM.killTarget}킬 · ${Math.round(TDM.timeLimit / 60)}분`, 'info', 3);
+      matchHud.showBanner('팀 데스매치', `${opts.teamSize}대${opts.teamSize} · 먼저 ${TDM.killTarget}킬 · ${Math.round(TDM.timeLimit / 60)}분`, 'info', 3);
     }
     sound.roundStart();
   }
@@ -186,6 +218,10 @@ function tick(dt: number): void {
   const p = st.player;
   prev = { x: p.x, y: p.y, z: p.z };
   prevDummies = st.dummies.map((d) => ({ x: d.x, z: d.z }));
+  snapBots();
+  const mm = match();
+  // 폭파 모드에서 죽은 뒤: 교체 버튼으로 관전할 아군을 바꾼다
+  if (mm && mm.mode === 'bomb' && !p.alive && controls.takePressed('swap')) spectateTarget(mm, true);
   if (mode === 'practice' && !p.alive) {
     deadFor += dt;
     if (deadFor >= PRACTICE.respawnDelay) {
@@ -220,7 +256,23 @@ function tick(dt: number): void {
       continue;
     }
     if (e.type === 'roundStart' || e.type === 'respawn') resetView(false);
+    if (e.type === 'botRespawn') {
+      const b = m?.bots.find((x) => x.id === e.id);
+      if (b) prevBots.set(b.id, { x: b.p.x, y: b.p.y, z: b.p.z });
+    }
     queued.push(e);
+  }
+  // 봇 발소리(달릴 때, 위치 소리)
+  if (m) {
+    for (const b of m.bots) {
+      const pb = prevBots.get(b.id);
+      if (!b.p.alive || b.p.gait !== 'run' || !b.p.grounded || !pb) continue;
+      const d = (botSteps.get(b.id) ?? 0) + Math.hypot(b.p.x - pb.x, b.p.z - pb.z);
+      if (d > 2.1) {
+        botSteps.set(b.id, 0);
+        sound.footstep([b.p.x, b.p.y, b.p.z], 0.22);
+      } else botSteps.set(b.id, d);
+    }
   }
   // 발소리: 달릴 때만(F5, F1-3)
   if (st.player.alive && st.player.gait === 'run' && st.player.grounded) {
@@ -236,7 +288,15 @@ const tmpV = new THREE.Vector3();
 const muzzle = new THREE.Vector3();
 
 /** 사망 원인 + 조사 */
-const CAUSE: Record<DeathCause, string> = { fall: '낙하로', grenade: '수류탄으로', bomb: '폭탄으로' };
+const CAUSE: Record<DeathCause, string> = { fall: '낙하로', grenade: '수류탄으로', bomb: '폭탄으로', shot: '총에 맞아' };
+
+function deathTail(): string {
+  return mode === 'practice' ? '잠시 후 다시 시작' : mode === 'tdm' ? `${TDM.respawnDelay}초 뒤 부활` : '라운드가 끝날 때까지 관전';
+}
+
+function weaponName(w: WeaponId | DeathCause): string {
+  return w in WEAPONS ? WEAPONS[w as WeaponId].name : '';
+}
 
 function hurt(damage: number): void {
   damageFlash = Math.max(damageFlash, damageFlashOpacity(damage));
@@ -277,7 +337,8 @@ function handle(e: MatchEvent): void {
       const head = e.zone === 'head';
       hud.hitMarker(head, e.killed);
       sound.hit(head, e.killed);
-      dummiesView.flashHit(e.targetId);
+      if (m) botsView.flashHit(e.targetId);
+      else dummiesView.flashHit(e.targetId);
       tmpV.set(e.point[0], e.point[1] + 0.25, e.point[2]).project(view.camera);
       if (tmpV.z < 1) {
         const [x, y] = Hud.toDesign(((tmpV.x + 1) / 2) * window.innerWidth, ((1 - tmpV.y) / 2) * window.innerHeight, fit);
@@ -322,20 +383,40 @@ function handle(e: MatchEvent): void {
       break;
     case 'playerHurt':
       hurt(e.damage);
+      if (e.from) {
+        const a = Math.atan2(-(e.from[0] - view.camera.position.x), -(e.from[2] - view.camera.position.z));
+        hud.damageFrom(a - controls.yaw);
+      }
       break;
+    case 'botShot': {
+      const enemy = m?.bots.find((b) => b.id === e.id)?.team === 'them';
+      sound.shot(WEAPONS[e.weapon].cls, e.origin);
+      effects.addMuzzleFlash(e.origin, enemy);
+      muzzle.set(e.origin[0], e.origin[1], e.origin[2]);
+      e.pellets.forEach((pl, i) => {
+        for (const h of pl.holes) effects.addImpact(h.point, h.normal);
+        if (pl.normal) effects.addImpact(pl.end, pl.normal);
+        if (e.tracer && i === 0) effects.addTracer(muzzle, pl.end, enemy);
+      });
+      break;
+    }
     case 'land':
       if (e.damage > 0) hurt(e.damage);
       if (e.drop > 0.6) sound.land(e.drop);
       break;
     case 'death': {
-      const tail = mode === 'practice' ? '잠시 후 다시 시작' : mode === 'tdm' ? `${TDM.respawnDelay}초 뒤 부활` : '라운드가 끝날 때까지 관전';
-      deathLabel.textContent = `${CAUSE[e.cause]} 사망 · ${tail}`;
+      deathLabel.textContent = `${CAUSE[e.cause]} 사망 · ${deathTail()}`;
       deathLabel.classList.remove('hidden');
       if (mode === 'bomb') controls.setView(controls.yaw, -0.55);
       break;
     }
     case 'kill':
       matchHud.kill(e.entry);
+      if (e.victimId === PLAYER_ID && e.entry.killerTeam !== null) {
+        const w = weaponName(e.entry.weapon);
+        deathLabel.textContent = `${e.entry.killer}에게 사망${w ? ` (${w}${e.entry.head ? ' · 머리' : ''})` : ''} · ${deathTail()}`;
+        deathLabel.classList.remove('hidden');
+      }
       break;
     case 'roundStart':
       if (!m) break;
@@ -377,7 +458,7 @@ function handle(e: MatchEvent): void {
       sound.explode(e.pos);
       break;
     case 'bombPickup':
-      sound.click(1400, 0.3);
+      if (e.id === PLAYER_ID) sound.click(1400, 0.3);
       break;
     default:
       break;
@@ -428,19 +509,38 @@ function frame(now: number): void {
   const fullZoom = zoom !== null && def.scopeStyle === 'full';
   const fov = fullZoom ? (2 * Math.atan(Math.tan((VIEW.fovY * Math.PI) / 360) / zoom) * 180) / Math.PI : VIEW.fovY;
   controls.lookScale = zoom ? 1 / zoom : 1;
-  // 폭파 모드에서 죽으면 죽은 자리 위에서 내려다본다(D2-14). 끌어서 둘러볼 수 있다
-  const spectating = mode === 'bomb' && !p.alive;
+  // 봇 위치 보간
+  const poses = new Map<number, BotPose>();
+  if (m) {
+    for (const b of m.bots) {
+      const pb = prevBots.get(b.id) ?? b.p;
+      poses.set(b.id, {
+        x: pb.x + (b.p.x - pb.x) * a, y: pb.y + (b.p.y - pb.y) * a, z: pb.z + (b.p.z - pb.z) * a,
+        speed: Math.hypot(b.p.vx, b.p.vz),
+      });
+    }
+  }
+  // 폭파 모드에서 죽으면: 살아 있는 아군 봇 시점(교체 버튼으로 바꾼다). 아군이 없으면 죽은 자리 위에서 내려다본다(D2-14)
+  const dead = mode === 'bomb' && !p.alive;
+  deadShown = dead ? deadShown + elapsed : 0;
+  const ally = dead && m && deadShown > 1.5 ? spectateTarget(m) : null;
+  const spectating = dead && !ally;
   spectate = spectating ? Math.min(1, spectate + elapsed / 0.6) : 0;
   const yaw = p.alive || spectating ? controls.yaw : p.yaw;
   const pitch = p.alive || spectating ? controls.pitch : p.pitch;
   const lift = spectate * spectate * (3 - 2 * spectate);
-  const cam = {
-    x: prev.x + (p.x - prev.x) * a + Math.sin(yaw) * 2.5 * lift,
-    y: prev.y + (p.y - prev.y) * a + shownEye + stepSmoother.offset + 4 * lift,
-    z: prev.z + (p.z - prev.z) * a + Math.cos(yaw) * 2.5 * lift,
-    yaw: yaw + shownKickYaw,
-    pitch: pitch + shownKickPitch,
-  };
+  const allyPose = ally ? poses.get(ally.id) : undefined;
+  const cam = ally && allyPose
+    ? { x: allyPose.x, y: allyPose.y + eyeHeight(ally.p), z: allyPose.z, yaw: ally.p.yaw, pitch: ally.p.pitch }
+    : {
+      x: prev.x + (p.x - prev.x) * a + Math.sin(yaw) * 2.5 * lift,
+      y: prev.y + (p.y - prev.y) * a + shownEye + stepSmoother.offset + 4 * lift,
+      z: prev.z + (p.z - prev.z) * a + Math.cos(yaw) * 2.5 * lift,
+      yaw: yaw + shownKickYaw,
+      pitch: pitch + shownKickPitch,
+    };
+  hud.setSpectate(ally ? `관전 중: ${ally.name} · 교체 버튼으로 다른 아군` : null);
+  if (ally) deathLabel.classList.add('hidden');
   view.setPose(cam, fov);
   sound.setListener(cam.x, cam.y, cam.z, cam.yaw);
 
@@ -452,6 +552,22 @@ function frame(now: number): void {
     const pd = prevDummies[i] ?? d;
     return { x: pd.x + (d.x - pd.x) * a, z: pd.z + (d.z - pd.z) * a };
   }), elapsed);
+  if (m) {
+    // 이름표: 아군은 늘, 상대는 40m 안에서 벽에 가리지 않을 때만
+    const showTag = (b: Bot): boolean => {
+      if (b.team === 'us') return true;
+      const ps = poses.get(b.id) ?? b.p;
+      const dx = ps.x - cam.x;
+      const dy = ps.y + 1.6 - cam.y;
+      const dz = ps.z - cam.z;
+      const len = Math.hypot(dx, dy, dz);
+      if (len > 40) return false;
+      return firstBlock(world.boxes, cam.x, cam.y, cam.z, dx / len, dy / len, dz / len, len, false) >= len - 0.1;
+    };
+    botsView.update(m.bots, poses, elapsed, showTag, ally ? ally.id : null);
+  } else {
+    botsView.update([], poses, elapsed, () => false, null);
+  }
   effects.sync(st.projectiles, st.smokes, elapsed);
   if (l.throwArmed && p.alive) {
     const start = launch(0, l.throwType, p.x, p.y + eyeHeight(p), p.z, controls.yaw, controls.pitch, p.vx, p.vz);
@@ -509,7 +625,8 @@ function frame(now: number): void {
   }
 
   const bombShown = m && (m.bomb.status === 'dropped' || m.bomb.status === 'planted') ? m.bomb.pos : null;
-  mapOverlay.update({ player: { x: cam.x, z: cam.z, yaw: controls.yaw, alive: p.alive }, bomb: bombShown });
+  const allies = m ? m.bots.filter((b) => b.team === 'us' && b.p.alive).map((b) => ({ x: b.p.x, z: b.p.z, name: b.name })) : [];
+  mapOverlay.update({ player: { x: p.x, z: p.z, yaw: controls.yaw, alive: p.alive }, allies, bomb: bombShown });
 
   damageFlash = Math.max(0, damageFlash - (elapsed * DAMAGE_FX.maxOpacity) / DAMAGE_FX.fadeTime);
   damageVignette.style.opacity = damageFlash.toFixed(3);
@@ -538,7 +655,8 @@ declare global {
       match: () => MatchState | null;
       player: () => PracticeState['player'];
       controls: TouchControls;
-      start: (choice: MenuChoice) => void;
+      start: (choice: MenuChoice, opts?: MenuOptions) => void;
+      bots: () => Bot[];
       reset: () => void;
     };
   }
@@ -549,5 +667,6 @@ window.__cs = {
   player: () => st.player,
   controls,
   start: startSession,
-  reset: () => startSession(lastChoice),
+  bots: () => match()?.bots ?? [],
+  reset: () => startSession(lastChoice, lastOptions),
 };

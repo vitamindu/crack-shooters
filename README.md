@@ -17,7 +17,7 @@
 | [`docs/02-roadmap.md`](docs/02-roadmap.md) | 개발 단계 |
 | [`docs/patch-notes.md`](docs/patch-notes.md) | 패치 노트 |
 
-현재 단계: 3단계 맵과 라운드 완료(v0.3.0). 다음은 4단계(봇).
+현재 단계: 4단계 봇 완료(v0.4.0, 첫 데모: 봇과 폭파 1경기). 다음은 5단계(온라인).
 
 ## 시작하기
 ```bash

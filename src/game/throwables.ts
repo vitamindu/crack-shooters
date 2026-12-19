@@ -13,6 +13,8 @@ export interface Projectile {
   vy: number;
   vz: number;
   fuse: number;
+  /** 던진 사람(경기: 0이 나, 봇은 봇 id) */
+  owner: number;
 }
 
 export interface Smoke {
@@ -40,6 +42,7 @@ export function launch(
     x: ex + dx * 0.3, y: ey + dy * 0.3, z: ez + dz * 0.3,
     vx: dx * THROW.speed + carryVx, vy: dy * THROW.speed, vz: dz * THROW.speed + carryVz,
     fuse: fuseOf(kind),
+    owner: 0,
   };
 }
 

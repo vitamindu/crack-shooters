@@ -6,6 +6,16 @@ import type { HitZone } from '../data/weapons';
 import type { DummySpawn } from './map';
 import { rayAabb, raySphere } from './ray';
 
+/** 히트박스를 가진 몸(허수아비·플레이어·봇): 발 위치, 바라보는 방향, 앉기 */
+export interface Body {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  crouched: boolean;
+  alive: boolean;
+}
+
 export interface Dummy {
   id: number;
   x: number;
@@ -110,7 +120,7 @@ export function rayHitbox(
 }
 
 export function rayHitDummy(
-  d: Dummy, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number,
+  d: Body, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number,
 ): { t: number; zone: HitZone } | null {
   if (!d.alive) return null;
   return rayHitbox(d.x, d.y, d.z, d.yaw, d.crouched, ox, oy, oz, dx, dy, dz, maxT);

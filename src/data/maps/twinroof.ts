@@ -10,7 +10,7 @@
  *
  * 좌표: 미터, y 위. 박스는 땅부터 쌓은 덩어리만 쓴다(낮은 천장이 생기지 않게).
  */
-import { box, type MapBox, type MapData, type Spawn } from '../../game/map';
+import { box, type MapBox, type MapData, type NavNode, type Spawn } from '../../game/map';
 
 const WALL_H = 8;
 const BLOCK_H = 7;
@@ -28,6 +28,16 @@ function stairs(
       : box(across0, 0, a, across1, n * rise, b, 'trim'));
   }
   return out;
+}
+
+/** 웨이포인트. area가 있으면 수비가 지키는 자리이고 yaw 방향을 본다 */
+function n(id: string, x: number, y: number, z: number, area?: 'A' | 'B' | 'mid', yaw = 0): NavNode {
+  return area ? { id, pos: [x, y, z], hold: { area, yaw } } : { id, pos: [x, y, z] };
+}
+
+/** (x0, z0)에서 (x1, z1)을 보는 yaw */
+function face(x0: number, z0: number, x1: number, z1: number): number {
+  return Math.atan2(-(x1 - x0), -(z1 - z0));
 }
 
 function row(xs: number[], z: number, yaw: (x: number) => number): Spawn[] {
@@ -108,22 +118,47 @@ export const TWINROOF_MAP: MapData = {
       { id: 'A', zone: { min: [-32, -0.5, -20], max: [-20, 2, -8] }, plant: [-26, 0, -11] },
       { id: 'B', zone: { min: [20, -0.5, -20], max: [30, 2, -8] }, plant: [25, 0, -10] },
     ],
-    enemies: {
-      // 내가 공격일 때 적(수비): 지점과 중앙 출구를 지킨다(남쪽을 본다)
-      defend: [
-        { pos: [-27, 0, -17], yaw: Math.PI, crouched: true },
-        { pos: [-30, 3, -24], yaw: Math.PI },
-        { pos: [0, 0, -6], yaw: Math.PI, move: { axis: 'x', min: -5, max: 5 } },
-        { pos: [26, 0, -15], yaw: Math.PI },
-        { pos: [32, 4, -18], yaw: (Math.PI * 3) / 4 },
+    nav: {
+      // 좌표는 탑뷰(docs/maps/twinroof-top.png) 기준. 연결선은 지름 0.6m 몸이 벽에 닿지 않게 잡았다(map-rules 테스트가 검사)
+      nodes: [
+        // 공격 스폰(남쪽)
+        n('S_C', 0, 0, 21), n('S_W', -21, 0, 20), n('S_E', 21, 0, 20), n('S_M', 0, 0, 17),
+        // A 메인 → A 연결문
+        n('AM1', -18.5, 0, 13), n('AM2', -18.5, 0, 4), n('AM3', -23, 0, -1), n('AJ', -17, 0, -4.6),
+        n('AD_W', -14.5, 0, -4.75), n('AD_E', -10.5, 0, -4.75),
+        // A 지점
+        n('AS1', -24, 0, -8), n('AS_E', -16, 0, -9.5),
+        n('AP', -26, 0, -11, 'A', face(-26, -11, -21, -2)),
+        n('AS_B', -23, 0, -18, 'A', face(-23, -18, -14, -5)),
+        n('AN', -17, 0, -21.5), n('A_ST_B', -20.6, 0, -24.75), n('A_ST_T', -26.5, 3, -24.75),
+        n('A_HG', -29, 3, -23, 'A', face(-29, -23, -22, -2)),
+        // 수비 스폰(북쪽)
+        n('D_C', 0, 0, -21), n('D_W', -10, 0, -20), n('D_E', 10, 0, -20),
+        // 중앙
+        n('M1', 0, 0, 12), n('M2', 2, 0, 5), n('M3', -1, 0, -1),
+        n('MC', 0, 0, -6, 'mid', face(0, -6, 0, 10)),
+        n('MR_B', -6.5, 0, 16.2), n('MR_T', -6.5, 3, 11), n('MR_H', -4, 3, 4),
+        // B 연결문 → B 메인
+        n('BD_I', 10.5, 0, -4.75), n('BD_O', 14.5, 0, -4.75),
+        n('BM1', 17.8, 0, 13), n('BM2', 17.8, 0, 4), n('BM3', 21, 0, -1), n('BJ', 17, 0, -4.6),
+        // B 지점
+        n('BS1', 22, 0, -8), n('BS_W', 18, 0, -9),
+        n('BP', 25, 0, -10, 'B', face(25, -10, 21, -1)),
+        n('BS_H', 28, 0, -12, 'B', face(28, -12, 18, -6)),
+        n('BS_B', 21.5, 0, -15, 'B', face(21.5, -15, 14.5, -4.75)),
+        n('BN', 16, 0, -21.5),
       ],
-      // 내가 수비일 때 적(공격): 세 길에서 북쪽을 본다
-      attack: [
-        { pos: [-21, 0, 5], yaw: 0 },
-        { pos: [-31, 1.2, -1], yaw: 0 },
-        { pos: [-5.5, 3, 5], yaw: 0 },
-        { pos: [2, 0, 10], yaw: 0, move: { axis: 'z', min: 4, max: 13 } },
-        { pos: [21, 0, 4], yaw: 0, move: { axis: 'x', min: 18, max: 24 } },
+      links: [
+        ['S_C', 'S_W'], ['S_C', 'S_E'], ['S_C', 'S_M'], ['S_W', 'AM1'], ['S_E', 'BM1'],
+        ['AM1', 'AM2'], ['AM2', 'AM3'], ['AM2', 'AJ'], ['AM3', 'AJ'], ['AJ', 'AD_W'], ['AD_W', 'AD_E'],
+        ['AM3', 'AS1'], ['AD_W', 'AS_E'], ['AS1', 'AS_E'], ['AS1', 'AP'], ['AP', 'AS_B'], ['AS_E', 'AS_B'],
+        ['AS_B', 'AN'], ['AS_E', 'AN'], ['AN', 'A_ST_B'], ['A_ST_B', 'A_ST_T'], ['A_ST_T', 'A_HG'],
+        ['AN', 'D_W'], ['D_W', 'D_C'], ['D_C', 'D_E'], ['D_E', 'BN'],
+        ['S_M', 'M1'], ['M1', 'M2'], ['M2', 'M3'], ['M3', 'MC'], ['MC', 'AD_E'], ['MC', 'BD_I'],
+        ['S_M', 'MR_B'], ['MR_B', 'MR_T'], ['MR_T', 'MR_H'],
+        ['BD_I', 'BD_O'], ['BD_O', 'BJ'], ['BJ', 'BM2'], ['BJ', 'BM3'], ['BM1', 'BM2'], ['BM2', 'BM3'],
+        ['BM3', 'BS1'], ['BD_O', 'BS_W'], ['BS1', 'BS_W'], ['BS1', 'BP'], ['BP', 'BS_H'], ['BP', 'BS_B'],
+        ['BS_W', 'BS_B'], ['BS_B', 'BN'], ['BS_W', 'BN'],
       ],
     },
   },

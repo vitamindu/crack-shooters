@@ -1,6 +1,6 @@
 /**
  * 인게임 지도: 왼쪽 위 "지도" 버튼으로 열고 닫는다. 맵 데이터로 그리고(렌더는 데이터를 읽는다),
- * 내 위치·바라보는 방향, 폭파 지점, 떨어진·설치된 폭탄을 표시한다. 적 위치는 보여 주지 않는다.
+ * 내 위치·바라보는 방향, 살아 있는 아군 봇, 폭파 지점, 떨어진·설치된 폭탄을 표시한다. 적 위치는 보여 주지 않는다.
  */
 import type { MapData, Vec3 } from '../game/map';
 
@@ -18,6 +18,8 @@ function boxColor(h: number, mat: string, thin: boolean): string {
 
 export interface MapMarkers {
   player: { x: number; z: number; yaw: number; alive: boolean };
+  /** 살아 있는 아군(봇) */
+  allies: readonly { x: number; z: number; name: string }[];
   bomb: Vec3 | null;
 }
 
@@ -158,6 +160,21 @@ export class MapOverlay {
       g.arc(this.px(m.bomb[0]), this.pz(m.bomb[2]), 7, 0, Math.PI * 2);
       g.fill();
       g.stroke();
+    }
+    g.font = '700 14px "Noto Sans KR", sans-serif';
+    g.textAlign = 'center';
+    for (const a of m.allies) {
+      const ax = this.px(a.x);
+      const az = this.pz(a.z);
+      g.fillStyle = '#7fb3ff';
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(ax, az, 6, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#ffffff';
+      g.fillText(a.name, ax, az - 10);
     }
     const { x, z, yaw, alive } = m.player;
     const cx = this.px(x);

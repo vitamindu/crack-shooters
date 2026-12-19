@@ -44,7 +44,7 @@ export interface BombSite {
   readonly id: 'A' | 'B';
   /** 이 부피 안(발 위치)에서 설치할 수 있다 */
   readonly zone: Aabb;
-  /** 혼자 수비할 때 임시 자동 설치 위치(D2-8) */
+  /** 봇이 설치하러 가는 자리(이 근처 웨이포인트) */
   readonly plant: Vec3;
 }
 
@@ -53,8 +53,21 @@ export interface MatchLayout {
   /** 구매 단계에만 있는 스폰 장벽 */
   readonly barriers: Readonly<Record<Side, readonly MapBox[]>>;
   readonly sites: readonly BombSite[];
-  /** 그 진영이 적일 때 허수아비 배치(D2-3) */
-  readonly enemies: Readonly<Record<Side, readonly DummySpawn[]>>;
+  /** 봇 길찾기 그래프(K2). 사다리는 넣지 않는다 */
+  readonly nav: NavGraph;
+}
+
+/** 웨이포인트. hold가 있으면 지키는 자리(그 방향을 본다) */
+export interface NavNode {
+  readonly id: string;
+  readonly pos: Vec3;
+  readonly hold?: { readonly area: 'A' | 'B' | 'mid'; readonly yaw: number };
+}
+
+export interface NavGraph {
+  readonly nodes: readonly NavNode[];
+  /** 양방향 연결(노드 id 쌍) */
+  readonly links: readonly (readonly [string, string])[];
 }
 
 export interface World {

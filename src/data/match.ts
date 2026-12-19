@@ -1,4 +1,4 @@
-/** 3단계 경기 규칙 수치(docs/00-spec.md §D, §D-2). 바꾸면 문서도 같이 고친다. */
+/** 경기 규칙 수치(docs/00-spec.md §D, §D-2). 바꾸면 문서도 같이 고친다. */
 
 export const BOMB_MODE = {
   /** 정규 라운드 수(먼저 winRounds승). 6:6이면 연장 */
@@ -18,8 +18,6 @@ export const BOMB_MODE = {
   pickupRange: 1.0,
   bombDamage: 500,
   bombRadius: 12,
-  /** 혼자 수비할 때 임시 자동 설치 시각(본 라운드 시작 후 초, D2-8) */
-  soloAutoPlantAt: 20,
 } as const;
 
 export const OVERTIME = {
@@ -37,10 +35,11 @@ export const TDM = {
   timeLimit: 480,
   respawnDelay: 3,
   invulnerable: 2,
-  enemyRespawnDelay: 3,
 } as const;
 
+/** 한 팀 최대 인원(B2). 메뉴에서 1·3·5대로 고른다 */
 export const TEAM_SIZE = 5;
+export const TEAM_SIZES: readonly number[] = [1, 3, 5];
 
 /** 시작 돈(6단계 경제 전까지 자리만) */
 export const START_MONEY = 800;

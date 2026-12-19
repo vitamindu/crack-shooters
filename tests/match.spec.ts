@@ -7,9 +7,10 @@ async function touch(cdp: CDPSession, type: 'touchStart' | 'touchEnd', x = 0, y 
   });
 }
 
-async function start(page: Page, choice: string): Promise<void> {
+async function start(page: Page, choice: string, size = '5'): Promise<void> {
   await page.goto('/');
   await page.locator('#boot').tap();
+  await page.locator(`.menu-chip[data-size="${size}"]`).tap();
   await page.locator(`.menu-item[data-choice="${choice}"]`).tap();
   await expect(page.locator('#menu')).toBeHidden();
 }
@@ -25,7 +26,12 @@ async function skipPhase(page: Page): Promise<void> {
 test('폭파(공격): 구매 단계 → 지점에서 설치 버튼 3초 → 폭발 → 라운드 승리', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await start(page, 'bomb-attack');
+  // 1대1, 내가 봇에게 죽지 않게 해서 규칙 흐름만 본다
+  await start(page, 'bomb-attack', '1');
+  await page.evaluate(() => {
+    window.__cs!.player().invulnerable = 1e9;
+  });
+  await expect(page.locator('.sb-pips.us .pip')).toHaveCount(1);
   await expect(page.locator('.sb-timer')).toContainText('구매');
   await expect(page.locator('.sb-round')).toContainText('라운드 1 · 공격');
   await expect(page.locator('.weapon-menu-btn')).toBeVisible();

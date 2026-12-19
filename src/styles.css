@@ -526,3 +526,46 @@ html, body {
   font-size: 16px;
   opacity: 0.8;
 }
+
+/* ---- 피격 방향(4단계) ---- */
+.dmg-dir-layer { position: absolute; left: 640px; top: 400px; width: 0; height: 0; pointer-events: none; }
+.dmg-dir { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; }
+.dmg-arc {
+  position: absolute;
+  left: -70px;
+  top: -215px;
+  width: 140px;
+  height: 40px;
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  border-top: 10px solid rgb(255 40 30 / 85%);
+  filter: drop-shadow(0 0 6px rgb(255 0 0 / 60%));
+}
+
+/* ---- 관전 표시 ---- */
+.spectate-label {
+  position: absolute;
+  left: 440px;
+  top: 640px;
+  width: 400px;
+  text-align: center;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-weight: 900;
+  font-size: 22px;
+  color: #fff;
+  text-shadow: 0 2px 4px rgb(0 0 0 / 80%);
+}
+
+/* ---- 메뉴: 인원·난이도 ---- */
+#menu .menu-opts { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+#menu .menu-opt-row { display: flex; gap: 10px; align-items: center; font-family: 'Noto Sans KR', sans-serif; }
+#menu .menu-opt-label { width: 80px; text-align: right; font-size: clamp(14px, 1.6vw, 20px); opacity: 0.8; }
+#menu .menu-chip {
+  min-width: 88px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 2px solid rgb(255 255 255 / 30%);
+  text-align: center;
+  font-size: clamp(14px, 1.6vw, 20px);
+  font-weight: 700;
+}
+#menu .menu-chip.on { background: #3d7bea; border-color: #8fbaff; }

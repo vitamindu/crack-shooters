@@ -10,6 +10,8 @@ const CLASS_NAME: Record<WeaponClass, string> = {
 
 /** 화면 효과 시간(화면 전용) */
 const HITMARK_TIME = 0.18;
+/** 피격 방향 표시 시간(초) */
+const DAMAGE_DIR_TIME = 1.1;
 
 function div(parent: HTMLElement, className: string, text = ''): HTMLDivElement {
   const el = document.createElement('div');
@@ -42,6 +44,9 @@ export class Hud {
   private panel: HTMLDivElement;
   private panelTitle: HTMLDivElement;
   private menuBtn: HTMLDivElement;
+  private dirs: { el: HTMLDivElement; left: number }[] = [];
+  private dirLayer: HTMLDivElement;
+  private spectateLabel: HTMLDivElement;
 
   constructor(private readonly root: HTMLElement, onSelectWeapon: (id: WeaponId) => void) {
     this.scope = div(document.body, 'scope-overlay hidden');
@@ -70,6 +75,8 @@ export class Hud {
     div(this.hitmark, 'hm hm-a');
     div(this.hitmark, 'hm hm-b');
     this.numLayer = div(root, 'num-layer');
+    this.dirLayer = div(root, 'dmg-dir-layer');
+    this.spectateLabel = div(root, 'spectate-label hidden');
 
     const btn = div(root, 'weapon-menu-btn', '무기 선택');
     this.menuBtn = btn;
@@ -146,11 +153,41 @@ export class Hud {
     this.scope.style.width = this.scope.style.height = `${(size * 100).toFixed(2)}vh`;
   }
 
+  /**
+   * 피격 방향: angle은 내가 보는 방향 기준 공격한 쪽(라디안, 왼쪽이 +). 화면 가운데 둘레에 빨간 호를 띄운다
+   */
+  damageFrom(angle: number): void {
+    let d = this.dirs.find((x) => x.left <= 0);
+    if (!d) {
+      if (this.dirs.length >= 4) d = this.dirs[0]!;
+      else {
+        const el = div(this.dirLayer, 'dmg-dir');
+        div(el, 'dmg-arc');
+        d = { el, left: 0 };
+        this.dirs.push(d);
+      }
+    }
+    d.left = DAMAGE_DIR_TIME;
+    d.el.style.transform = `rotate(${(-angle * 180) / Math.PI}deg)`;
+    d.el.style.opacity = '1';
+  }
+
+  /** 관전 중 표시(null이면 숨김) */
+  setSpectate(text: string | null): void {
+    this.spectateLabel.classList.toggle('hidden', text === null);
+    if (text !== null && this.spectateLabel.textContent !== text) this.spectateLabel.textContent = text;
+  }
+
   setFlash(opacity: number): void {
     this.flash.style.opacity = opacity.toFixed(3);
   }
 
   update(dt: number): void {
+    for (const d of this.dirs) {
+      if (d.left <= 0) continue;
+      d.left -= dt;
+      d.el.style.opacity = String(Math.max(0, Math.min(1, d.left / 0.4)));
+    }
     if (this.hitLeft > 0) {
       this.hitLeft -= dt;
       if (this.hitLeft <= 0) this.hitmark.classList.add('hidden');
