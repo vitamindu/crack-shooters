@@ -84,19 +84,6 @@ function drawMapPreview(canvas: HTMLCanvasElement, mapId: MatchMapId): void {
   ctx.fillStyle = 'rgba(236, 232, 225, 0.08)';
   ctx.fillRect(px(minX), pz(minZ), (maxX - minX) * scale, (maxZ - minZ) * scale);
 
-  // 지점 하이라이트
-  for (const s of map.match?.sites ?? []) {
-    const sx = px(s.zone.min[0]);
-    const sz = pz(s.zone.min[2]);
-    const sw = (s.zone.max[0] - s.zone.min[0]) * scale;
-    const sh = (s.zone.max[2] - s.zone.min[2]) * scale;
-    ctx.fillStyle = 'rgba(255, 70, 85, 0.22)';
-    ctx.fillRect(sx, sz, sw, sh);
-    ctx.strokeStyle = 'rgba(255, 110, 122, 0.7)';
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(sx, sz, sw, sh);
-  }
-
   // 건물·엄폐물 박스
   const sorted = [...map.boxes].filter((b) => b.max[1] > 0).sort((a, b) => a.max[1] - b.max[1]);
   for (const b of sorted) {
@@ -113,6 +100,19 @@ function drawMapPreview(canvas: HTMLCanvasElement, mapId: MatchMapId): void {
     else if (b.max[1] <= 3.5) ctx.fillStyle = 'rgba(98, 148, 174, 0.75)';
     else ctx.fillStyle = 'rgba(46, 62, 82, 0.92)';
     ctx.fillRect(x, z, bw, bh);
+  }
+
+  // 지점 하이라이트(고지대 바닥 위에도 보이도록 박스 뒤에 그린다)
+  for (const s of map.match?.sites ?? []) {
+    const sx = px(s.zone.min[0]);
+    const sz = pz(s.zone.min[2]);
+    const sw = (s.zone.max[0] - s.zone.min[0]) * scale;
+    const sh = (s.zone.max[2] - s.zone.min[2]) * scale;
+    ctx.fillStyle = 'rgba(255, 70, 85, 0.28)';
+    ctx.fillRect(sx, sz, sw, sh);
+    ctx.strokeStyle = 'rgba(255, 110, 122, 0.8)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(sx, sz, sw, sh);
   }
 
   // 지점 글자

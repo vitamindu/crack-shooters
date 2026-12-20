@@ -43,11 +43,6 @@ function color(b) {
 
 const parts = [];
 parts.push(`<rect width="${W}" height="${H}" fill="#d9d6cf"/>`);
-// 지점
-for (const s of map.match?.sites ?? []) {
-  parts.push(`<rect x="${px(s.zone.min[0])}" y="${pz(s.zone.min[2])}" width="${(s.zone.max[0] - s.zone.min[0]) * S}" height="${(s.zone.max[2] - s.zone.min[2]) * S}" fill="rgba(255,190,50,0.35)" stroke="#e0a020" stroke-width="3" stroke-dasharray="10 6"/>`);
-  parts.push(`<text x="${px((s.zone.min[0] + s.zone.max[0]) / 2)}" y="${pz((s.zone.min[2] + s.zone.max[2]) / 2) + 22}" font-size="64" font-weight="900" fill="rgba(170,110,0,0.75)" text-anchor="middle" font-family="sans-serif">${s.id}</text>`);
-}
 // 박스(낮은 것부터)
 const sorted = [...map.boxes].filter((b) => b.max[1] > 0).sort((a, b) => a.max[1] - b.max[1]);
 for (const b of sorted) {
@@ -62,6 +57,11 @@ for (const b of sorted) {
   if ((b.max[0] - b.min[0]) * S > 26 && (b.max[2] - b.min[2]) * S > 18 && h < 7.5 && b.mat !== 'crate') {
     parts.push(`<text x="${px((b.min[0] + b.max[0]) / 2)}" y="${pz((b.min[2] + b.max[2]) / 2) + 5}" font-size="13" fill="#fff" text-anchor="middle" font-family="sans-serif">${h}m</text>`);
   }
+}
+// 지점(고지대 바닥 위에도 보이도록 박스 뒤에 그린다)
+for (const s of map.match?.sites ?? []) {
+  parts.push(`<rect x="${px(s.zone.min[0])}" y="${pz(s.zone.min[2])}" width="${(s.zone.max[0] - s.zone.min[0]) * S}" height="${(s.zone.max[2] - s.zone.min[2]) * S}" fill="rgba(255,190,50,0.38)" stroke="#e0a020" stroke-width="3" stroke-dasharray="10 6"/>`);
+  parts.push(`<text x="${px((s.zone.min[0] + s.zone.max[0]) / 2)}" y="${pz((s.zone.min[2] + s.zone.max[2]) / 2) + 22}" font-size="64" font-weight="900" fill="rgba(150,90,0,0.85)" text-anchor="middle" font-family="sans-serif">${s.id}</text>`);
 }
 // 장벽(구매 단계)
 for (const [side, list] of Object.entries(map.match?.barriers ?? {})) {

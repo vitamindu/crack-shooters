@@ -65,6 +65,29 @@ function drawMapBase(canvas: HTMLCanvasElement, vp: Viewport, map: MapData, boun
   g.fillStyle = mini ? 'rgba(217, 214, 207, 0.88)' : 'rgba(217, 214, 207, 0.92)';
   g.fillRect(px(vp, bounds.minX), pz(vp, bounds.minZ), (bounds.maxX - bounds.minX) * s, (bounds.maxZ - bounds.minZ) * s);
 
+  for (const b of [...walls].sort((a, c) => a.max[1] - c.max[1])) {
+    const isRoof = b.min[1] >= 4 && b.mat !== 'crate' && (b.max[0] - b.min[0]) >= 2 && (b.max[2] - b.min[2]) >= 2;
+    const x = px(vp, b.min[0]);
+    const z = pz(vp, b.min[2]);
+    const w = Math.max(mini ? 1.5 : 2, (b.max[0] - b.min[0]) * s);
+    const h = Math.max(mini ? 1.5 : 2, (b.max[2] - b.min[2]) * s);
+    if (isRoof) {
+      g.fillStyle = 'rgba(46, 58, 68, 0.22)';
+      g.fillRect(x, z, w, h);
+      g.setLineDash(mini ? [4, 3] : [6, 4]);
+      g.strokeStyle = 'rgba(28, 35, 40, 0.75)';
+      g.lineWidth = mini ? 1 : 1.5;
+      g.strokeRect(x, z, w, h);
+      g.setLineDash([]);
+      continue;
+    }
+    g.fillStyle = boxColor(b.max[1], b.mat, b.thin === true);
+    g.fillRect(x, z, w, h);
+    g.strokeStyle = '#1c2328';
+    g.lineWidth = mini ? 0.8 : 1;
+    g.strokeRect(x, z, w, h);
+  }
+
   for (const site of map.match?.sites ?? []) {
     const x = px(vp, site.zone.min[0]);
     const z = pz(vp, site.zone.min[2]);
@@ -74,26 +97,14 @@ function drawMapBase(canvas: HTMLCanvasElement, vp: Viewport, map: MapData, boun
     g.fillRect(x, z, w, h);
     g.setLineDash(mini ? [5, 3] : [8, 5]);
     g.strokeStyle = '#e0a020';
-    g.lineWidth = mini ? 2 : 2;
+    g.lineWidth = 2;
     g.strokeRect(x, z, w, h);
     g.setLineDash([]);
-    g.fillStyle = 'rgba(155, 95, 0, 0.9)';
-    g.font = `900 ${Math.max(14, Math.round(h * 0.6))}px sans-serif`;
+    g.fillStyle = 'rgba(130, 75, 0, 0.95)';
+    g.font = `900 ${Math.max(16, Math.round(h * 0.6))}px sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(site.id, x + w / 2, z + h / 2);
-  }
-
-  for (const b of [...walls].sort((a, c) => a.max[1] - c.max[1])) {
-    g.fillStyle = boxColor(b.max[1], b.mat, b.thin === true);
-    const x = px(vp, b.min[0]);
-    const z = pz(vp, b.min[2]);
-    const w = Math.max(mini ? 1.5 : 2, (b.max[0] - b.min[0]) * s);
-    const h = Math.max(mini ? 1.5 : 2, (b.max[2] - b.min[2]) * s);
-    g.fillRect(x, z, w, h);
-    g.strokeStyle = '#1c2328';
-    g.lineWidth = mini ? 0.8 : 1;
-    g.strokeRect(x, z, w, h);
   }
 
   for (const l of map.ladders) {
