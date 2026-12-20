@@ -910,3 +910,131 @@
 #online .pf-row {
   border-radius: 2px;
 }
+
+/* ---- 채팅(§J-6): 공통 상자 ---- */
+#online .chat-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  min-width: 0;
+}
+#online .chat-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  border: 1px solid rgb(236 232 225 / 10%);
+  background: rgb(4 8 14 / 55%);
+  font-size: 12px;
+  line-height: 1.35;
+}
+#online .chat-line { word-break: break-all; color: #e2e8f0; }
+#online .chat-name { font-weight: 900; color: #93c5fd; margin-right: 6px; }
+#online .chat-line.me .chat-name { color: #fde68a; }
+#online .chat-line.team-a .chat-name { color: #7dd3fc; }
+#online .chat-line.team-b .chat-name { color: #fca5a5; }
+#online .chat-empty, #online .chat-note { color: rgb(236 232 225 / 48%); font-weight: 700; }
+#online .chat-note { color: #fca5a5; }
+#online .chat-input-row { display: flex; gap: 6px; }
+#online .chat-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 2px;
+  border: 1px solid rgb(236 232 225 / 22%);
+  background: rgb(4 8 14 / 70%);
+  color: #f8fafc;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  outline: none;
+}
+#online .chat-input:focus { border-color: rgb(255 70 85 / 70%); }
+#online .chat-send {
+  flex: none;
+  padding: 7px 12px;
+  border-radius: 2px;
+  border: 1px solid rgb(255 70 85 / 60%);
+  background: rgb(255 70 85 / 22%);
+  color: #fff1f2;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  user-select: none;
+}
+#online .chat-send.off { opacity: 0.45; }
+
+/* 로비 채팅: 아래 시작 바 왼쪽 */
+#online .on-actions { align-items: stretch; }
+#online .on-lobby-chat { flex: 1; height: 118px; }
+#online .on-actions-side {
+  flex: none;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+}
+#online .on-actions-side .on-start { min-width: 0; }
+
+/* 친구 개인 채팅: 친구 창 위에 겹친다 */
+#online .on-friends { position: relative; }
+#online .on-dm {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  background: linear-gradient(180deg, rgb(14 21 33 / 99%) 0%, rgb(10 15 24 / 99%) 100%);
+}
+#online .on-dm.hidden { display: none; }
+#online .on-dm-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgb(236 232 225 / 12%);
+}
+#online .on-dm-back { padding: 5px 10px; font-size: 12px; }
+#online .on-dm-names { min-width: 0; }
+#online .on-dm-title { font-size: 15px; font-weight: 900; color: #f8fafc; }
+#online .on-dm-status { font-size: 11px; font-weight: 700; color: rgb(236 232 225 / 55%); }
+#online .on-dm-status.online { color: #4ade80; }
+#online .on-dm-status.lobby { color: #60a5fa; }
+#online .on-dm-status.match { color: #f59e0b; }
+#online .on-dm-box { flex: 1; }
+#online .on-dm-box .chat-log { font-size: 13px; }
+#online .on-dm-box .chat-line { align-self: flex-start; max-width: 88%; padding: 4px 8px; background: rgb(236 232 225 / 7%); }
+#online .on-dm-box .chat-line.me { align-self: flex-end; background: rgb(255 70 85 / 16%); }
+#online .on-dm-box .chat-line .chat-name { display: none; }
+#online .on-dm-box .chat-empty { align-self: center; text-align: center; padding: 12px 6px; }
+
+#online .on-chat-btn {
+  position: relative;
+  padding: 4px 9px;
+  font-size: 12px;
+  border-color: rgb(125 211 252 / 50%);
+  background: rgb(56 189 248 / 14%);
+  color: #e0f2fe;
+}
+#online .on-unread {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #ff4655;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 17px;
+  text-align: center;
+}

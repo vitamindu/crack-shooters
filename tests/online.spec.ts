@@ -32,6 +32,27 @@ test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 �
   await a.locator('#online .on-add .on-btn').tap();
   const friend = a.locator(`#online .on-friend[data-nick="${nickB}"]`);
   await expect(friend.locator('.on-fstatus')).toHaveText('온라인');
+
+  // 친구 개인 채팅(§J-6): a가 보내면 b의 친구 줄에 안 읽은 수가 뜨고, 열면 읽힌다
+  const nickA = await a.evaluate(() => document.querySelector('#online .on-me')!.textContent!.slice(3));
+  await friend.locator('.on-chat-btn').tap();
+  await expect(a.locator('#online .on-dm')).toBeVisible();
+  await a.locator('#online .on-dm .chat-input').fill('안녕! 한 판 할래?');
+  await a.locator('#online .on-dm .chat-send').tap();
+  await expect(a.locator('#online .on-dm .chat-line.me')).toContainText('안녕! 한 판 할래?');
+  const fromA = b.locator(`#online .on-friend[data-nick="${nickA}"]`);
+  await expect(fromA.locator('.on-unread')).toHaveText('1');
+  await fromA.locator('.on-chat-btn').tap();
+  await expect(b.locator('#online .on-dm .chat-line')).toContainText('안녕! 한 판 할래?');
+  await expect(fromA.locator('.on-unread')).toHaveCount(0);
+  await b.locator('#online .on-dm .chat-input').fill('좋아');
+  await b.locator('#online .on-dm .chat-input').press('Enter');
+  await expect(a.locator('#online .on-dm .chat-line').last()).toContainText('좋아');
+  await a.screenshot({ path: 'test-results/online-dm.png' });
+  await a.locator('#online .on-dm-back').tap();
+  await b.locator('#online .on-dm-back').tap();
+  await expect(a.locator('#online .on-dm')).toBeHidden();
+
   await friend.locator('.on-invite-btn').tap();
   await expect(b.locator('#online .on-invite')).toBeVisible();
   await b.locator('#online .on-invite .on-primary').tap();
@@ -40,6 +61,10 @@ test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 �
   await expect(b.locator('#online .on-start')).toHaveClass(/off/);
   await a.locator('#online .on-mode[data-mode="tdm"]').tap();
   await expect(a.locator('#online .on-mode[data-mode="tdm"]')).toHaveClass(/on/);
+  // 로비 채팅(양 팀 공통)
+  await b.locator('#online .on-lobby-chat .chat-input').fill('B팀 준비 완료');
+  await b.locator('#online .on-lobby-chat .chat-send').tap();
+  await expect(a.locator('#online .on-lobby-chat .chat-line')).toContainText('B팀 준비 완료');
   await a.screenshot({ path: 'test-results/online-lobby.png' });
   await a.locator('#online .on-start').tap();
 
@@ -52,6 +77,23 @@ test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 �
   expect(await a.evaluate(() => window.__cs!.match()!.bots.map((x) => x.team))).toEqual(['them']);
   await a.waitForTimeout(800);
   await a.screenshot({ path: 'test-results/online-match.png' });
+
+  // 경기 채팅(§J-6): 팀 채팅은 상대에게 가지 않고, 전체 채팅은 간다
+  await a.locator('.game-chat-btn').tap();
+  await expect(a.locator('.game-chat-panel')).toBeVisible();
+  await a.locator('.game-chat-panel .chat-input').fill('우리 팀만');
+  await a.locator('.game-chat-panel .chat-send').tap();
+  await expect(a.locator('.game-chat-panel .chat-line')).toContainText('[팀]');
+  await a.locator('.gc-tab[data-ch="all"]').tap();
+  await a.locator('.game-chat-panel .chat-input').fill('잘 부탁해');
+  await a.locator('.game-chat-panel .chat-send').tap();
+  await expect(b.locator('.game-chat-feed .chat-line')).toHaveCount(1);
+  await expect(b.locator('.game-chat-feed .chat-line')).toContainText('[전체]');
+  await expect(b.locator('.game-chat-feed .chat-line.enemy')).toContainText('잘 부탁해');
+  await a.screenshot({ path: 'test-results/online-chat-panel.png' });
+  await b.screenshot({ path: 'test-results/online-chat-feed.png' });
+  await a.locator('.gc-close').tap();
+  await expect(a.locator('.game-chat-panel')).toBeHidden();
 
   // a가 나가면(두 번 눌러 탈주) b가 이긴다
   await a.locator('.exit-btn').tap();

@@ -7,8 +7,10 @@ import { MAP_INFO, matchMapById, type MatchMapId } from '../data/maps/index';
 import type { NetClient, NetStatus } from '../net/client';
 import {
   ERROR_TEXT, LOBBY_MAX, PRESENCE_TEXT, isValidNickname, isValidPassword, isValidUsername,
-  type AccountState, type ClientRequest, type ErrorCode, type LobbyTeam, type ProfileInfo,
+  type AccountState, type ChatChannel, type ChatMsg, type ClientRequest, type ErrorCode, type LobbyTeam, type ProfileInfo,
 } from '../net/protocol';
+import { ChatBook } from '../net/chat-book';
+import { ChatBox } from './chat-box';
 
 function el<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -197,6 +199,16 @@ export class OnlineScreen {
   private busy = false;
   private confirmRemove: string | null = null;
   private drawnMap: MatchMapId | null = null;
+  /** 채팅(§J-6): 개인·로비 채팅 보관 */
+  private readonly book = new ChatBook();
+  private readonly lobbyChat: ChatBox;
+  private readonly dmPanel: HTMLDivElement;
+  private readonly dmTitle: HTMLDivElement;
+  private readonly dmStatus: HTMLDivElement;
+  private readonly dmBox: ChatBox;
+  /** 열어 둔 개인 채팅 상대 */
+  private dmWith: string | null = null;
+  private lobbyId: number | null = null;
 
   constructor(private readonly net: NetClient, cb: OnlineCallbacks | (() => void)) {
     this.cb = typeof cb === 'function' ? { onBack: cb } : cb;
@@ -323,8 +335,14 @@ export class OnlineScreen {
 
     // 하단 발로란트 스타일 시작 바
     const footer = el(lobby, 'div', 'on-actions');
-    this.hint = el(footer, 'div', 'on-note on-hint');
-    this.startBtn = el(footer, 'div', 'on-btn on-primary on-start', '경기 시작');
+    // 로비 채팅(양 팀 공통, §J-6)
+    this.lobbyChat = new ChatBox(
+      footer, 'on-lobby-chat', '로비 채팅 · 양 팀 모두에게', (text) => this.sendChat('lobby', text),
+      '로비 채팅: 이 로비의 모두(양 팀)가 봅니다.',
+    );
+    const side = el(footer, 'div', 'on-actions-side');
+    this.hint = el(side, 'div', 'on-note on-hint');
+    this.startBtn = el(side, 'div', 'on-btn on-primary on-start', '경기 시작');
     tap(this.startBtn, () => void this.req({ t: 'lobbyStart' }));
 
     // 우측: 독립 친구 창 (소셜 패널)
@@ -358,6 +376,20 @@ export class OnlineScreen {
 
     this.invitesBox = el(this.friendsCol, 'div', 'on-invites');
     this.friendsBox = el(this.friendsCol, 'div', 'on-list');
+
+    // 친구 개인 채팅(친구 창 위에 겹쳐 연다, §J-6)
+    this.dmPanel = el(this.friendsCol, 'div', 'on-dm hidden');
+    const dmHead = el(this.dmPanel, 'div', 'on-dm-head');
+    const dmBack = el(dmHead, 'div', 'on-btn on-dm-back', '← 친구');
+    tap(dmBack, () => this.closeDm());
+    const dmNames = el(dmHead, 'div', 'on-dm-names');
+    this.dmTitle = el(dmNames, 'div', 'on-dm-title');
+    this.dmStatus = el(dmNames, 'div', 'on-dm-status');
+    this.dmBox = new ChatBox(
+      this.dmPanel, 'on-dm-box', '메시지 입력',
+      (text) => (this.dmWith ? this.sendChat('dm', text, this.dmWith) : Promise.resolve('bad_request' as const)),
+      '아직 나눈 이야기가 없습니다. 접속하지 않은 친구에게도 보낼 수 있습니다.',
+    );
 
     this.profileBox = el(this.root, 'div', 'on-profile hidden');
     tap(this.profileBox, () => this.profileBox.classList.add('hidden'));
@@ -429,6 +461,7 @@ export class OnlineScreen {
     this.root.classList.remove('hidden', 'friends-only');
     this.layout();
     this.error(null);
+    if (this.dmWith) void this.openDm(this.dmWith);
   }
 
   /** 메인 로비에서 독립 친구 창만 우측 드로어로 연다 */
@@ -439,6 +472,7 @@ export class OnlineScreen {
     this.root.classList.add('friends-only');
     this.layout();
     this.error(null);
+    if (this.dmWith) void this.openDm(this.dmWith);
   }
 
   /** 독립 친구 창 닫기 */
@@ -456,6 +490,64 @@ export class OnlineScreen {
     this.root.classList.remove('friends-only');
   }
 
+  // ── 채팅(§J-6) ─────────────────────────────────────
+  private async sendChat(ch: ChatChannel, text: string, to?: string): Promise<ErrorCode | null> {
+    const r = await this.net.request(to === undefined ? { t: 'chat', ch, text } : { t: 'chat', ch, text, to });
+    return r.ok ? null : r.err ?? 'bad_request';
+  }
+
+  get dmPartner(): string | null {
+    return this.dmWith;
+  }
+
+  /** 친구와의 개인 채팅 열기(기록을 받아 오고 읽음으로) */
+  async openDm(nickname: string): Promise<void> {
+    this.dmWith = nickname;
+    this.dmPanel.classList.remove('hidden');
+    this.dmTitle.textContent = nickname;
+    this.renderDm();
+    const r = await this.net.request({ t: 'dmHistory', nickname });
+    if (this.dmWith !== nickname) return;
+    if (r.ok && r.chat) {
+      this.book.setDm(nickname, r.chat);
+      this.renderDm();
+    } else if (!r.ok) this.dmBox.note(ERROR_TEXT[r.err ?? 'bad_request']);
+  }
+
+  closeDm(): void {
+    this.dmWith = null;
+    this.dmPanel.classList.add('hidden');
+    this.dmBox.blur();
+  }
+
+  private renderDm(): void {
+    if (!this.dmWith) return;
+    const f = this.state?.friends.find((x) => x.nickname === this.dmWith);
+    this.dmStatus.textContent = f ? PRESENCE_TEXT[f.status] : '';
+    this.dmStatus.className = `on-dm-status ${f?.status ?? 'offline'}`;
+    this.dmBox.render(this.book.dm(this.dmWith), this.state?.nickname ?? '');
+  }
+
+  private renderLobbyChat(): void {
+    const members = this.state?.lobby.members ?? [];
+    this.lobbyChat.render(this.book.lobby, this.state?.nickname ?? '', (m) => {
+      const t = members.find((x) => x.nickname === m.from)?.team;
+      return { cls: t === 'A' ? 'team-a' : t === 'B' ? 'team-b' : '' };
+    });
+  }
+
+  /** 서버에서 온 개인·로비 채팅 한 줄 */
+  addChat(m: ChatMsg): void {
+    const me = this.state?.nickname ?? '';
+    const other = this.book.add(m, me);
+    if (other !== null) {
+      if (other === this.dmWith && this.visible) {
+        this.renderDm();
+        if (m.from !== me) void this.net.request({ t: 'dmRead', nickname: other });
+      }
+    } else if (m.ch === 'lobby') this.renderLobbyChat();
+  }
+
   setStatus(s: NetStatus): void {
     this.statusEl.textContent = STATUS_TEXT[s];
     this.statusEl.classList.toggle('ok', s === 'open');
@@ -464,7 +556,13 @@ export class OnlineScreen {
   setSession(loggedIn: boolean): void {
     this.loggedIn = loggedIn;
     this.checking = false;
-    if (!loggedIn) this.state = null;
+    if (!loggedIn) {
+      this.state = null;
+      this.book.clear();
+      this.lobbyId = null;
+      this.closeDm();
+      this.renderLobbyChat();
+    }
     this.layout();
   }
 
@@ -548,9 +646,10 @@ export class OnlineScreen {
 
     // 친구 수 집계
     const onlineCnt = s.friends.filter((f) => f.status !== 'offline').length;
+    const alerts = s.invites.length + s.friends.reduce((n, f) => n + (f.unread ?? 0), 0);
     this.friendsCount.textContent = `${onlineCnt}/${s.friends.length}`;
-    this.friendsToggleBadge.textContent = s.invites.length > 0 ? `+${s.invites.length}` : String(onlineCnt);
-    this.friendsToggleBadge.classList.toggle('alert', s.invites.length > 0);
+    this.friendsToggleBadge.textContent = alerts > 0 ? `+${alerts}` : String(onlineCnt);
+    this.friendsToggleBadge.classList.toggle('alert', alerts > 0);
 
     // 받은 초대
     this.invitesBox.replaceChildren();
@@ -587,6 +686,9 @@ export class OnlineScreen {
       const fname = el(info, 'div', 'on-fname', f.nickname);
       tap(fname, () => void this.openProfile(f.nickname));
       el(info, 'div', 'on-fstatus', inLobby.has(f.nickname) ? '같은 로비' : PRESENCE_TEXT[f.status]);
+      const talk = el(row, 'div', 'on-btn on-chat-btn', '대화');
+      if ((f.unread ?? 0) > 0) el(talk, 'span', 'on-unread', String(f.unread));
+      tap(talk, () => void this.openDm(f.nickname));
       if (f.status !== 'offline' && !inLobby.has(f.nickname)) {
         const inv = el(row, 'div', 'on-btn on-invite-btn', '초대');
         tap(inv, () => void this.req({ t: 'invite', nickname: f.nickname }));
@@ -602,6 +704,16 @@ export class OnlineScreen {
         }
       });
     }
+
+    // 개인 채팅: 친구가 아니게 되면 닫는다
+    if (this.dmWith && !s.friends.some((f) => f.nickname === this.dmWith)) this.closeDm();
+    else this.renderDm();
+    // 로비가 바뀌면 로비 채팅을 비운다
+    if (this.lobbyId !== lobby.id) {
+      this.lobbyId = lobby.id;
+      this.book.clearLobby();
+    }
+    this.renderLobbyChat();
 
     // 로비 헤더 · 맵 프리뷰 · 모드
     const solo = lobby.members.length === 1;

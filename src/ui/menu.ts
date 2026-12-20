@@ -371,11 +371,12 @@ export class Menu {
     this.accountName.textContent = nickname;
   }
 
-  setFriendBadge(onlineCount: number, inviteCount: number): void {
-    const show = onlineCount > 0 || inviteCount > 0;
+  /** alertCount: 받은 초대 + 안 읽은 개인 채팅(§J-6) */
+  setFriendBadge(onlineCount: number, alertCount: number): void {
+    const show = onlineCount > 0 || alertCount > 0;
     this.friendsBadge.classList.toggle('hidden', !show);
-    this.friendsBadge.classList.toggle('alert', inviteCount > 0);
-    this.friendsBadge.textContent = inviteCount > 0 ? `+${inviteCount}` : String(onlineCount);
+    this.friendsBadge.classList.toggle('alert', alertCount > 0);
+    this.friendsBadge.textContent = alertCount > 0 ? `+${alertCount}` : String(onlineCount);
   }
 
   show(onPick: (c: MenuChoice, o: MenuOptions) => void): void {

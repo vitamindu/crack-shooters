@@ -135,6 +135,18 @@ export class MatchRoom {
     return [...this.players.keys()];
   }
 
+  /** 경기 채팅(§J-6): team이면 같은 팀에게만, all이면 모두에게. 죽은 사람 글은 '사망'이 붙는다 */
+  chat(key: string, ch: 'team' | 'all', text: string, at: number): boolean {
+    const p = this.players.get(key);
+    if (!p || !p.connected) return false;
+    const dead = !(this.bot(p.id)?.p.alive ?? false);
+    for (const q of this.players.values()) {
+      if (!q.connected || (ch === 'team' && q.team !== p.team)) continue;
+      this.send(q.key, { t: 'chat', m: { ch, from: p.name, text, at, ally: q.team === p.team, dead } });
+    }
+    return true;
+  }
+
   input(key: string, wires: unknown): void {
     const p = this.players.get(key);
     if (!p || !p.connected || !Array.isArray(wires) || wires.length > 30) return;

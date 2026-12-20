@@ -1589,3 +1589,116 @@ html, body {
 }
 .as-emblem svg { width: 84px; height: 68px; }
 
+
+/* ---- 경기 채팅(§J-6, 온라인만) ---- */
+.game-chat-btn {
+  position: absolute;
+  left: 414px;
+  top: 20px;
+  padding: 10px 18px;
+  border-radius: 8px;
+  border: 2px solid rgb(255 255 255 / 55%);
+  background: rgb(0 0 0 / 35%);
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 18px;
+  pointer-events: auto;
+}
+.game-chat-btn.on { background: rgb(59 130 246 / 45%); }
+.game-chat-btn.hidden, .game-chat-feed.hidden, .game-chat-panel.hidden { display: none; }
+.game-chat-feed {
+  position: absolute;
+  left: 24px;
+  top: 84px;
+  width: 460px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  pointer-events: none;
+}
+.game-chat-feed.under-panel { visibility: hidden; }
+.game-chat-feed .chat-line {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 3px 9px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 45%);
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: #f1f5f9;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 80%);
+  word-break: break-all;
+}
+.game-chat-feed .chat-name, .game-chat-panel .chat-name { font-weight: 900; margin-right: 6px; }
+.game-chat-feed .chat-prefix, .game-chat-panel .chat-prefix { opacity: 0.8; margin-right: 4px; }
+.game-chat-feed .ally .chat-name, .game-chat-panel .ally .chat-name { color: #7cb4ff; }
+.game-chat-feed .enemy .chat-name, .game-chat-panel .enemy .chat-name { color: #ff7a7a; }
+.game-chat-feed .dead, .game-chat-panel .dead { opacity: 0.7; }
+.game-chat-panel {
+  position: absolute;
+  left: 24px;
+  top: 84px;
+  width: 520px;
+  height: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 2px solid rgb(124 180 255 / 55%);
+  background: rgb(10 14 22 / 86%);
+  font-family: 'Noto Sans KR', sans-serif;
+  pointer-events: auto;
+  z-index: 5;
+}
+.game-chat-panel.all { border-color: rgb(255 210 120 / 65%); }
+.gc-head { display: flex; align-items: center; gap: 10px; }
+.gc-tabs { display: flex; gap: 6px; }
+.gc-tab {
+  padding: 6px 16px;
+  border-radius: 6px;
+  border: 2px solid rgb(255 255 255 / 25%);
+  font-size: 16px;
+  font-weight: 800;
+}
+.gc-tab.on { background: rgb(59 130 246 / 55%); border-color: rgb(124 180 255 / 90%); }
+.game-chat-panel.all .gc-tab.on { background: rgb(230 160 30 / 50%); border-color: rgb(255 210 120 / 90%); }
+.gc-hint { flex: 1; font-size: 12px; opacity: 0.6; }
+.gc-close { font-size: 26px; line-height: 1; padding: 0 6px; }
+.gc-box { flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.gc-box .chat-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 15px;
+  font-weight: 700;
+  word-break: break-all;
+}
+.gc-box .chat-empty, .gc-box .chat-note { opacity: 0.55; font-size: 14px; }
+.gc-box .chat-note { color: #fca5a5; opacity: 1; }
+.gc-box .chat-input-row { display: flex; gap: 8px; }
+.gc-box .chat-input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 11px;
+  border-radius: 6px;
+  border: 2px solid rgb(255 255 255 / 30%);
+  background: rgb(0 0 0 / 45%);
+  color: #fff;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 16px;
+  outline: none;
+  user-select: text;
+}
+.gc-box .chat-send {
+  padding: 9px 16px;
+  border-radius: 6px;
+  background: rgb(59 130 246 / 60%);
+  font-size: 16px;
+  font-weight: 800;
+}
+.game-chat-panel.all .chat-send { background: rgb(230 160 30 / 60%); }
+.gc-box .chat-send.off { opacity: 0.45; }

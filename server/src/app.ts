@@ -7,9 +7,10 @@ import { WebSocket, WebSocketServer } from 'ws';
 import type { MatchMode } from '../../src/game/match';
 import { isMatchMapId, matchMapById } from '../../src/data/maps/index';
 import {
-  PROTOCOL_VERSION, type AccountState, type ClientMsg, type ErrorCode, type LobbyTeam, type Presence, type ProfileInfo, type ServerMsg,
+  PROTOCOL_VERSION, cleanChat, isChatChannel, type AccountState, type ChatMsg, type ClientMsg, type ErrorCode, type LobbyTeam, type Presence, type ProfileInfo, type ServerMsg,
 } from '../../src/net/protocol';
 import { AccountError, AccountStore, RateLimiter } from './accounts';
+import { ChatStore } from './chat';
 import { LobbyError, LobbyStore, type Lobby } from './lobby';
 import { MatchRoom, NET } from './room';
 
@@ -27,6 +28,7 @@ export interface RunningServer {
   port: number;
   accounts: AccountStore;
   lobbies: LobbyStore;
+  chat: ChatStore;
   close(): Promise<void>;
 }
 
@@ -60,6 +62,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const accounts = new AccountStore(opts.dataDir, Date.now, log);
   const limiter = new RateLimiter();
   const lobbies = new LobbyStore();
+  const chat = new ChatStore();
   const conns = new Set<Conn>();
   const connOf = new Map<string, Conn>();
   const rooms = new Map<number, MatchRoom>();
@@ -90,7 +93,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       username: accounts.username(key) ?? '',
       nickname: accounts.nickname(key) ?? '',
       friends: accounts.friends(key)
-        .map((f) => ({ nickname: accounts.nickname(f) ?? '?', status: presence(f) }))
+        .map((f) => ({ nickname: accounts.nickname(f) ?? '?', status: presence(f), unread: chat.unread(key, f) }))
         .sort((a, b) => Number(b.status !== 'offline') - Number(a.status !== 'offline') || a.nickname.localeCompare(b.nickname)),
       invites: lobbies.invitesFor(key).map((i) => ({
         from: accounts.nickname(i.from) ?? '?',
@@ -218,6 +221,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
         }
         case 'friendRemove': {
           const other = accounts.removeFriend(key, msg.nickname);
+          chat.forget(key, other);
           ok();
           touch(key, other);
           return;
@@ -302,6 +306,62 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
           room.start();
           touchLobby(l);
           log(`[room] lobby ${l.id} started ${l.mode} ${l.map} ${members.length / 2}v${members.length / 2}`);
+          return;
+        }
+        case 'chat': {
+          const text = cleanChat(msg.text);
+          if (!text || !isChatChannel(msg.ch)) return fail('bad_request');
+          const me = accounts.nickname(key) ?? '?';
+          const at = Date.now();
+          if (msg.ch === 'dm') {
+            const to = typeof msg.to === 'string' ? accounts.findByNickname(msg.to) : null;
+            if (!to) return fail('not_found');
+            if (to === key) return fail('self');
+            if (!accounts.areFriends(key, to)) return fail('not_friends');
+            if (!chat.allow(key)) return fail('rate_limited');
+            chat.addDm(key, to, text, at);
+            const m: ChatMsg = { ch: 'dm', from: me, to: accounts.nickname(to) ?? '?', text, at };
+            ok();
+            send(c, { t: 'chat', m });
+            const tc = connOf.get(to);
+            if (tc) {
+              send(tc, { t: 'chat', m });
+              send(tc, { t: 'state', s: stateFor(to) });
+            }
+            return;
+          }
+          if (msg.ch === 'lobby') {
+            const l = lobbies.get(key);
+            if (!l) return fail('bad_request');
+            if (!chat.allow(key)) return fail('rate_limited');
+            ok();
+            for (const mem of l.members) sendKey(mem.key, { t: 'chat', m: { ch: 'lobby', from: me, text, at } });
+            return;
+          }
+          const r = roomOf(key);
+          if (!r) return fail('bad_request');
+          if (!chat.allow(key)) return fail('rate_limited');
+          r.chat(key, msg.ch, text, at);
+          ok();
+          return;
+        }
+        case 'dmHistory':
+        case 'dmRead': {
+          const other = typeof msg.nickname === 'string' ? accounts.findByNickname(msg.nickname) : null;
+          if (!other) return fail('not_found');
+          if (!accounts.areFriends(key, other)) return fail('not_friends');
+          const changed = chat.read(key, other);
+          if (msg.t === 'dmHistory') {
+            const myNick = accounts.nickname(key) ?? '?';
+            const otherNick = accounts.nickname(other) ?? '?';
+            send(c, {
+              t: 'res', rid, ok: true,
+              chat: chat.history(key, other).map((e) => ({
+                ch: 'dm' as const, from: e.from === key ? myNick : otherNick, to: e.from === key ? otherNick : myNick, text: e.text, at: e.at,
+              })),
+            });
+          } else ok();
+          if (changed) send(c, { t: 'state', s: stateFor(key) });
           return;
         }
         case 'in':
@@ -393,7 +453,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       }
     }
   }, 4);
-  const sweep = setInterval(() => limiter.sweep(), 60_000);
+  const sweep = setInterval(() => {
+    limiter.sweep();
+    chat.sweep();
+  }, 60_000);
 
   await new Promise<void>((resolve) => http.listen(opts.port, opts.host ?? '0.0.0.0', resolve));
   const addr = http.address();
@@ -403,6 +466,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     port,
     accounts,
     lobbies,
+    chat,
     close: async () => {
       clearInterval(loop);
       clearInterval(sweep);

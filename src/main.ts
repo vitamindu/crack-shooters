@@ -60,6 +60,7 @@ import { ICON, throwIcon } from './ui/icons';
 import { OnlineScreen } from './ui/online';
 import { NetClient } from './net/client';
 import { NetMatch } from './net/online-match';
+import { GameChat } from './ui/game-chat';
 import type { MatchStartInfo } from './net/protocol';
 import { setText } from './ui/dom';
 import { SettingsStore } from './ui/settings-store';
@@ -204,6 +205,11 @@ const matchHud = new MatchHud(
   () => (net ? endOnline(null) : startSession(lastChoice, lastOptions)),
   () => (net ? leaveOnline() : openMenu()),
 );
+// 경기 채팅(온라인만, §J-6)
+const gameChat = new GameChat(hudRoot, async (ch, text) => {
+  const r = await netClient.request({ t: 'chat', ch, text });
+  return r.ok ? null : r.err ?? 'bad_request';
+});
 // 경기 중 점수판(점수를 누르면, §J-5 J5-3)
 matchHud.setTableSource(() => ({ list: Object.values(match()?.stats.byId ?? {}), myId: PLAYER_ID }));
 
@@ -227,7 +233,7 @@ const netClient = new NetClient({
     if (!s) return;
     menu.setAccount(s.nickname);
     const onlineCnt = s.friends.filter((f) => f.status !== 'offline').length;
-    menu.setFriendBadge(onlineCnt, s.invites.length);
+    menu.setFriendBadge(onlineCnt, s.invites.length + s.friends.reduce((n, f) => n + f.unread, 0));
     if (gate && !pendingLogout && netClient.loggedIn) finishGate();
   },
   start: (m) => startOnline(m),
@@ -235,6 +241,10 @@ const netClient = new NetClient({
   stats: (s) => {
     net?.applyStats(s);
     matchHud.refreshTable();
+  },
+  chat: (m) => {
+    if (m.ch === 'team' || m.ch === 'all') gameChat.add(m);
+    else onlineScreen.addChat(m);
   },
   end: () => endOnline(null),
   error: (c) => onlineScreen.showCode(c),
@@ -377,6 +387,7 @@ function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void
   mapOverlay.close();
   matchHud.setVisible(mode !== 'practice');
   matchHud.setOnline(false);
+  gameChat.setEnabled(false);
   matchHud.hideResult();
   queued = [];
   killStreak = 0;
@@ -452,6 +463,7 @@ function startOnline(info: MatchStartInfo): void {
   matchHud.setVisible(true);
   matchHud.setOnline(true);
   matchHud.hideResult();
+  gameChat.setEnabled(true, netClient.account?.nickname ?? '');
   queued = [];
   killStreak = 0;
   aceTracker.reset();
@@ -484,6 +496,7 @@ function endOnline(message: string | null): void {
   killBanner.clear();
   hud.closeWeaponPanel();
   matchHud.hideResult();
+  gameChat.setEnabled(false);
   exitBtn.textContent = '나가기';
   onlineScreen.show();
   if (message) onlineScreen.error(message);
@@ -1064,6 +1077,7 @@ function frame(now: number): void {
   if (m) {
     matchHud.setBannerSuppressed(settingsOpen || buttonEditor.isOpen || shop.open);
     matchHud.update(m, elapsed);
+    gameChat.update(elapsed);
     const site = plantableSite(map, m);
     const defusable = canDefuse(m);
     controls.setButtonVisible('bomb', site !== null || defusable);

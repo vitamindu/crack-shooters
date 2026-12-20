@@ -164,4 +164,72 @@ describe('서버 통합(WebSocket)', () => {
     a2.close();
     a3.close();
   });
+  it('채팅(§J-6): 친구 개인 채팅·안 읽은 수·기록, 로비 채팅, 경기 팀·전체 채팅', async () => {
+    const d = new Client();
+    const e = new Client();
+    await d.open();
+    await e.open();
+    expect((await d.req({ t: 'signup', username: 'player_d', password: 'secret1', nickname: '디이' })).ok).toBe(true);
+    const re = await e.req({ t: 'signup', username: 'player_e', password: 'secret1', nickname: '이이' });
+
+    // 친구가 아니면 개인 채팅을 못 한다
+    expect((await d.req({ t: 'chat', ch: 'dm', to: '이이', text: '안녕' })).err).toBe('not_friends');
+    expect((await d.req({ t: 'friendAdd', nickname: '이이' })).ok).toBe(true);
+    // 빈 글·너무 긴 글은 안 된다
+    expect((await d.req({ t: 'chat', ch: 'dm', to: '이이', text: '   ' })).err).toBe('bad_request');
+    expect((await d.req({ t: 'chat', ch: 'dm', to: '이이', text: 'ㅋ'.repeat(101) })).err).toBe('bad_request');
+
+    let mark = e.got.length;
+    expect((await d.req({ t: 'chat', ch: 'dm', to: '이이', text: '  안녕\n 하세요 ' })).ok).toBe(true);
+    const got = await e.until<Extract<ServerMsg, { t: 'chat' }>>((m) => m.t === 'chat', mark);
+    expect(got.m).toMatchObject({ ch: 'dm', from: '디이', to: '이이', text: '안녕 하세요' });
+    await e.stateWhere((s) => s.friends.some((f) => f.nickname === '디이' && f.unread === 1));
+    // 보낸 사람에게도 돌아온다
+    await d.until((m) => m.t === 'chat' && m.m.text === '안녕 하세요');
+
+    // 기록을 받으면 읽은 것이 된다
+    const h = await e.req({ t: 'dmHistory', nickname: '디이' });
+    expect(h.chat?.map((m) => [m.from, m.text])).toEqual([['디이', '안녕 하세요']]);
+    await e.stateWhere((s) => s.friends.some((f) => f.nickname === '디이' && f.unread === 0));
+
+    // 오프라인 친구에게 보내면 다시 들어왔을 때 안 읽은 수로 보인다
+    e.close();
+    await d.stateWhere((s) => s.friends.some((f) => f.nickname === '이이' && f.status === 'offline'));
+    expect((await d.req({ t: 'chat', ch: 'dm', to: '이이', text: '나중에 봐' })).ok).toBe(true);
+    const e2 = new Client();
+    await e2.open(re.token);
+    await e2.stateWhere((s) => s.friends.some((f) => f.nickname === '디이' && f.unread === 1));
+    expect((await e2.req({ t: 'dmRead', nickname: '디이' })).ok).toBe(true);
+    await e2.stateWhere((s) => s.friends.some((f) => f.nickname === '디이' && f.unread === 0));
+
+    // 로비 채팅: 같은 로비 사람 모두(양 팀)
+    await d.stateWhere((s) => s.friends.some((f) => f.nickname === '이이' && f.status === 'online'));
+    expect((await d.req({ t: 'invite', nickname: '이이' })).ok).toBe(true);
+    await e2.stateWhere((s) => s.invites.length === 1);
+    expect((await e2.req({ t: 'inviteAnswer', from: '디이', accept: true })).ok).toBe(true);
+    await d.stateWhere((s) => s.lobby.members.length === 2);
+    mark = d.got.length;
+    expect((await e2.req({ t: 'chat', ch: 'lobby', text: '준비 완료' })).ok).toBe(true);
+    const lm = await d.until<Extract<ServerMsg, { t: 'chat' }>>((m) => m.t === 'chat' && m.m.ch === 'lobby', mark);
+    expect(lm.m).toMatchObject({ from: '이이', text: '준비 완료' });
+
+    // 경기 밖에서는 팀·전체 채팅을 못 한다
+    expect((await d.req({ t: 'chat', ch: 'team', text: '팀' })).err).toBe('bad_request');
+    expect((await d.req({ t: 'lobbyStart' })).ok).toBe(true);
+    await e2.until((m) => m.t === 'start');
+    await d.until((m) => m.t === 'start');
+
+    // 팀 채팅은 상대(다른 팀)에게 가지 않고, 전체 채팅은 모두에게 간다
+    const eMark = e2.got.length;
+    const dMark = d.got.length;
+    expect((await d.req({ t: 'chat', ch: 'team', text: '우리끼리' })).ok).toBe(true);
+    const mine = await d.until<Extract<ServerMsg, { t: 'chat' }>>((m) => m.t === 'chat' && m.m.ch === 'team', dMark);
+    expect(mine.m).toMatchObject({ from: '디이', ally: true, dead: false });
+    expect((await d.req({ t: 'chat', ch: 'all', text: '모두' })).ok).toBe(true);
+    const all = await e2.until<Extract<ServerMsg, { t: 'chat' }>>((m) => m.t === 'chat' && m.m.ch === 'all', eMark);
+    expect(all.m).toMatchObject({ from: '디이', text: '모두', ally: false });
+    expect(e2.got.slice(eMark).some((m) => m.t === 'chat' && m.m.ch === 'team')).toBe(false);
+    d.close();
+    e2.close();
+  }, 20_000);
 });

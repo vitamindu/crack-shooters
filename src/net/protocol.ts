@@ -15,7 +15,7 @@ import type { MatchInput } from '../game/match';
 import type { FighterStats } from '../game/stats';
 import { SHOP_ITEMS, type ShopItem } from '../data/economy';
 
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 // ── 계정 규칙(§J-2) ─────────────────────────────────────
 /** 아이디: 3~12자, 영문·숫자·한글·밑줄 */
@@ -49,7 +49,7 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   not_found: '찾을 수 없습니다',
   self: '자기 자신입니다',
   already_friends: '이미 친구입니다',
-  not_friends: '친구에게만 초대할 수 있습니다',
+  not_friends: '친구에게만 할 수 있습니다',
   offline: '접속하지 않은 친구입니다',
   lobby_full: '로비가 가득 찼습니다(10명)',
   not_host: '방장만 할 수 있습니다',
@@ -70,6 +70,8 @@ export const PRESENCE_TEXT: Record<Presence, string> = { offline: '오프라인'
 export interface FriendInfo {
   nickname: string;
   status: Presence;
+  /** 이 친구가 보냈는데 아직 안 읽은 개인 채팅 수(§J-6) */
+  unread: number;
 }
 
 export interface LobbyMember {
@@ -277,6 +279,12 @@ export type ClientMsg =
   /** 전적 보기: 닉네임이 없으면 나, 있으면 친구(§J-5 J5-6) */
   | { t: 'profile'; rid: number; nickname?: string }
   | { t: 'lobbyStart'; rid: number }
+  /** 채팅 보내기(§J-6). dm이면 to에 친구 닉네임 */
+  | { t: 'chat'; rid: number; ch: ChatChannel; to?: string; text: string }
+  /** 친구와 나눈 개인 채팅 기록(최근 CHAT_HISTORY개). 받는 순간 읽은 것으로 친다 */
+  | { t: 'dmHistory'; rid: number; nickname: string }
+  /** 열어 둔 대화에 새 메시지가 왔을 때: 읽음 */
+  | { t: 'dmRead'; rid: number; nickname: string }
   | { t: 'in'; i: WireInput[] }
   | { t: 'leaveMatch' };
 
@@ -340,10 +348,49 @@ export interface ProfileInfo {
   record: PlayerRecord;
 }
 
+// ── 채팅(§J-6) ─────────────────────────────────────────
+/** dm: 친구 개인 · lobby: 로비 전체(양 팀) · team: 경기 중 우리 팀 · all: 경기 중 전체 */
+export type ChatChannel = 'dm' | 'lobby' | 'team' | 'all';
+export const CHAT_CHANNELS: readonly ChatChannel[] = ['dm', 'lobby', 'team', 'all'];
+/** 한 줄 최대 글자 수 */
+export const CHAT_MAX = 100;
+/** 친구 한 명과의 대화를 서버가 기억하는 개수(메모리, 서버를 다시 켜면 사라진다) */
+export const CHAT_HISTORY = 50;
+/** 도배 막기: windowMs 안에 count줄까지 */
+export const CHAT_RATE = { count: 5, windowMs: 5000 } as const;
+
+export interface ChatMsg {
+  ch: ChatChannel;
+  /** 보낸 사람 닉네임 */
+  from: string;
+  /** dm: 받는 사람 닉네임 */
+  to?: string;
+  text: string;
+  /** 서버 시각(ms) */
+  at: number;
+  /** 경기 채팅: 받는 사람 기준 같은 팀인가 */
+  ally?: boolean;
+  /** 경기 채팅: 보낼 때 죽어 있었는가 */
+  dead?: boolean;
+}
+
+/** 채팅 글 다듬기: 제어 문자 빼고, 공백 하나로, 앞뒤 공백 없애기. 비었거나 CHAT_MAX보다 길면 null */
+export function cleanChat(text: unknown): string | null {
+  if (typeof text !== 'string' || text.length > CHAT_MAX * 4) return null;
+  // eslint-disable-next-line no-control-regex
+  const t = text.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/gu, ' ').replace(/\s+/gu, ' ').trim();
+  if (!t || [...t].length > CHAT_MAX) return null;
+  return t;
+}
+
+export const isChatChannel = (c: unknown): c is ChatChannel => typeof c === 'string' && (CHAT_CHANNELS as readonly string[]).includes(c);
+
 export type ServerMsg =
   | { t: 'welcome'; v: number }
   | { t: 'session'; token: string | null }
-  | { t: 'res'; rid: number; ok: boolean; err?: ErrorCode; token?: string; profile?: ProfileInfo }
+  | { t: 'res'; rid: number; ok: boolean; err?: ErrorCode; token?: string; profile?: ProfileInfo; chat?: ChatMsg[] }
+  /** 채팅 한 줄(§J-6). 보낸 사람에게도 돌아온다 */
+  | { t: 'chat'; m: ChatMsg }
   | { t: 'state'; s: AccountState | null }
   | { t: 'start'; m: MatchStartInfo }
   | { t: 'snap'; s: Snapshot }
