@@ -481,9 +481,9 @@ export function setHitFlash(mats: readonly RigMaterial[], on: boolean): void {
 export type OutlineColor = 'red' | 'yellow' | 'purple';
 export const OUTLINE_COLORS: readonly OutlineColor[] = ['red', 'yellow', 'purple'];
 export const OUTLINE_HEX: Readonly<Record<OutlineColor, number>> = { red: 0xff2d2d, yellow: 0xffd400, purple: 0xb04dff };
-/** 테두리 두께(화면 높이 절반에 대한 비율: 거리·줌과 상관없이 같은 굵기). 높이 800px에서 0.005 ≈ 2px */
-const CORE_W = 0.005;
-const GLOW_W = 0.014;
+/** 테두리 두께(화면 높이 절반에 대한 비율: 거리·줌과 상관없이 같은 굵기). 높이 800px에서 0.003 ≈ 1.2px */
+const CORE_W = 0.003;
+const GLOW_W = 0.007;
 
 /**
  * 뒷면만 그리는 껍데기를 법선 방향으로 부풀린다(화면 비율 기준이라 멀어도, 스코프로 당겨도 같은 굵기).
