@@ -1,3 +1,5 @@
+import { enterFullscreen } from './fullscreen';
+
 /**
  * 첫 터치 처리. 브라우저 정책상 소리와 전체화면은 사용자 제스처 안에서만 켤 수 있다(AGENTS.md 규칙 3).
  */
@@ -10,13 +12,7 @@ export function waitForFirstTouch(overlay: HTMLElement): Promise<BootResult> {
     const onStart = (): void => {
       overlay.removeEventListener('pointerup', onStart);
       // 전체화면·가로 고정은 제스처 안에서 요청한다. 실패해도 게임은 계속한다.
-      const root = document.documentElement;
-      if (!document.fullscreenElement && root.requestFullscreen) {
-        root
-          .requestFullscreen({ navigationUI: 'hide' })
-          .then(() => lockLandscape())
-          .catch(() => undefined);
-      }
+      enterFullscreen();
       let audio: AudioContext | null = null;
       try {
         audio = new AudioContext();
@@ -29,11 +25,4 @@ export function waitForFirstTouch(overlay: HTMLElement): Promise<BootResult> {
     };
     overlay.addEventListener('pointerup', onStart);
   });
-}
-
-function lockLandscape(): void {
-  const orientation = screen.orientation as ScreenOrientation & {
-    lock?: (o: string) => Promise<void>;
-  };
-  orientation.lock?.('landscape').catch(() => undefined);
 }

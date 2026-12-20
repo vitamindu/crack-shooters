@@ -428,6 +428,29 @@ export class SoundEngine {
     notes.forEach((f, i) => this.tone(this.master!, t + i * 0.16, 0.35, 0.25, f, f, 'triangle'));
   }
 
+  /** 경기 최종 종료 시네마틱 사운드(승리/패배/무승부, 슬로우 모션 엔딩용) */
+  matchEnd(outcome: 'win' | 'lose' | 'draw'): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    const m = this.master!;
+    // 1. 시네마틱 서브 베이스 임팩트 드롭
+    this.tone(m, t, 1.05, 0.36, outcome === 'win' ? 115 : 92, outcome === 'win' ? 42 : 34, 'sine');
+    this.noiseBurst(m, t, 0.45, 0.14, 'lowpass', 900);
+    // 2. 결과별 메인 코드
+    if (outcome === 'win') {
+      const arp = [523.25, 659.25, 783.99, 1046.5];
+      arp.forEach((f, i) => this.tone(m, t + 0.08 + i * 0.11, 0.85, 0.2, f, f * 1.003, 'triangle'));
+      // 잔향 하이 쉬머
+      this.tone(m, t + 0.42, 1.1, 0.12, 1318.5, 1318.5, 'sine');
+    } else if (outcome === 'lose') {
+      const desc = [392.0, 349.23, 311.13, 261.63];
+      desc.forEach((f, i) => this.tone(m, t + 0.08 + i * 0.16, 0.78, 0.2, f, f * 0.985, 'sawtooth'));
+    } else {
+      const neutral = [440, 587.33, 659.25];
+      neutral.forEach((f, i) => this.tone(m, t + 0.1 + i * 0.14, 0.7, 0.16, f, f, 'triangle'));
+    }
+  }
+
   roundStart(): void {
     if (!this.ready) return;
     const t = this.ctx!.currentTime;

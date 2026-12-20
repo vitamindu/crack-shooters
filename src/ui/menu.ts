@@ -4,6 +4,7 @@ import { BOT_SKILL, DIFFICULTY_ORDER, type BotDifficulty } from '../data/bots';
 import { DEFAULT_MAP_ID, MAP_INFO, isMatchMapId, type MatchMapId } from '../data/maps/index';
 import { TEAM_SIZE } from '../data/match';
 import { EMBLEM_SVG } from './boot-screen';
+import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } from './fullscreen';
 import { ICON } from './icons';
 
 export type MenuChoice = 'practice' | 'bomb-attack' | 'bomb-defend' | 'tdm' | 'online';
@@ -140,13 +141,29 @@ export class Menu {
     });
     this.armoryButton.dataset.action = 'collection';
 
-    // 하단 설정 버튼
+    // 하단 설정 + 전체화면 버튼
     const footerActions = document.createElement('div');
     footerActions.className = 'menu-footer-actions';
     this.settingsButton = document.createElement('div');
     this.settingsButton.className = 'menu-settings';
     this.settingsButton.innerHTML = `${ICON.gear}<span>설정</span>`;
     footerActions.append(this.settingsButton);
+
+    if (canFullscreen()) {
+      const fsBtn = document.createElement('div');
+      fsBtn.className = 'menu-settings menu-fullscreen';
+      const syncMenuFs = (full: boolean): void => {
+        fsBtn.innerHTML = `${full ? ICON.fullscreenExit : ICON.fullscreenEnter}<span>${full ? '창 모드' : '전체화면'}</span>`;
+        fsBtn.classList.toggle('on', full);
+      };
+      syncMenuFs(isFullscreen());
+      onFullscreenChange(syncMenuFs);
+      fsBtn.addEventListener('pointerup', (e) => {
+        e.stopPropagation();
+        toggleFullscreen();
+      });
+      footerActions.append(fsBtn);
+    }
 
     rail.append(brand, list, footerActions);
 

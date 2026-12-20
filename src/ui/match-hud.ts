@@ -37,6 +37,17 @@ const ACE_EMBLEM_SVG = `<svg viewBox="0 0 120 120" fill="none" xmlns="http://www
   <path d="M60 2V16M60 104V118M2 60H16M104 60H118" stroke="currentColor" stroke-width="2"/>
 </svg>`;
 
+/** 발로란트 스타일 경기 종료(승리/패배) 전술 다이아몬드 문양 SVG */
+const ENDING_EMBLEM_SVG = `<svg viewBox="0 0 220 220" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <polygon points="110,12 208,110 110,208 12,110" stroke="currentColor" stroke-width="2" opacity="0.55"/>
+  <polygon points="110,34 186,110 110,186 34,110" stroke="currentColor" stroke-width="1.5" opacity="0.8"/>
+  <polygon points="110,64 156,110 110,156 64,110" fill="currentColor" opacity="0.14" stroke="currentColor" stroke-width="1.8"/>
+  <path d="M110 0V28M110 192V220M0 110H28M192 110H220" stroke="currentColor" stroke-width="2.2" opacity="0.85"/>
+  <path d="M44 44L62 62M176 44L158 62M44 176L62 158M176 176L158 158" stroke="currentColor" stroke-width="1.6" opacity="0.5"/>
+</svg>`;
+
+export type EndingOutcome = 'win' | 'lose' | 'draw';
+
 /** 킬로그 팀 색상 방향 판별 (아군 킬: 좌 민트·우 빨강 / 아군 피격: 좌 빨강·우 민트 / 기타: 중립) */
 export type KillFeedPolarity = 'us-kill' | 'us-death' | 'world';
 
@@ -130,6 +141,12 @@ export class MatchHud {
   private resultSub: HTMLDivElement;
   private resultMvp: HTMLDivElement;
   private resultTable: HTMLDivElement;
+  /** 발로란트 스타일 슬로우 모션 경기 종료 시네마틱 오버레이 */
+  private ending: HTMLDivElement;
+  private endingWord: HTMLDivElement;
+  private endingTitle: HTMLDivElement;
+  private endingScore: HTMLDivElement;
+  private onEndingSkip: (() => void) | null = null;
   /** 경기 중 점수판(점수를 누르면 열린다, §J-5 J5-3) */
   private tablePanel: HTMLDivElement;
   private tableBody: HTMLDivElement;
@@ -168,6 +185,23 @@ export class MatchHud {
     this.progress = div(this.root, 'bomb-progress hidden');
     this.progressLabel = div(this.progress, 'bp-label');
     this.progressFill = div(div(this.progress, 'bp-bar'), 'bp-fill');
+
+    // 발로란트 스타일 경기 종료 엔딩 화면 (슬로우 모션 중 표시, 탭으로 결과표 스킵 가능)
+    this.ending = div(hud, 'match-ending hidden');
+    div(this.ending, 'me-bar me-bar-top');
+    div(this.ending, 'me-bar me-bar-bot');
+    const meCenter = div(this.ending, 'me-center');
+    div(meCenter, 'me-beam');
+    const meEmblem = div(meCenter, 'me-emblem');
+    meEmblem.innerHTML = ENDING_EMBLEM_SVG;
+    this.endingWord = div(meCenter, 'me-word');
+    div(meCenter, 'me-rule');
+    this.endingTitle = div(meCenter, 'me-title');
+    this.endingScore = div(meCenter, 'me-score');
+    this.ending.addEventListener('pointerup', (e) => {
+      e.stopPropagation();
+      this.onEndingSkip?.();
+    });
 
     this.result = div(hud, 'match-result hidden');
     this.resultTitle = div(this.result, 'mr-title');
@@ -228,6 +262,7 @@ export class MatchHud {
     this.root.classList.toggle('hidden', !on);
     if (!on) {
       this.toggleTable(false);
+      this.hideEnding();
       this.result.classList.add('hidden');
       this.banner.classList.add('hidden');
       this.aceBanner.classList.add('hidden');
@@ -372,7 +407,28 @@ export class MatchHud {
     this.progressFill.style.width = `${Math.min(100, frac * 100).toFixed(1)}%`;
   }
 
+  /** 발로란트 스타일 슬로우 모션 경기 종료 화면을 표시한다 */
+  showEnding(outcome: EndingOutcome, scoreText: string, onSkip?: () => void): void {
+    this.toggleTable(false);
+    this.banner.classList.add('hidden');
+    this.bannerLeft = 0;
+    this.onEndingSkip = onSkip ?? null;
+    this.endingWord.textContent = outcome === 'win' ? 'VICTORY' : outcome === 'lose' ? 'DEFEAT' : 'DRAW';
+    this.endingTitle.textContent = outcome === 'win' ? '승리' : outcome === 'lose' ? '패배' : '무승부';
+    this.endingScore.textContent = scoreText;
+    this.ending.className = `match-ending ${outcome}`;
+    // CSS 애니메이션 재트리거
+    void this.ending.offsetWidth;
+    this.ending.classList.add('anim');
+  }
+
+  hideEnding(): void {
+    this.onEndingSkip = null;
+    this.ending.className = 'match-ending hidden';
+  }
+
   showResult(title: string, sub: string, win: boolean | null, stats?: { list: readonly FighterStats[]; myId: number; mvp: number | null }): void {
+    this.hideEnding();
     this.toggleTable(false);
     this.resultTitle.textContent = title;
     this.resultSub.textContent = sub;
@@ -387,6 +443,7 @@ export class MatchHud {
   }
 
   hideResult(): void {
+    this.hideEnding();
     this.result.classList.add('hidden');
   }
 }

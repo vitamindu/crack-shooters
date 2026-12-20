@@ -65,4 +65,17 @@ const BOMB = svg('0 0 48 48',
 /** 설정 톱니(§F-2 F2-2) */
 const GEAR = `<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><rect x="10.5" y="1" width="3" height="5" rx="0.8" transform="rotate(0 12 12)"/><rect x="10.5" y="1" width="3" height="5" rx="0.8" transform="rotate(45 12 12)"/><rect x="10.5" y="1" width="3" height="5" rx="0.8" transform="rotate(90 12 12)"/><rect x="10.5" y="1" width="3" height="5" rx="0.8" transform="rotate(135 12 12)"/><rect x="10.5" y="1" width="3" height="5" rx="0.8" transform="rotate(180 12 12)"/><rect x="10.5" y="1" width="3" height="5" rx="0.8" transform="rotate(225 12 12)"/><rect x="10.5" y="1" width="3" height="5" rx="0.8" transform="rotate(270 12 12)"/><rect x="10.5" y="1" width="3" height="5" rx="0.8" transform="rotate(315 12 12)"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3" fill="#1b2027"/></svg>`;
 
-export const ICON = { bullet: BULLET, reload: RELOAD, vestLight: VEST_LIGHT, vestHeavy: VEST_HEAVY, bomb: BOMB, gear: GEAR } as const;
+/** 전체화면 진입/해제 아이콘 */
+const FULLSCREEN_ENTER = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>`;
+const FULLSCREEN_EXIT = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>`;
+
+export const ICON = {
+  bullet: BULLET,
+  reload: RELOAD,
+  vestLight: VEST_LIGHT,
+  vestHeavy: VEST_HEAVY,
+  bomb: BOMB,
+  gear: GEAR,
+  fullscreenEnter: FULLSCREEN_ENTER,
+  fullscreenExit: FULLSCREEN_EXIT,
+} as const;

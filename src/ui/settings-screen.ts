@@ -4,6 +4,7 @@
  */
 import { CROSSHAIR_COLORS, DEFAULT_CROSSHAIR, ENEMY_OUTLINE_COLORS, DEFAULT_SETTINGS, RANGE, type GraphicsQuality, type Settings } from '../data/settings';
 import { Crosshair } from './crosshair';
+import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } from './fullscreen';
 import type { SettingsStore } from './settings-store';
 
 type Tab = 'control' | 'crosshair' | 'graphics' | 'sound' | 'buttons';
@@ -233,6 +234,27 @@ export class SettingsScreen {
     const outline = ENEMY_OUTLINE_COLORS.map((c) => ({ id: c.id, name: c.name, color: c.hex }));
     this.choices(col, 'enemyOutline', '적 테두리 색', outline, (s) => s.enemyOutline, (v) => st.set({ enemyOutline: v }));
     this.toggle(col, 'showFps', 'FPS 표시', (s) => s.showFps, (v) => st.set({ showFps: v }));
+    if (canFullscreen()) {
+      const row = div(col, 'set-row');
+      div(row, 'set-label', '전체화면');
+      const btn = div(row, 'set-toggle');
+      btn.dataset.key = 'fullscreen';
+      const syncFs = (full: boolean): void => {
+        btn.classList.toggle('on', full);
+        btn.textContent = full ? '켜짐' : '꺼짐';
+      };
+      syncFs(isFullscreen());
+      onTap(btn, () => {
+        this.hooks.onClick();
+        toggleFullscreen();
+      });
+      const unsub = onFullscreenChange(syncFs);
+      // 탭이 바뀌면 body가 비워지므로, 요소가 분리되면 리스너 해제
+      const origCleanup = (): void => {
+        if (!btn.isConnected) unsub();
+      };
+      this.refreshers.push(origCleanup);
+    }
     this.resetButton(col, '이 탭 기본값으로', () => st.set({ graphics: DEFAULT_SETTINGS.graphics, enemyOutline: DEFAULT_SETTINGS.enemyOutline, showFps: DEFAULT_SETTINGS.showFps }));
   }
 

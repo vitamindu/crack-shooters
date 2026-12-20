@@ -42,11 +42,12 @@ import { resolveViewModelPose, ViewModel } from './render/viewmodel';
 import { ArmoryScreen } from './ui/armory-screen';
 import { waitForFirstTouch } from './ui/boot';
 import { decorateBootScreen } from './ui/boot-screen';
+import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } from './ui/fullscreen';
 import { Hud } from './ui/hud';
 import { KillBanner } from './ui/kill-banner';
 import { applyDesignFit, fitDesign, type DesignFit } from './ui/layout';
 import { MapOverlay } from './ui/map-overlay';
-import { AceTracker, MatchHud } from './ui/match-hud';
+import { AceTracker, MatchHud, type EndingOutcome } from './ui/match-hud';
 import { Menu, type MenuChoice, type MenuOptions } from './ui/menu';
 import { TouchControls } from './ui/touch';
 import { SlotBar } from './ui/slot-bar';
@@ -69,7 +70,7 @@ import { ButtonEditor } from './ui/button-editor';
 import { Gyro } from './ui/gyro';
 import { aimOnTarget } from './game/aim-assist';
 import { AIM_ASSIST, GRAPHICS } from './data/settings';
-import { mvpOf } from './game/stats';
+import { mvpOf, type FighterStats } from './game/stats';
 
 
 function el<T extends HTMLElement>(id: string): T {
@@ -189,6 +190,23 @@ settingsBtn.addEventListener('pointerup', (e) => {
   settingsScreen.open();
 });
 hudRoot.appendChild(settingsBtn);
+
+const fullscreenBtn = document.createElement('div');
+fullscreenBtn.className = 'fullscreen-btn';
+const syncFsBtn = (full: boolean): void => {
+  fullscreenBtn.innerHTML = full ? ICON.fullscreenExit : ICON.fullscreenEnter;
+  fullscreenBtn.setAttribute('aria-label', full ? '전체화면 나가기' : '전체화면');
+  fullscreenBtn.classList.toggle('on', full);
+};
+syncFsBtn(isFullscreen());
+onFullscreenChange(syncFsBtn);
+if (!canFullscreen()) fullscreenBtn.classList.add('hidden');
+fullscreenBtn.addEventListener('pointerup', (e) => {
+  e.stopPropagation();
+  sound.click();
+  toggleFullscreen();
+});
+hudRoot.appendChild(fullscreenBtn);
 const buttonEditor = new ButtonEditor(settings, controls, () => fit, () => sound.click());
 /** 자동 그래픽(F2-8): 끊겨서 해상도를 낮췄는가 */
 let autoLowered = false;
@@ -334,12 +352,42 @@ function spectateTarget(m: MatchState, next = false): Bot | null {
   return allies[i]!;
 }
 
+/** 경기 종료 슬로우 모션 엔딩(발로란트 스타일, 2.6초 후 결과 점수판으로 전환) */
+const ENDING_DURATION = 2.6;
+const ENDING_SLOW_SCALE = 0.22;
+const ENDING_RAMP = 0.3;
+
+interface EndingSequence {
+  elapsed: number;
+  duration: number;
+  title: string;
+  sub: string;
+  win: boolean | null;
+  stats?: { list: readonly FighterStats[]; myId: number; mvp: number | null };
+}
+let ending: EndingSequence | null = null;
+
+function clearEnding(): void {
+  ending = null;
+  matchHud.hideEnding();
+}
+
+function finishEnding(): void {
+  if (!ending) return;
+  const done = ending;
+  ending = null;
+  matchHud.showResult(done.title, done.sub, done.win, done.stats);
+}
+
 /** 플레이어가 새로 놓였을 때(부활·라운드 시작) 카메라 관련 상태를 맞춘다 */
 function resetView(full: boolean): void {
   const p = st.player;
   prev = { x: p.x, y: p.y, z: p.z };
   prevDummies = st.dummies.map((d) => ({ x: d.x, z: d.z }));
-  if (full) controls.reset();
+  if (full) {
+    controls.reset();
+    clearEnding();
+  }
   controls.crouch = false;
   controls.setView(p.yaw, p.pitch);
   shownEye = eyeHeight(p);
@@ -798,12 +846,20 @@ function handle(e: MatchEvent): void {
     case 'matchEnd': {
       if (!m) break;
       const unit = m.mode === 'tdm' ? '킬' : '라운드';
-      const title = e.winner === 'draw' ? '무승부' : e.winner === 'us' ? '승리' : '패배';
+      const outcome: EndingOutcome = e.winner === 'draw' ? 'draw' : e.winner === 'us' ? 'win' : 'lose';
+      const title = outcome === 'draw' ? '무승부' : outcome === 'win' ? '승리' : '패배';
+      const sub = `${m.score.us} : ${m.score.them} ${unit}`;
       const list = Object.values(m.stats.byId);
-      matchHud.showResult(title, `${m.score.us} : ${m.score.them} ${unit}`, e.winner === 'draw' ? null : e.winner === 'us', {
-        list, myId: PLAYER_ID, mvp: mvpOf(list, e.winner),
-      });
-      sound.roundEnd(e.winner === 'us');
+      ending = {
+        elapsed: 0,
+        duration: ENDING_DURATION,
+        title,
+        sub,
+        win: outcome === 'draw' ? null : outcome === 'win',
+        stats: { list, myId: PLAYER_ID, mvp: mvpOf(list, e.winner) },
+      };
+      matchHud.showEnding(outcome, sub, finishEnding);
+      sound.matchEnd(outcome);
       break;
     }
     case 'planted':
@@ -907,9 +963,25 @@ function frame(now: number): void {
       autoStart = now;
     }
   }
+  // 발로란트 스타일 경기 종료 슬로우 모션: 0.3초 동안 1.0 → 0.22로 감속, 2.6초 후 결과 화면으로 전환
+  let slowScale = 1;
+  let endingZoom = 0;
+  if (ending) {
+    ending.elapsed += elapsed;
+    const ramp = Math.min(1, ending.elapsed / ENDING_RAMP);
+    slowScale = 1 - ramp * (1 - ENDING_SLOW_SCALE);
+    endingZoom = Math.min(1, ending.elapsed / 0.55) * 4.5;
+    if (ending.elapsed >= ending.duration) {
+      finishEnding();
+      slowScale = 1;
+      endingZoom = 0;
+    }
+  }
+  const simElapsed = elapsed * slowScale;
+
   // 설정·버튼 편집 중: 연습·봇 경기는 멈춘다(온라인은 계속, 입력만 없음)
   const frozen = (settingsOpen || buttonEditor.isOpen) && !net;
-  acc = frozen ? 0 : acc + elapsed;
+  acc = frozen ? 0 : acc + simElapsed;
   let steps = 0;
   while (acc >= STEP && steps < 8) {
     tick(STEP);
@@ -924,9 +996,9 @@ function frame(now: number): void {
   const def = WEAPONS[w.id];
   const m = match();
 
-  shownEye += (eyeHeight(p) - shownEye) * (1 - Math.exp(-elapsed / CAMERA_FX.crouchSmoothTime));
-  stepSmoother.update(elapsed);
-  const kr = 1 - Math.exp(-elapsed / RECOIL_FX.smoothTime);
+  shownEye += (eyeHeight(p) - shownEye) * (1 - Math.exp(-simElapsed / CAMERA_FX.crouchSmoothTime));
+  stepSmoother.update(simElapsed);
+  const kr = 1 - Math.exp(-simElapsed / RECOIL_FX.smoothTime);
   shownKickPitch += (w.kickPitch - shownKickPitch) * kr;
   shownKickYaw += (w.kickYaw - shownKickYaw) * kr;
   // 줌은 화면 가운데 원 안만 확대한다(바깥은 그대로). 감도는 배율만큼 낮춘다
@@ -934,7 +1006,7 @@ function frame(now: number): void {
   // 소총: 과하지 않은 완만한 ADS 줌(~1.13배, 부드럽게 보간) + 총기 중앙 조준. 저격: 원형 스코프
   const fullZoom = zoom !== null && def.scopeStyle === 'full';
   const visualZoom = fullZoom ? 1 + (zoom - 1) * 0.52 : 1;
-  const targetFov = fullZoom ? (2 * Math.atan(Math.tan((VIEW.fovY * Math.PI) / 360) / visualZoom) * 180) / Math.PI : VIEW.fovY;
+  const targetFov = (fullZoom ? (2 * Math.atan(Math.tan((VIEW.fovY * Math.PI) / 360) / visualZoom) * 180) / Math.PI : VIEW.fovY) - endingZoom;
   shownFov += (targetFov - shownFov) * (1 - Math.exp(-elapsed / 0.08));
   const fov = shownFov;
   controls.lookScale = zoom ? settings.value.scopeSens / zoom : 1;
@@ -957,12 +1029,12 @@ function frame(now: number): void {
   }
   // 폭파 모드에서 죽으면: 살아 있는 아군 봇 시점(교체 버튼으로 바꾼다). 아군이 없으면 죽은 자리 위에서 내려다본다(D2-14)
   const dead = mode === 'bomb' && !p.alive;
-  deadShown = dead ? deadShown + elapsed : 0;
+  deadShown = dead ? deadShown + simElapsed : 0;
   const ally = dead && m && deadShown > 1.5 ? spectateTarget(m) : null;
   spectatingAllyId = ally ? ally.id : null;
   // 처음 1.5초는 사망 연출(§H1-4), 그다음 아군 시점이나 위에서 내려다보기
   const spectating = dead && !ally && deadShown > 1.5;
-  spectate = spectating ? Math.min(1, spectate + elapsed / 0.6) : 0;
+  spectate = spectating ? Math.min(1, spectate + simElapsed / 0.6) : 0;
   const yaw = p.alive || spectating ? controls.yaw : p.yaw;
   const pitch = p.alive || spectating ? controls.pitch : p.pitch;
   const lift = spectate * spectate * (3 - 2 * spectate);
@@ -977,7 +1049,7 @@ function frame(now: number): void {
       pitch: pitch + shownKickPitch,
     };
   // 사망 연출(§H1-4): 쓰러지듯 낮아지며 옆으로 기울고 화면이 검붉어진다. 관전으로 넘어가면 걷힌다
-  deathCam = p.alive ? 0 : deathCam + elapsed;
+  deathCam = p.alive ? 0 : deathCam + simElapsed;
   const dc = Math.min(1, deathCam / 0.6);
   const tilt = ally ? 0 : dc * dc * (3 - 2 * dc) * (1 - lift);
   if (!ally && tilt > 0) {
@@ -997,7 +1069,7 @@ function frame(now: number): void {
   dummiesView.update(st.dummies, st.dummies.map((d, i) => {
     const pd = prevDummies[i] ?? d;
     return { x: pd.x + (d.x - pd.x) * a, z: pd.z + (d.z - pd.z) * a };
-  }), elapsed);
+  }), simElapsed);
   if (m) {
     // 이름표: 아군은 늘, 상대는 40m 안에서 벽에 가리지 않을 때만
     const showTag = (b: Bot): boolean => {
@@ -1010,18 +1082,18 @@ function frame(now: number): void {
       if (len > 40) return false;
       return firstBlock(world.boxes, cam.x, cam.y, cam.z, dx / len, dy / len, dz / len, len, false) >= len - 0.1;
     };
-    botsView.update(net ? net.visibleBots() : m.bots, poses, elapsed, showTag, ally ? ally.id : null);
+    botsView.update(net ? net.visibleBots() : m.bots, poses, simElapsed, showTag, ally ? ally.id : null);
   } else {
-    botsView.update([], poses, elapsed, () => false, null);
+    botsView.update([], poses, simElapsed, () => false, null);
   }
-  effects.sync(st.projectiles, st.smokes, elapsed);
+  effects.sync(st.projectiles, st.smokes, simElapsed);
   if (l.throwArmed && p.alive) {
     const start = launch(0, l.throwType, p.x, p.y + eyeHeight(p), p.z, controls.yaw, controls.pitch, p.vx, p.vz);
     effects.showTrajectory(previewPath(world.boxes, start, STEP));
   } else {
     effects.showTrajectory(null);
   }
-  if (bombView.update(m ? m.bomb : null, elapsed) && m) sound.bombBeep(m.bomb.pos, m.bomb.timer < 10);
+  if (bombView.update(m ? m.bomb : null, simElapsed) && m) sound.bombBeep(m.bomb.pos, m.bomb.timer < 10);
   bombView.showBarriers(m !== null && m.mode === 'bomb' && m.phase === 'buy');
 
   const scoped = l.scopeLevel > 0;
@@ -1032,7 +1104,7 @@ function frame(now: number): void {
     ally ? { p: ally.p, loadout: ally.loadout, plantingProgress: allyPlanting ? m.bomb.plantProgress / BOMB_MODE.plantTime : null } : null,
     equippedSkins,
   );
-  viewModel.update(vmPose, view.camera, window.innerWidth / Math.max(1, window.innerHeight), elapsed);
+  viewModel.update(vmPose, view.camera, window.innerWidth / Math.max(1, window.innerHeight), simElapsed);
   if (needWarm) {
     needWarm = false;
     viewModel.prepareAll(equippedSkins);
@@ -1147,6 +1219,8 @@ declare global {
       /** 에이스 배너 및 킬로그 확인용 */
       showAce: (hero: string) => void;
       pushKillFeed: (entry: { killer: string; killerTeam: 'us' | 'them' | null; victim: string; victimTeam: 'us' | 'them'; weapon: WeaponId | DeathCause; head: boolean }, streak?: number) => void;
+      /** 발로란트 스타일 경기 종료 엔딩 화면 확인용 */
+      showEnding: (outcome: EndingOutcome, scoreText?: string) => void;
     };
   }
 }
@@ -1161,6 +1235,12 @@ window.__cs = {
   showKill: (kills, head = false) => killBanner.show(kills, head),
   showAce: (hero) => matchHud.showAce(hero),
   pushKillFeed: (entry, streak = 0) => matchHud.kill(entry, streak),
+  showEnding: (outcome, scoreText = '13 : 9 라운드') => {
+    const title = outcome === 'draw' ? '무승부' : outcome === 'win' ? '승리' : '패배';
+    ending = { elapsed: 0, duration: ENDING_DURATION, title, sub: scoreText, win: outcome === 'draw' ? null : outcome === 'win' };
+    matchHud.showEnding(outcome, scoreText, finishEnding);
+    sound.matchEnd(outcome);
+  },
   cameraRoll: () => view.camera.rotation.z,
   gpu: () => {
     const i = view.renderer.info;

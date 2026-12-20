@@ -753,6 +753,169 @@ html, body {
 .bp-bar { height: 14px; border-radius: 7px; background: rgb(0 0 0 / 55%); border: 2px solid rgb(255 255 255 / 60%); overflow: hidden; }
 .bp-fill { height: 100%; width: 0; background: #ffb43a; }
 
+/* ---- 발로란트 스타일 경기 종료 슬로우 모션 엔딩 ---- */
+.match-ending {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  overflow: hidden;
+  --me-accent: #2cf2d2;
+  --me-accent2: #ffd36a;
+  --me-bg: rgba(8, 22, 28, 0.44);
+  --me-glow: rgba(44, 242, 210, 0.52);
+  background: radial-gradient(ellipse at center, rgba(10, 14, 22, 0.25) 0%, var(--me-bg) 55%, rgba(6, 8, 14, 0.78) 100%);
+}
+.match-ending.lose {
+  --me-accent: #ff4655;
+  --me-accent2: #ff9a8b;
+  --me-bg: rgba(34, 8, 14, 0.46);
+  --me-glow: rgba(255, 70, 85, 0.56);
+}
+.match-ending.draw {
+  --me-accent: #cbd5e1;
+  --me-accent2: #94a3b8;
+  --me-bg: rgba(16, 20, 28, 0.48);
+  --me-glow: rgba(203, 213, 225, 0.42);
+}
+.match-ending.hidden { display: none; }
+.me-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 54px;
+  background: #080b10;
+  border-color: var(--me-accent);
+  z-index: 2;
+}
+.me-bar-top {
+  top: 0;
+  border-bottom: 2px solid color-mix(in srgb, var(--me-accent) 45%, transparent);
+  transform: translateY(-100%);
+}
+.me-bar-bot {
+  bottom: 0;
+  border-top: 2px solid color-mix(in srgb, var(--me-accent) 45%, transparent);
+  transform: translateY(100%);
+}
+.match-ending.anim .me-bar-top { animation: me-bar-top-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.match-ending.anim .me-bar-bot { animation: me-bar-bot-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+.me-center {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 44px 0 38px;
+}
+.me-beam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 186px;
+  transform: translateY(-50%) scaleX(0);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--me-accent) 18%, transparent) 22%,
+    color-mix(in srgb, var(--me-accent) 34%, rgba(10, 14, 22, 0.72)) 50%,
+    color-mix(in srgb, var(--me-accent) 18%, transparent) 78%,
+    transparent 100%
+  );
+  border-top: 2px solid color-mix(in srgb, var(--me-accent) 70%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--me-accent) 70%, transparent);
+  box-shadow: 0 0 42px var(--me-glow);
+}
+.match-ending.anim .me-beam { animation: me-beam-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+.me-emblem {
+  position: absolute;
+  width: 248px;
+  height: 248px;
+  color: var(--me-accent);
+  opacity: 0;
+  filter: drop-shadow(0 0 18px var(--me-glow));
+}
+.me-emblem svg { width: 100%; height: 100%; }
+.match-ending.anim .me-emblem { animation: me-emblem-in 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+.me-word {
+  position: relative;
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 104px;
+  line-height: 0.92;
+  letter-spacing: 28px;
+  padding-left: 28px;
+  color: #ffffff;
+  text-shadow: 0 0 28px var(--me-glow), 0 4px 18px rgba(0, 0, 0, 0.85);
+  opacity: 0;
+}
+.match-ending.anim .me-word { animation: me-word-in 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.08s forwards; }
+
+.me-rule {
+  position: relative;
+  width: 340px;
+  height: 3px;
+  margin: 12px 0 10px;
+  background: linear-gradient(90deg, transparent, var(--me-accent), var(--me-accent2), var(--me-accent), transparent);
+  box-shadow: 0 0 12px var(--me-glow);
+  transform: scaleX(0);
+}
+.match-ending.anim .me-rule { animation: me-rule-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.16s forwards; }
+
+.me-title {
+  position: relative;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-weight: 900;
+  font-size: 36px;
+  letter-spacing: 10px;
+  padding-left: 10px;
+  color: var(--me-accent);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
+  opacity: 0;
+}
+.match-ending.anim .me-title { animation: me-fade-up 0.45s ease-out 0.22s forwards; }
+
+.me-score {
+  position: relative;
+  margin-top: 8px;
+  padding: 5px 22px;
+  border-radius: 4px;
+  background: rgba(8, 12, 18, 0.72);
+  border: 1px solid color-mix(in srgb, var(--me-accent) 45%, transparent);
+  font-family: 'Rajdhani', 'Noto Sans KR', sans-serif;
+  font-weight: 700;
+  font-size: 24px;
+  letter-spacing: 2px;
+  color: #f1f5f9;
+  opacity: 0;
+}
+.match-ending.anim .me-score { animation: me-fade-up 0.45s ease-out 0.32s forwards; }
+
+@keyframes me-bar-top-in { to { transform: translateY(0); } }
+@keyframes me-bar-bot-in { to { transform: translateY(0); } }
+@keyframes me-beam-in { to { transform: translateY(-50%) scaleX(1); } }
+@keyframes me-emblem-in {
+  0% { opacity: 0; transform: scale(1.65) rotate(-25deg); }
+  100% { opacity: 0.78; transform: scale(1) rotate(0deg); }
+}
+@keyframes me-word-in {
+  0% { opacity: 0; transform: scale(1.22); letter-spacing: 44px; padding-left: 44px; }
+  100% { opacity: 1; transform: scale(1); letter-spacing: 22px; padding-left: 22px; }
+}
+@keyframes me-rule-in { to { transform: scaleX(1); } }
+@keyframes me-fade-up {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
 .match-result {
   position: absolute;
   inset: 0;
@@ -1303,6 +1466,23 @@ html, body {
 }
 .settings-btn svg { width: 30px; height: 30px; }
 .settings-btn.hidden { display: none; }
+.fullscreen-btn {
+  position: absolute;
+  right: 112px;
+  top: 20px;
+  width: 50px;
+  height: 50px;
+  border-radius: 8px;
+  border: 2px solid rgb(255 255 255 / 55%);
+  background: rgb(0 0 0 / 35%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+.fullscreen-btn.on { border-color: rgb(110 231 183 / 80%); background: rgb(16 185 129 / 25%); }
+.fullscreen-btn svg { width: 26px; height: 26px; }
+.fullscreen-btn.hidden { display: none; }
 
 /* ---- 7단계: 버튼 배치 편집(F2-11) ---- */
 #button-editor {
