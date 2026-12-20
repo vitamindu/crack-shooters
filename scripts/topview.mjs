@@ -51,6 +51,12 @@ for (const s of map.match?.sites ?? []) {
 // 박스(낮은 것부터)
 const sorted = [...map.boxes].filter((b) => b.max[1] > 0).sort((a, b) => a.max[1] - b.max[1]);
 for (const b of sorted) {
+  const isRoof = b.min[1] >= 4;
+  if (isRoof) {
+    parts.push(`<rect x="${px(b.min[0])}" y="${pz(b.min[2])}" width="${(b.max[0] - b.min[0]) * S}" height="${(b.max[2] - b.min[2]) * S}" fill="${color(b)}" fill-opacity="0.22" stroke="#1c2328" stroke-width="2" stroke-dasharray="6 4"/>`);
+    parts.push(`<text x="${px((b.min[0] + b.max[0]) / 2)}" y="${pz(b.min[2]) + 16}" font-size="11" font-weight="700" fill="#1c2328" text-anchor="middle" font-family="sans-serif">지붕</text>`);
+    continue;
+  }
   parts.push(`<rect x="${px(b.min[0])}" y="${pz(b.min[2])}" width="${(b.max[0] - b.min[0]) * S}" height="${(b.max[2] - b.min[2]) * S}" fill="${color(b)}" stroke="#1c2328" stroke-width="1"/>`);
   const h = b.max[1];
   if ((b.max[0] - b.min[0]) * S > 26 && (b.max[2] - b.min[2]) * S > 18 && h < 7.5 && b.mat !== 'crate') {
