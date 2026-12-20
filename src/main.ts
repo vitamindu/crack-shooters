@@ -46,7 +46,7 @@ import { Hud } from './ui/hud';
 import { KillBanner } from './ui/kill-banner';
 import { applyDesignFit, fitDesign, type DesignFit } from './ui/layout';
 import { MapOverlay } from './ui/map-overlay';
-import { MatchHud } from './ui/match-hud';
+import { AceTracker, MatchHud } from './ui/match-hud';
 import { Menu, type MenuChoice, type MenuOptions } from './ui/menu';
 import { TouchControls } from './ui/touch';
 import { SlotBar } from './ui/slot-bar';
@@ -141,6 +141,7 @@ const hud = new Hud(hudRoot, (id) => {
 });
 const killBanner = new KillBanner(hudRoot);
 let killStreak = 0;
+const aceTracker = new AceTracker();
 const menu = new Menu(GAME_TITLE);
 const gyro = new Gyro();
 /** 설정 창이 열려 있는가(연습·봇 경기는 멈춘다, F2-2) */
@@ -379,6 +380,7 @@ function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void
   matchHud.hideResult();
   queued = [];
   killStreak = 0;
+  aceTracker.reset();
   killBanner.clear();
   resetView(true);
   paused = false;
@@ -452,6 +454,7 @@ function startOnline(info: MatchStartInfo): void {
   matchHud.hideResult();
   queued = [];
   killStreak = 0;
+  aceTracker.reset();
   killBanner.clear();
   resetView(true);
   menu.hide();
@@ -756,6 +759,9 @@ function handle(e: MatchEvent): void {
       botsView.die(e.victimId, e.entry.head);
       matchHud.refreshTable();
       matchHud.kill(e.entry);
+      if (m && aceTracker.record(e.entry, m.mode)) {
+        matchHud.showAce(e.entry.killer);
+      }
       if (e.victimId === PLAYER_ID && e.entry.killerTeam !== null) {
         killStreak = 0;
         const w = weaponName(e.entry.weapon);
@@ -765,6 +771,7 @@ function handle(e: MatchEvent): void {
       break;
     case 'roundStart':
       killStreak = 0;
+      aceTracker.reset();
       killBanner.clear();
       if (!m) break;
       if (map.match) bombView.setBarriers(map.match.barriers[m.side]);
@@ -1131,6 +1138,9 @@ declare global {
       cameraRoll: () => number;
       /** 렌더러 통계(셰이더 수·그리기 호출) */
       gpu: () => { programs: number; geometries: number; textures: number; calls: number; names: string[] };
+      /** 에이스 배너 및 킬로그 확인용 */
+      showAce: (hero: string) => void;
+      pushKillFeed: (entry: { killer: string; killerTeam: 'us' | 'them' | null; victim: string; victimTeam: 'us' | 'them'; weapon: WeaponId | DeathCause; head: boolean }) => void;
     };
   }
 }
@@ -1143,6 +1153,8 @@ window.__cs = {
   bots: () => match()?.bots ?? [],
   reset: () => startSession(lastChoice, lastOptions),
   showKill: (kills, head = false) => killBanner.show(kills, head),
+  showAce: (hero) => matchHud.showAce(hero),
+  pushKillFeed: (entry) => matchHud.kill(entry),
   cameraRoll: () => view.camera.rotation.z,
   gpu: () => {
     const i = view.renderer.info;
