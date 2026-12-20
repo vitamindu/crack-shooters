@@ -228,7 +228,10 @@ export function buildMapProps(map: MapData): THREE.Group {
   for (const b of map.boxes) {
     if (b.mat === 'crate') {
       decorateCrate(b, buckets, rng);
-    } else if (b.mat === 'brick' || b.mat === 'concrete' || b.mat === 'wall') {
+    } else if (
+      b.mat === 'brick' || b.mat === 'concrete' || b.mat === 'wall'
+      || b.mat === 'shadeCoral' || b.mat === 'shadeSage' || b.mat === 'shadeTower'
+    ) {
       decorateBuilding(b, buckets, rng);
     }
   }
@@ -246,6 +249,34 @@ export function buildMapProps(map: MapData): THREE.Group {
       [10.5, 7, -14.2, 4.5, -2.3],
     ];
     for (const [x, y, z, h, lean] of palms) {
+      addPalmTree(x, y, z, h, lean, buckets);
+    }
+  }
+
+  // SHADE 외곽 도심 스카이라인(북중앙 코랄 고층 빌딩·동쪽 화이트 미래형 초고층 타워·가로수)
+  if (map.id === 'shade') {
+    // 북중앙 코랄 고층 아파트 랜드마크(비충돌 배경)
+    pushBox(buckets.terracotta, 18, 26, 10, 0, 25, -18.5);
+    pushBox(buckets.parapet, 19, 1.0, 11, 0, 38.5, -18.5);
+    pushBox(buckets.windowDark, 6, 4.5, 5, -3, 41, -18.5);
+    for (let row = 0; row < 5; row++) {
+      for (let col = -2; col <= 2; col++) {
+        pushBox(buckets.windowDark, 1.9, 1.4, 0.25, col * 3.1, 15 + row * 4.2, -13.4);
+      }
+    }
+    // 동쪽 A측 초고층 미래형 화이트 타워(맵 바깥 배경)
+    pushBox(buckets.parapet, 14, 48, 16, 48, 24, -14, 0.14);
+    pushBox(buckets.windowDark, 14.4, 2.2, 16.4, 48, 34, -14, 0.14);
+    pushBox(buckets.windowDark, 14.4, 2.2, 16.4, 48, 24, -14, 0.14);
+    pushBox(buckets.parapet, 11, 36, 12, 50, 18, 10, -0.08);
+    // 구도심 외곽 가로수
+    const trees: [number, number, number, number, number][] = [
+      [-35.5, 0, 20.2, 5.2, 0.5],
+      [35.5, 0, 20.2, 5.4, 2.4],
+      [-35.5, 0, -30.2, 5.6, -0.6],
+      [35.5, 0, -30.2, 5.3, -2.2],
+    ];
+    for (const [x, y, z, h, lean] of trees) {
       addPalmTree(x, y, z, h, lean, buckets);
     }
   }

@@ -29,6 +29,10 @@ const STYLES: Record<MaterialKey, MatStyle> = {
   cargoRed: { base: '#a8483a', line: '#7c3026', accent: '#bd5b4b', noise: 6, tileSize: 2.6, roughness: 0.6, metalness: 0.3, pattern: 'corrugated' },
   cargoTeal: { base: '#3f7f86', line: '#2b5c62', accent: '#4f949b', noise: 6, tileSize: 2.6, roughness: 0.6, metalness: 0.3, pattern: 'corrugated' },
   cargoOchre: { base: '#c99a3e', line: '#97702a', accent: '#d9ad55', noise: 6, tileSize: 2.6, roughness: 0.6, metalness: 0.3, pattern: 'corrugated' },
+  shadeRoad: { base: '#58616c', line: '#424a54', accent: '#68727e', noise: 7, tileSize: 3.2, roughness: 0.9, metalness: 0.02, pattern: 'tiles' },
+  shadeCoral: { base: '#cf847f', line: '#a65e59', accent: '#dea09a', noise: 6, tileSize: 2.6, roughness: 0.84, metalness: 0.0, pattern: 'stone' },
+  shadeSage: { base: '#5c7469', line: '#3e5249', accent: '#718a7e', noise: 6, tileSize: 2.4, roughness: 0.72, metalness: 0.18, pattern: 'corrugated' },
+  shadeTower: { base: '#dce3ea', line: '#9ba8b5', accent: '#edf2f7', noise: 4, tileSize: 2.8, roughness: 0.68, metalness: 0.14, pattern: 'tiles' },
 };
 
 function makeCanvas(style: MatStyle, seed: number): HTMLCanvasElement {

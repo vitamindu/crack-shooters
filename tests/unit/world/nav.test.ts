@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { MOVEMENT } from '../../../src/data/movement';
 import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
 import { SALTYARD_MAP } from '../../../src/data/maps/saltyard';
+import { SHADE_MAP } from '../../../src/data/maps/shade';
 import { worldFromMap, type MapData } from '../../../src/game/map';
 import { buildNav, findPath, nearestNode, nodeIndex } from '../../../src/game/nav';
 import { createPlayer, emptyInput, stepPlayer } from '../../../src/game/player';
 import { DT } from '../game/helpers';
 
-const MAPS: MapData[] = [TWINROOF_MAP, SALTYARD_MAP];
+const MAPS: MapData[] = [TWINROOF_MAP, SALTYARD_MAP, SHADE_MAP];
 
 describe.each(MAPS)('$id 웨이포인트', (map) => {
   const layout = map.match!;

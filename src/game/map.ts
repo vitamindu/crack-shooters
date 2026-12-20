@@ -13,7 +13,9 @@ export interface Aabb {
 export type MaterialKey =
   | 'floor' | 'wall' | 'crate' | 'concrete' | 'trim' | 'metal' | 'plank' | 'brick' | 'asphalt' | 'roof'
   /** 컨테이너(골판 철판, 세 가지 색) */
-  | 'cargoRed' | 'cargoTeal' | 'cargoOchre';
+  | 'cargoRed' | 'cargoTeal' | 'cargoOchre'
+  /** SHADE 도심 테마(아스팔트 보도, 코랄 고층 빌딩, 세이지 철판 상가, 화이트 모던 타워) */
+  | 'shadeRoad' | 'shadeCoral' | 'shadeSage' | 'shadeTower';
 
 export interface MapBox extends Aabb {
   readonly mat: MaterialKey;

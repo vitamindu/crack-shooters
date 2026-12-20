@@ -31,6 +31,9 @@ function color(b) {
   if (b.thin) return '#b98a52';
   if (b.mat === 'crate') return '#c58a46';
   if (b.mat.startsWith('cargo')) return '#5f8a6a';
+  if (b.mat === 'shadeCoral') return '#b86d68';
+  if (b.mat === 'shadeSage') return '#4b6359';
+  if (b.mat === 'shadeTower') return '#7b8a99';
   const h = b.max[1];
   if (h <= 1.5) return '#9aa3a8';
   if (h <= 3.5) return '#6f8f9e';
@@ -89,7 +92,7 @@ legend.forEach(([c, t], i) => {
 parts.push(`<text x="${PAD}" y="28" font-size="20" font-weight="700" font-family="sans-serif">${map.name} 탑뷰 · 위가 북쪽(-Z) · 1칸 = 1m</text>`);
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${parts.join('')}</svg>`;
-const b = await chromium.launch();
+const b = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : undefined);
 const pg = await b.newPage({ viewport: { width: Math.ceil(W), height: Math.ceil(H) } });
 await pg.setContent(`<html><body style="margin:0">${svg}</body></html>`);
 const out = `docs/maps/${id}-top.png`;
