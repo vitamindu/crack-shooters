@@ -755,11 +755,12 @@ function handle(e: MatchEvent): void {
       if (mode === 'bomb') controls.setView(controls.yaw, -0.55);
       break;
     }
-    case 'kill':
+    case 'kill': {
       botsView.die(e.victimId, e.entry.head);
       matchHud.refreshTable();
-      matchHud.kill(e.entry);
-      if (m && aceTracker.record(e.entry, m.mode)) {
+      const aceRes = m ? aceTracker.record(e.entry, m.mode) : { streak: 0, isAce: false };
+      matchHud.kill(e.entry, aceRes.streak);
+      if (aceRes.isAce) {
         matchHud.showAce(e.entry.killer);
       }
       if (e.victimId === PLAYER_ID && e.entry.killerTeam !== null) {
@@ -769,6 +770,7 @@ function handle(e: MatchEvent): void {
         deathLabel.classList.remove('hidden');
       }
       break;
+    }
     case 'roundStart':
       killStreak = 0;
       aceTracker.reset();
@@ -1055,6 +1057,7 @@ function frame(now: number): void {
 
   // 경기: 점수판, 설치·해체 버튼과 진행, 무기 선택 창
   if (m) {
+    matchHud.setBannerSuppressed(settingsOpen || buttonEditor.isOpen || shop.open);
     matchHud.update(m, elapsed);
     const site = plantableSite(map, m);
     const defusable = canDefuse(m);
@@ -1140,7 +1143,7 @@ declare global {
       gpu: () => { programs: number; geometries: number; textures: number; calls: number; names: string[] };
       /** 에이스 배너 및 킬로그 확인용 */
       showAce: (hero: string) => void;
-      pushKillFeed: (entry: { killer: string; killerTeam: 'us' | 'them' | null; victim: string; victimTeam: 'us' | 'them'; weapon: WeaponId | DeathCause; head: boolean }) => void;
+      pushKillFeed: (entry: { killer: string; killerTeam: 'us' | 'them' | null; victim: string; victimTeam: 'us' | 'them'; weapon: WeaponId | DeathCause; head: boolean }, streak?: number) => void;
     };
   }
 }
@@ -1154,7 +1157,7 @@ window.__cs = {
   reset: () => startSession(lastChoice, lastOptions),
   showKill: (kills, head = false) => killBanner.show(kills, head),
   showAce: (hero) => matchHud.showAce(hero),
-  pushKillFeed: (entry) => matchHud.kill(entry),
+  pushKillFeed: (entry, streak = 0) => matchHud.kill(entry, streak),
   cameraRoll: () => view.camera.rotation.z,
   gpu: () => {
     const i = view.renderer.info;

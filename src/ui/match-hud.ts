@@ -47,7 +47,29 @@ export function killFeedPolarity(e: Pick<KillEntry, 'killer' | 'victim' | 'kille
   return 'world';
 }
 
-/** 5킬 에이스 판정기 (폭파: 라운드 내 5킬, 팀 데스매치: 사망 전 연속 5킬) */
+/** 3킬 이상 연속 킬 로마 숫자 표기(III, IV, V, ...) */
+export function romanStreak(n: number): string {
+  if (n < 3) return '';
+  const map: readonly (readonly [number, string])[] = [
+    [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I'],
+  ];
+  let rem = n;
+  let out = '';
+  for (const [v, sym] of map) {
+    while (rem >= v) {
+      out += sym;
+      rem -= v;
+    }
+  }
+  return out;
+}
+
+/** 킬로그 좌측 불타는 연속 킬 배지 SVG */
+const STREAK_FLAME_SVG = `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <path d="M16 2C17.5 7 22 9.5 22 15.5C22 17 21.5 18.4 20.6 19.5C22.4 18.4 23.8 16.4 24.3 14C26.3 16.4 27 19.3 26.2 22.3C24.9 26.8 20.8 30 16 30C10.5 30 6 25.7 6 20.2C6 15.6 8.8 12.1 11.4 9.2C11.2 11.4 12.1 13.1 13.3 14C12.3 10.5 13.4 5.8 16 2Z" fill="currentColor"/>
+</svg>`;
+
+/** 5킬 에이스·연속 킬 판정기 (폭파: 라운드 내 킬 수, 팀 데스매치: 사망 전 연속 킬 수) */
 export class AceTracker {
   private readonly counts = new Map<string, number>();
 
@@ -55,16 +77,16 @@ export class AceTracker {
     this.counts.clear();
   }
 
-  /** 킬을 기록하고, 이번 킬로 5킬 에이스를 달성했으면 true를 반환한다 */
-  record(e: Pick<KillEntry, 'killer' | 'victim' | 'killerTeam'>, mode: 'bomb' | 'tdm'): boolean {
+  /** 킬을 기록하고 이번 킬의 누적 수(streak)와 5킬 에이스 달성 여부(isAce)를 반환한다 */
+  record(e: Pick<KillEntry, 'killer' | 'victim' | 'killerTeam'>, mode: 'bomb' | 'tdm'): { streak: number; isAce: boolean } {
     if (mode === 'tdm') {
       this.counts.delete(e.victim);
     }
-    if (!e.killerTeam || e.killer === e.victim) return false;
-    const next = (this.counts.get(e.killer) ?? 0) + 1;
-    this.counts.set(e.killer, next);
-    if (mode === 'bomb') return next === 5;
-    return next > 0 && next % 5 === 0;
+    if (!e.killerTeam || e.killer === e.victim) return { streak: 0, isAce: false };
+    const streak = (this.counts.get(e.killer) ?? 0) + 1;
+    this.counts.set(e.killer, streak);
+    const isAce = mode === 'bomb' ? streak === 5 : streak > 0 && streak % 5 === 0;
+    return { streak, isAce };
   }
 }
 
@@ -95,6 +117,7 @@ export class MatchHud {
   private bannerTitle: HTMLDivElement;
   private bannerSub: HTMLDivElement;
   private bannerLeft = 0;
+  private bannerSuppressed = false;
   /** 5킬 에이스 전용 배너 */
   private aceBanner: HTMLDivElement;
   private aceHero: HTMLDivElement;
@@ -260,11 +283,20 @@ export class MatchHud {
     }
   }
 
-  /** 발로란트 스타일 우측 상단 킬로그 추가 */
-  kill(e: KillEntry): void {
+  /** 발로란트 스타일 우측 상단 킬로그 추가 (streak >= 3이면 좌측에 III·IV·V 불타는 배지 표시) */
+  kill(e: KillEntry, streak = 0): void {
     const polarity = killFeedPolarity(e);
     const selfKill = e.killer === '나' && e.killerTeam === 'us';
-    const item = div(this.feed, `kf-item kf-${polarity}${selfKill ? ' kf-self' : ''}`);
+    const row = div(this.feed, `kf-row kf-row-${polarity}`);
+
+    if (streak >= 3 && polarity !== 'world') {
+      const badge = div(row, `kf-streak kf-streak-${polarity}`);
+      const flame = div(badge, 'kf-flame');
+      flame.innerHTML = STREAK_FLAME_SVG;
+      div(badge, 'kf-streak-num', romanStreak(streak));
+    }
+
+    const item = div(row, `kf-item kf-${polarity}${selfKill ? ' kf-self' : ''}`);
 
     // 좌측: 킬러 영역
     const leftSide = div(item, 'kf-side kf-left');
@@ -272,7 +304,7 @@ export class MatchHud {
       div(leftSide, 'kf-name', e.killer);
     }
 
-    // 중앙: 무기 미니 이미지 + 헤드샷 스코프 표식
+    // 중앙: 무기 실루엣 이미지 + 헤드샷 스코프 표식
     const mid = div(item, 'kf-mid');
     if (e.weapon in WEAPONS) {
       const wId = e.weapon as WeaponId;
@@ -303,7 +335,7 @@ export class MatchHud {
     const rightSide = div(item, 'kf-side kf-right');
     div(rightSide, 'kf-name', e.victim);
 
-    this.feedItems.push({ el: item, left: FEED_LIFE });
+    this.feedItems.push({ el: row, left: FEED_LIFE });
     while (this.feedItems.length > FEED_MAX) this.feedItems.shift()?.el.remove();
   }
 
@@ -317,10 +349,18 @@ export class MatchHud {
     this.aceLeft = seconds;
   }
 
+  /** 설정·상점 오버레이가 열려 있는 동안 라운드 안내 배너를 가린다 */
+  setBannerSuppressed(suppressed: boolean): void {
+    if (this.bannerSuppressed === suppressed) return;
+    this.bannerSuppressed = suppressed;
+    if (suppressed) this.banner.classList.add('hidden');
+    else if (this.bannerLeft > 0) this.banner.classList.remove('hidden');
+  }
+
   showBanner(title: string, sub: string, kind: 'win' | 'lose' | 'info', seconds: number): void {
     this.bannerTitle.textContent = title;
     this.bannerSub.textContent = sub;
-    this.banner.className = `round-banner ${kind}`;
+    this.banner.className = `round-banner ${kind}${this.bannerSuppressed ? ' hidden' : ''}`;
     this.bannerLeft = seconds;
   }
 
