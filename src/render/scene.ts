@@ -43,7 +43,8 @@ export interface GameView {
 }
 
 export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialias = true): GameView {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias, powerPreference: 'high-performance' });
+  // stencil: 적 테두리 빛이 몸 바깥(실루엣)에만 그려지게 몸이 그린 자리를 표시한다(models/operator.ts)
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias, stencil: true, powerPreference: 'high-performance' });
   // 2560×1600 화면에서 픽셀비 2 그대로는 무겁다. 상한을 두고 3단계에서 측정해 조정한다.
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;

@@ -1,13 +1,14 @@
 /**
  * 3인칭 캐릭터 "실사 특수부대" 모델(시제품 B 채택). 비율·히트박스(src/data/hitbox.ts)는 이전 모델과 같다.
- * 근육 실루엣의 전투복, 몰리 띠 플레이트 캐리어(팀 색), 레일·귀 보호대 헬멧, 발라클라바·고글, 무릎 보호대, 전투화.
+ * 근육 실루엣의 전투복, 몰리 띠 플레이트 캐리어, 레일·귀 보호대 헬멧, 발라클라바·고글, 무릎 보호대, 전투화.
+ * 양 팀 겉모습은 같고, 적은 테두리 빛(setOutline: 빨강·노랑·보라 중 설정)으로 구분한다.
  *
  * 관절(상체·머리·팔·허벅지·정강이) 단위로 나누고, 관절 안의 조각은 재질별로 하나로 합친다(그리기 호출 감소).
  * 팀별 원본을 한 번 만들고 봇마다 복제한다(도형·질감 공유, 재질만 봇마다 복제해 피격 번쩍임을 따로 준다).
- * 앞쪽은 -z, 발바닥은 y=0. 팀 색은 보는 사람 기준 우리 팀 파랑, 상대 빨강.
+ * 앞쪽은 -z, 발바닥은 y=0.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { HITBOX } from '../../data/hitbox';
 
@@ -30,9 +31,11 @@ export interface OperatorRig {
   mats: RigMaterial[];
 }
 
-const TEAM = { us: 0x3b82f6, them: 0xef4444 } as const;
-const TEAM_DARK = { us: 0x1f4f9e, them: 0x9e2424 } as const;
-const VISOR = { us: 0x7dd3fc, them: 0xfdba74 } as const;
+/** 장비 바탕색: 팀 색을 빼고 레인저 그린으로 통일(적 구분은 테두리 빛, setOutline) */
+const VEST = 0x3c4234;
+const HELMET = 0x474c3f;
+const PATCH = 0x6b6650;
+const VISOR_GLOW = 0x9fb8c4;
 
 const H = HITBOX.head;
 const B = HITBOX.body;
@@ -204,6 +207,7 @@ interface Palette {
   sole: RigMaterial;
   vest: RigMaterial;
   helmet: RigMaterial;
+  /** 패치(벨크로) */
   team: RigMaterial;
   visor: RigMaterial;
   gunDark: RigMaterial;
@@ -213,11 +217,19 @@ interface Palette {
 
 let shared: { suit: THREE.Texture; pants: THREE.Texture; gear: THREE.Texture; glove: THREE.Texture; boot: THREE.Texture } | null = null;
 
+/** 몸이 그린 픽셀에 스텐실 1을 남긴다: 테두리 빛은 그 밖(실루엣 바깥)에만 그려진다 */
+const BODY_STENCIL = {
+  stencilWrite: true,
+  stencilRef: 1,
+  stencilFunc: THREE.AlwaysStencilFunc,
+  stencilZPass: THREE.ReplaceStencilOp,
+} as const;
+
 function lambert(color: number, map?: THREE.Texture): THREE.MeshLambertMaterial {
-  return new THREE.MeshLambertMaterial({ color: map ? 0xffffff : color, map: map ?? null });
+  return new THREE.MeshLambertMaterial({ color: map ? 0xffffff : color, map: map ?? null, ...BODY_STENCIL });
 }
 
-function palette(team: Team): Palette {
+function palette(): Palette {
   shared ??= {
     suit: fabric(0x56604f, 3),
     pants: fabric(0x4a5244, 4),
@@ -225,9 +237,6 @@ function palette(team: Team): Palette {
     glove: fabric(0x262626, 6, 2),
     boot: bootTex(),
   };
-  const teamMat = lambert(TEAM[team]);
-  teamMat.emissive.setHex(TEAM[team]);
-  teamMat.emissiveIntensity = 0.18;
   return {
     skin: lambert(0xc99878),
     suit: lambert(0, shared.suit),
@@ -236,12 +245,12 @@ function palette(team: Team): Palette {
     glove: lambert(0, shared.glove),
     boot: lambert(0, shared.boot),
     sole: lambert(0x151515),
-    vest: lambert(0, molle(TEAM_DARK[team], team === 'us' ? 9 : 10)),
-    helmet: lambert(0, fabric(TEAM_DARK[team], team === 'us' ? 12 : 13, 2)),
-    team: teamMat,
-    visor: new THREE.MeshStandardMaterial({ color: 0x223344, roughness: 0.1, metalness: 0.6, emissive: VISOR[team], emissiveIntensity: 0.1 }),
-    gunDark: new THREE.MeshStandardMaterial({ color: 0x1f2226, roughness: 0.45, metalness: 0.4 }),
-    gunMid: new THREE.MeshStandardMaterial({ color: 0x34393f, roughness: 0.6, metalness: 0.2 }),
+    vest: lambert(0, molle(VEST, 9)),
+    helmet: lambert(0, fabric(HELMET, 12, 2)),
+    team: lambert(PATCH),
+    visor: new THREE.MeshStandardMaterial({ color: 0x223344, roughness: 0.1, metalness: 0.6, emissive: VISOR_GLOW, emissiveIntensity: 0.1, ...BODY_STENCIL }),
+    gunDark: new THREE.MeshStandardMaterial({ color: 0x1f2226, roughness: 0.45, metalness: 0.4, ...BODY_STENCIL }),
+    gunMid: new THREE.MeshStandardMaterial({ color: 0x34393f, roughness: 0.6, metalness: 0.2, ...BODY_STENCIL }),
     accent: lambert(0xb07020),
   };
 }
@@ -371,8 +380,8 @@ function buildShin(t: THREE.Group, p: Palette): void {
   put(t, rbox(0.12, 0.028, 0.23, 0.01, p.sole), 0, footY + 0.014, -0.04);
 }
 
-function rigFrom(team: Team): OperatorRig {
-  const p = palette(team);
+function rigFrom(): OperatorRig {
+  const p = palette();
   const root = new THREE.Group();
   const body = new THREE.Group();
   const upper = new THREE.Group();
@@ -413,7 +422,7 @@ function rigFrom(team: Team): OperatorRig {
   return { root, body, upper, headGroup, arms, legL, legR, mats: [] };
 }
 
-const templates = new Map<Team, OperatorRig>();
+let template: OperatorRig | null = null;
 
 /** 이름이 붙은 관절을 복제본에서 찾기 위한 표식 */
 function tagJoints(r: OperatorRig): void {
@@ -429,17 +438,17 @@ function tagJoints(r: OperatorRig): void {
 
 /** 봇 하나의 캐릭터: 팀 원본을 복제하고 재질만 봇마다 따로 만든다 */
 export function buildOperator(team: Team): OperatorRig {
-  let tpl = templates.get(team);
-  if (!tpl) {
-    tpl = rigFrom(team);
-    tagJoints(tpl);
-    templates.set(team, tpl);
+  void team; // 양 팀 겉모습이 같다(적 구분은 setOutline)
+  if (!template) {
+    template = rigFrom();
+    tagJoints(template);
   }
+  const tpl = template;
   const root = tpl.root.clone(true);
   const own = new Map<THREE.Material, RigMaterial>();
   root.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
+    if (!m.isMesh || m.userData.outline) return;
     const src = m.material as RigMaterial;
     let c = own.get(src);
     if (!c) {
@@ -465,4 +474,108 @@ export function buildOperator(team: Team): OperatorRig {
 /** 피격 번쩍임: on이면 붉게, 끄면 원래 발광색으로 */
 export function setHitFlash(mats: readonly RigMaterial[], on: boolean): void {
   for (const m of mats) m.emissive.setHex(on ? 0x553333 : (m.userData.baseEmissive as number));
+}
+
+// ── 적 테두리 빛 ─────────────────────────────────────────────
+
+export type OutlineColor = 'red' | 'yellow' | 'purple';
+export const OUTLINE_COLORS: readonly OutlineColor[] = ['red', 'yellow', 'purple'];
+export const OUTLINE_HEX: Readonly<Record<OutlineColor, number>> = { red: 0xff2d2d, yellow: 0xffd400, purple: 0xb04dff };
+/** 테두리 두께(화면 높이 절반에 대한 비율: 거리·줌과 상관없이 같은 굵기). 높이 800px에서 0.005 ≈ 2px */
+const CORE_W = 0.005;
+const GLOW_W = 0.014;
+
+/**
+ * 뒷면만 그리는 껍데기를 법선 방향으로 부풀린다(화면 비율 기준이라 멀어도, 스코프로 당겨도 같은 굵기).
+ * glow 층은 바깥으로 갈수록 투명해진다.
+ */
+function outlineMaterial(color: number, width: number, glow: boolean): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(color) }, uWidth: { value: width } },
+    vertexShader: `
+      uniform float uWidth;
+      varying float vFace;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vec3 n = normalize(normalMatrix * normal);
+        float dist = max(-mv.z, 0.6);
+        mv.xyz += n * uWidth * dist / projectionMatrix[1][1];
+        vFace = abs(dot(n, normalize(-mv.xyz)));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor;
+      varying float vFace;
+      void main() {
+        ${glow ? 'float a = smoothstep(0.0, 0.55, vFace) * 0.55;' : 'float a = 1.0;'}
+        gl_FragColor = vec4(uColor * ${glow ? '1.6' : '1.25'}, a);
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide,
+    transparent: glow,
+    depthWrite: !glow,
+    toneMapped: false,
+    fog: false,
+    // 몸(스텐실 1) 위에는 그리지 않는다: 팔·벨트 둘레 같은 안쪽 선이 없고 바깥 테두리만 남는다
+    stencilWrite: true,
+    stencilRef: 1,
+    stencilFunc: THREE.NotEqualStencilFunc,
+    stencilFail: THREE.KeepStencilOp,
+    stencilZFail: THREE.KeepStencilOp,
+    stencilZPass: THREE.KeepStencilOp,
+  });
+}
+
+const outlineMats = new Map<string, THREE.ShaderMaterial>();
+function outlineMat(color: OutlineColor, glow: boolean): THREE.ShaderMaterial {
+  const key = `${color}:${glow}`;
+  let m = outlineMats.get(key);
+  if (!m) {
+    m = outlineMaterial(OUTLINE_HEX[color], glow ? GLOW_W : CORE_W, glow);
+    outlineMats.set(key, m);
+  }
+  return m;
+}
+
+/** 껍데기 도형: 꼭짓점을 합쳐 매끈한 법선을 만든다(모서리에서 테두리가 끊기지 않게). 원본 도형마다 한 번 */
+const hullGeo = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+function hullOf(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  let h = hullGeo.get(g);
+  if (!h) {
+    const p = new THREE.BufferGeometry();
+    p.setAttribute('position', g.getAttribute('position').clone());
+    h = mergeVertices(p, 1e-3);
+    h.computeVertexNormals();
+    hullGeo.set(g, h);
+  }
+  return h;
+}
+
+/**
+ * 적 테두리 빛을 켜거나(color) 끈다(null). 껍데기는 처음 켤 때 만들고 이후엔 보이기·색만 바꾼다.
+ * 관절 그룹 안에 들어가므로 걷기·쓰러짐 모션을 그대로 따라간다.
+ */
+export function setOutline(rig: OperatorRig, color: OutlineColor | null): void {
+  const hulls = (rig.root.userData.hulls ??= []) as THREE.Mesh[];
+  if (color && hulls.length === 0) {
+    const bodyMeshes: THREE.Mesh[] = [];
+    rig.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && !m.userData.outline && !(o as THREE.Sprite).isSprite) bodyMeshes.push(m);
+    });
+    for (const m of bodyMeshes) {
+      const geo = hullOf(m.geometry);
+      for (const glow of [false, true]) {
+        const h = new THREE.Mesh(geo, outlineMat(color, glow));
+        h.userData.outline = glow ? 'glow' : 'core';
+        h.renderOrder = glow ? 2 : 1;
+        m.parent?.add(h);
+        hulls.push(h);
+      }
+    }
+  }
+  for (const h of hulls) {
+    h.visible = color !== null;
+    if (color) h.material = outlineMat(color, h.userData.outline === 'glow');
+  }
 }

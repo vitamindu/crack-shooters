@@ -2,12 +2,12 @@
  * 캐릭터(봇·원격 플레이어) 모델: "실사 특수부대"(src/render/models/operator.ts).
  * 히트박스 데이터(src/data/hitbox.ts) 치수를 유지하고, 관절(상체·머리·팔·고관절·무릎) 리그에
  * 호흡/걷기/앉기/움찔/쓰러짐 모션을 적용한다.
- * 팀 색(H3, AGENTS.md 8): 보는 사람 기준 우리 팀 파랑, 상대 빨강.
+ * 양 팀 겉모습은 같고, 보는 사람 기준 상대 팀에만 테두리 빛(빨강·노랑·보라 중 설정)을 두른다. 아군은 파란 이름표로 구분.
  */
 import * as THREE from 'three';
 import { HITBOX } from '../data/hitbox';
 import type { Bot } from '../game/bots';
-import { buildOperator, setHitFlash, type RigMaterial } from './models/operator';
+import { buildOperator, setHitFlash, setOutline, type OperatorRig, type OutlineColor, type RigMaterial } from './models/operator';
 
 const TEAM_TEXT = { us: '#8fbaff', them: '#ff8f84' } as const;
 const FALL_TIME = 0.55;
@@ -25,6 +25,7 @@ interface LegRig {
 }
 
 interface Entry {
+  rig: OperatorRig;
   root: THREE.Group;
   body: THREE.Group;
   upper: THREE.Group;
@@ -103,16 +104,25 @@ function nameTag(name: string, team: 'us' | 'them'): THREE.Sprite {
 export class BotsView {
   readonly group = new THREE.Group();
   private entries = new Map<number, Entry>();
+  private outline: OutlineColor = 'red';
+
+  /** 적 테두리 빛 색을 바꾼다(설정) */
+  setEnemyOutline(color: OutlineColor): void {
+    this.outline = color;
+    for (const e of this.entries.values()) if (e.team === 'them') setOutline(e.rig, color);
+  }
 
   private build(bot: Bot): Entry {
     const team = bot.team;
-    const { root, body, upper, headGroup, arms, legL, legR, mats } = buildOperator(team);
+    const rig = buildOperator(team);
+    const { root, body, upper, headGroup, arms, legL, legR, mats } = rig;
+    if (team === 'them') setOutline(rig, this.outline);
     const tag = nameTag(bot.name, team);
     tag.position.set(0, 2.08, 0);
     root.add(tag);
 
     this.group.add(root);
-    return { root, body, upper, headGroup, arms, legL, legR, mats, tag, flash: 0, walk: 0, idle: bot.id * 1.3, crouch: 0, dead: 0, team, hitX: 0, hitZ: 0, flinch: 0, fallTime: FALL_TIME };
+    return { rig, root, body, upper, headGroup, arms, legL, legR, mats, tag, flash: 0, walk: 0, idle: bot.id * 1.3, crouch: 0, dead: 0, team, hitX: 0, hitZ: 0, flinch: 0, fallTime: FALL_TIME };
   }
 
   flashHit(id: number): void {

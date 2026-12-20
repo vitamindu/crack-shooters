@@ -45,11 +45,36 @@ describe('캐릭터 모델 "실사 특수부대"', () => {
     const b = buildOperator('us');
     expect(a.mats.some((m) => b.mats.includes(m))).toBe(false);
     const base = a.mats.map((m) => m.emissive.getHex());
-    expect(base.some((h) => h !== 0)).toBe(true); // 팀 패널·고글은 원래 빛난다
+    expect(base.some((h) => h !== 0)).toBe(true); // 고글은 원래 빛난다
     setHitFlash(a.mats, true);
     expect(a.mats.every((m) => m.emissive.getHex() === 0x553333)).toBe(true);
     expect(b.mats.every((m) => m.emissive.getHex() !== 0x553333)).toBe(true);
     setHitFlash(a.mats, false);
     expect(a.mats.map((m) => m.emissive.getHex())).toEqual(base);
+  });
+});
+
+describe('적 테두리 빛', () => {
+  it('켜면 몸 조각마다 선·빛 껍데기가 같은 관절에 붙고, 색을 바꾸거나 끌 수 있다', async () => {
+    const { setOutline, OUTLINE_HEX } = await import('../../../src/render/models/operator');
+    const r = buildOperator('them');
+    let body = 0;
+    r.root.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) body++;
+    });
+    setOutline(r, 'yellow');
+    const hulls: THREE.Mesh[] = [];
+    r.root.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o.userData.outline) hulls.push(o as THREE.Mesh);
+    });
+    expect(hulls.length).toBe(body * 2);
+    const color = () => ((hulls[0]!.material as THREE.ShaderMaterial).uniforms.uColor!.value as THREE.Color).getHex();
+    expect(color()).toBe(OUTLINE_HEX.yellow);
+    setOutline(r, 'purple');
+    expect(color()).toBe(OUTLINE_HEX.purple);
+    setOutline(r, null);
+    expect(hulls.every((h) => !h.visible)).toBe(true);
+    // 껍데기 재질은 피격 번쩍임 목록에 없다
+    expect(r.mats.some((m) => hulls.some((h) => h.material === m))).toBe(false);
   });
 });
