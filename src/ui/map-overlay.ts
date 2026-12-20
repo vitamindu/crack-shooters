@@ -1,11 +1,13 @@
 /**
- * 인게임 지도: 왼쪽 위 "지도" 버튼으로 열고 닫는다. 맵 데이터로 그리고(렌더는 데이터를 읽는다),
- * 내 위치·바라보는 방향, 살아 있는 아군 봇, 폭파 지점, 떨어진·설치된 폭탄을 표시한다. 적 위치는 보여 주지 않는다.
+ * 인게임 지도: 왼쪽 위에 상시 미니맵을 띄우고, 미니맵을 누르면 큰 전체 지도를 열고 닫는다.
+ * 맵 데이터로 그리고(렌더는 데이터를 읽는다), 내 위치·바라보는 방향, 살아 있는 아군, 폭파 지점, 떨어진·설치된 폭탄을 표시한다.
+ * 적 위치는 보여 주지 않는다.
  */
 import type { MapData, Vec3 } from '../game/map';
 
-const SIZE = { w: 760, h: 600 };
-const PAD = 20;
+const BIG = { w: 760, h: 600, pad: 20 };
+/** 상시 미니맵 캔버스 내부 해상도(CSS 204×204의 2배 레티나) */
+const MINI = { w: 408, h: 408, pad: 14 };
 
 function boxColor(h: number, mat: string, thin: boolean): string {
   if (thin) return '#b98a52';
@@ -18,39 +20,195 @@ function boxColor(h: number, mat: string, thin: boolean): string {
 
 export interface MapMarkers {
   player: { x: number; z: number; yaw: number; alive: boolean };
-  /** 살아 있는 아군(봇) */
+  /** 살아 있는 아군 */
   allies: readonly { x: number; z: number; name: string }[];
   bomb: Vec3 | null;
 }
 
+interface Viewport {
+  w: number;
+  h: number;
+  scale: number;
+  minX: number;
+  minZ: number;
+  offX: number;
+  offZ: number;
+}
+
+function makeViewport(w: number, h: number, pad: number, minX: number, maxX: number, minZ: number, maxZ: number): Viewport {
+  const scale = Math.min((w - pad * 2) / (maxX - minX), (h - pad * 2) / (maxZ - minZ));
+  return {
+    w,
+    h,
+    scale,
+    minX,
+    minZ,
+    offX: (w - (maxX - minX) * scale) / 2,
+    offZ: (h - (maxZ - minZ) * scale) / 2,
+  };
+}
+
+function px(vp: Viewport, x: number): number {
+  return (x - vp.minX) * vp.scale + vp.offX;
+}
+
+function pz(vp: Viewport, z: number): number {
+  return (z - vp.minZ) * vp.scale + vp.offZ;
+}
+
+function drawMapBase(canvas: HTMLCanvasElement, vp: Viewport, map: MapData, bounds: { minX: number; maxX: number; minZ: number; maxZ: number }, mini: boolean): void {
+  const g = canvas.getContext('2d');
+  if (!g) return;
+  const s = vp.scale;
+  const walls = map.boxes.filter((b) => b.max[1] > 0);
+  g.clearRect(0, 0, vp.w, vp.h);
+  g.fillStyle = mini ? 'rgba(217, 214, 207, 0.88)' : 'rgba(217, 214, 207, 0.92)';
+  g.fillRect(px(vp, bounds.minX), pz(vp, bounds.minZ), (bounds.maxX - bounds.minX) * s, (bounds.maxZ - bounds.minZ) * s);
+
+  for (const site of map.match?.sites ?? []) {
+    const x = px(vp, site.zone.min[0]);
+    const z = pz(vp, site.zone.min[2]);
+    const w = (site.zone.max[0] - site.zone.min[0]) * s;
+    const h = (site.zone.max[2] - site.zone.min[2]) * s;
+    g.fillStyle = 'rgba(255, 190, 50, 0.42)';
+    g.fillRect(x, z, w, h);
+    g.setLineDash(mini ? [5, 3] : [8, 5]);
+    g.strokeStyle = '#e0a020';
+    g.lineWidth = mini ? 2 : 2;
+    g.strokeRect(x, z, w, h);
+    g.setLineDash([]);
+    g.fillStyle = 'rgba(155, 95, 0, 0.9)';
+    g.font = `900 ${Math.max(14, Math.round(h * 0.6))}px sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(site.id, x + w / 2, z + h / 2);
+  }
+
+  for (const b of [...walls].sort((a, c) => a.max[1] - c.max[1])) {
+    g.fillStyle = boxColor(b.max[1], b.mat, b.thin === true);
+    const x = px(vp, b.min[0]);
+    const z = pz(vp, b.min[2]);
+    const w = Math.max(mini ? 1.5 : 2, (b.max[0] - b.min[0]) * s);
+    const h = Math.max(mini ? 1.5 : 2, (b.max[2] - b.min[2]) * s);
+    g.fillRect(x, z, w, h);
+    g.strokeStyle = '#1c2328';
+    g.lineWidth = mini ? 0.8 : 1;
+    g.strokeRect(x, z, w, h);
+  }
+
+  for (const l of map.ladders) {
+    if (l.style === 'rope') {
+      const cx = px(vp, (l.min[0] + l.max[0]) / 2);
+      const cz = pz(vp, (l.min[2] + l.max[2]) / 2);
+      g.fillStyle = '#e6b85c';
+      g.strokeStyle = '#1c2328';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.arc(cx, cz, mini ? 4 : 4.5, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    } else {
+      g.fillStyle = '#ffffff';
+      g.fillRect(px(vp, l.min[0]) - 1.5, pz(vp, l.min[2]) - 1.5, (l.max[0] - l.min[0]) * s + 3, (l.max[2] - l.min[2]) * s + 3);
+    }
+  }
+}
+
+function drawMapMarks(canvas: HTMLCanvasElement, vp: Viewport, m: MapMarkers, mini: boolean): void {
+  const g = canvas.getContext('2d');
+  if (!g) return;
+  g.clearRect(0, 0, vp.w, vp.h);
+
+  if (m.bomb) {
+    g.fillStyle = '#ff7a1a';
+    g.strokeStyle = '#000';
+    g.lineWidth = mini ? 2.5 : 2;
+    g.beginPath();
+    g.arc(px(vp, m.bomb[0]), pz(vp, m.bomb[2]), mini ? 9 : 7, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+  }
+
+  if (!mini) {
+    g.font = '700 14px "Noto Sans KR", sans-serif';
+    g.textAlign = 'center';
+  }
+  for (const a of m.allies) {
+    const ax = px(vp, a.x);
+    const az = pz(vp, a.z);
+    g.fillStyle = '#7fb3ff';
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = mini ? 2.5 : 2;
+    g.beginPath();
+    g.arc(ax, az, mini ? 8 : 6, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    if (!mini) {
+      g.fillStyle = '#ffffff';
+      g.fillText(a.name, ax, az - 10);
+    }
+  }
+
+  const { x, z, yaw, alive } = m.player;
+  const cx = px(vp, x);
+  const cz = pz(vp, z);
+  // 앞 방향: (-sin yaw, -cos yaw) → 지도에서 x 오른쪽, z 아래
+  const fx = -Math.sin(yaw);
+  const fz = -Math.cos(yaw);
+  const sc = mini ? 1.25 : 1;
+  g.save();
+  g.translate(cx, cz);
+  g.rotate(Math.atan2(fz, fx));
+  g.fillStyle = alive ? '#3d8bff' : '#8a8a8a';
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = mini ? 2.5 : 2;
+  g.beginPath();
+  g.moveTo(13 * sc, 0);
+  g.lineTo(-8 * sc, 8 * sc);
+  g.lineTo(-4 * sc, 0);
+  g.lineTo(-8 * sc, -8 * sc);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.restore();
+}
+
 export class MapOverlay {
+  private miniWrap: HTMLDivElement;
+  private miniBase: HTMLCanvasElement;
+  private miniMarks: HTMLCanvasElement;
   private panel: HTMLDivElement;
   private base: HTMLCanvasElement;
   private marks: HTMLCanvasElement;
   private mapId = '';
-  private scale = 1;
-  private minX = 0;
-  private minZ = 0;
-  private offX = 0;
-  private offZ = 0;
+  private bigVp: Viewport | null = null;
+  private miniVp: Viewport | null = null;
 
   constructor(hud: HTMLElement) {
-    const btn = document.createElement('div');
-    btn.className = 'map-btn';
-    btn.textContent = '지도';
-    btn.addEventListener('pointerup', (e) => {
+    // 왼쪽 위 상시 미니맵 (누르면 큰 전체 지도 토글, .map-btn 호환 유지)
+    this.miniWrap = document.createElement('div');
+    this.miniWrap.className = 'minimap map-btn';
+    this.miniBase = document.createElement('canvas');
+    this.miniMarks = document.createElement('canvas');
+    for (const c of [this.miniBase, this.miniMarks]) {
+      c.width = MINI.w;
+      c.height = MINI.h;
+      this.miniWrap.appendChild(c);
+    }
+    this.miniWrap.addEventListener('pointerup', (e) => {
       e.stopPropagation();
       this.toggle();
     });
-    hud.appendChild(btn);
+    hud.appendChild(this.miniWrap);
 
+    // 큰 전체 지도 오버레이
     this.panel = document.createElement('div');
     this.panel.className = 'map-panel hidden';
     this.base = document.createElement('canvas');
     this.marks = document.createElement('canvas');
     for (const c of [this.base, this.marks]) {
-      c.width = SIZE.w;
-      c.height = SIZE.h;
+      c.width = BIG.w;
+      c.height = BIG.h;
       this.panel.appendChild(c);
     }
     const hint = document.createElement('div');
@@ -76,15 +234,7 @@ export class MapOverlay {
     this.panel.classList.add('hidden');
   }
 
-  private px(x: number): number {
-    return (x - this.minX) * this.scale + this.offX;
-  }
-
-  private pz(z: number): number {
-    return (z - this.minZ) * this.scale + this.offZ;
-  }
-
-  /** 맵이 바뀌었을 때만 바탕을 다시 그린다 */
+  /** 맵이 바뀌었을 때만 미니맵과 큰 지도의 바탕을 다시 그린다 */
   setMap(map: MapData): void {
     if (map.id === this.mapId) return;
     this.mapId = map.id;
@@ -99,115 +249,16 @@ export class MapOverlay {
       minZ = Math.min(minZ, b.min[2]);
       maxZ = Math.max(maxZ, b.max[2]);
     }
-    this.scale = Math.min((SIZE.w - PAD * 2) / (maxX - minX), (SIZE.h - PAD * 2) / (maxZ - minZ));
-    this.minX = minX;
-    this.minZ = minZ;
-    this.offX = (SIZE.w - (maxX - minX) * this.scale) / 2;
-    this.offZ = (SIZE.h - (maxZ - minZ) * this.scale) / 2;
-
-    const g = this.base.getContext('2d');
-    if (!g) return;
-    const s = this.scale;
-    g.clearRect(0, 0, SIZE.w, SIZE.h);
-    g.fillStyle = 'rgba(217, 214, 207, 0.92)';
-    g.fillRect(this.px(minX), this.pz(minZ), (maxX - minX) * s, (maxZ - minZ) * s);
-    for (const site of map.match?.sites ?? []) {
-      const x = this.px(site.zone.min[0]);
-      const z = this.pz(site.zone.min[2]);
-      const w = (site.zone.max[0] - site.zone.min[0]) * s;
-      const h = (site.zone.max[2] - site.zone.min[2]) * s;
-      g.fillStyle = 'rgba(255, 190, 50, 0.35)';
-      g.fillRect(x, z, w, h);
-      g.setLineDash([8, 5]);
-      g.strokeStyle = '#e0a020';
-      g.lineWidth = 2;
-      g.strokeRect(x, z, w, h);
-      g.setLineDash([]);
-      g.fillStyle = 'rgba(170, 110, 0, 0.8)';
-      g.font = `900 ${Math.round(h * 0.55)}px sans-serif`;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(site.id, x + w / 2, z + h / 2);
-    }
-    for (const b of [...walls].sort((a, c) => a.max[1] - c.max[1])) {
-      g.fillStyle = boxColor(b.max[1], b.mat, b.thin === true);
-      const x = this.px(b.min[0]);
-      const z = this.pz(b.min[2]);
-      const w = Math.max(2, (b.max[0] - b.min[0]) * s);
-      const h = Math.max(2, (b.max[2] - b.min[2]) * s);
-      g.fillRect(x, z, w, h);
-      g.strokeStyle = '#1c2328';
-      g.lineWidth = 1;
-      g.strokeRect(x, z, w, h);
-    }
-    for (const l of map.ladders) {
-      if (l.style === 'rope') {
-        const cx = this.px((l.min[0] + l.max[0]) / 2);
-        const cz = this.pz((l.min[2] + l.max[2]) / 2);
-        g.fillStyle = '#e6b85c';
-        g.strokeStyle = '#1c2328';
-        g.lineWidth = 1.5;
-        g.beginPath();
-        g.arc(cx, cz, 4.5, 0, Math.PI * 2);
-        g.fill();
-        g.stroke();
-      } else {
-        g.fillStyle = '#ffffff';
-        g.fillRect(this.px(l.min[0]) - 2, this.pz(l.min[2]) - 2, (l.max[0] - l.min[0]) * s + 4, (l.max[2] - l.min[2]) * s + 4);
-      }
-    }
+    const bounds = { minX, maxX, minZ, maxZ };
+    this.bigVp = makeViewport(BIG.w, BIG.h, BIG.pad, minX, maxX, minZ, maxZ);
+    this.miniVp = makeViewport(MINI.w, MINI.h, MINI.pad, minX, maxX, minZ, maxZ);
+    drawMapBase(this.base, this.bigVp, map, bounds, false);
+    drawMapBase(this.miniBase, this.miniVp, map, bounds, true);
   }
 
-  /** 열려 있을 때만 표시를 다시 그린다 */
+  /** 상시 미니맵 마커는 매 프레임 갱신하고, 큰 지도는 열려 있을 때만 갱신한다 */
   update(m: MapMarkers): void {
-    if (!this.open) return;
-    const g = this.marks.getContext('2d');
-    if (!g) return;
-    g.clearRect(0, 0, SIZE.w, SIZE.h);
-    if (m.bomb) {
-      g.fillStyle = '#ff7a1a';
-      g.strokeStyle = '#000';
-      g.lineWidth = 2;
-      g.beginPath();
-      g.arc(this.px(m.bomb[0]), this.pz(m.bomb[2]), 7, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
-    }
-    g.font = '700 14px "Noto Sans KR", sans-serif';
-    g.textAlign = 'center';
-    for (const a of m.allies) {
-      const ax = this.px(a.x);
-      const az = this.pz(a.z);
-      g.fillStyle = '#7fb3ff';
-      g.strokeStyle = '#ffffff';
-      g.lineWidth = 2;
-      g.beginPath();
-      g.arc(ax, az, 6, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
-      g.fillStyle = '#ffffff';
-      g.fillText(a.name, ax, az - 10);
-    }
-    const { x, z, yaw, alive } = m.player;
-    const cx = this.px(x);
-    const cz = this.pz(z);
-    // 앞 방향: (-sin yaw, -cos yaw) → 지도에서 x 오른쪽, z 아래
-    const fx = -Math.sin(yaw);
-    const fz = -Math.cos(yaw);
-    g.save();
-    g.translate(cx, cz);
-    g.rotate(Math.atan2(fz, fx));
-    g.fillStyle = alive ? '#3d8bff' : '#8a8a8a';
-    g.strokeStyle = '#ffffff';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(13, 0);
-    g.lineTo(-8, 8);
-    g.lineTo(-4, 0);
-    g.lineTo(-8, -8);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    g.restore();
+    if (this.miniVp) drawMapMarks(this.miniMarks, this.miniVp, m, true);
+    if (this.open && this.bigVp) drawMapMarks(this.marks, this.bigVp, m, false);
   }
 }

@@ -622,17 +622,6 @@ function bloodAt(m: MatchState, shooter: number, from: Vec3, at: Vec3, head: boo
 }
 const muzzle = new THREE.Vector3();
 
-/** 사망 원인 + 조사 */
-const CAUSE: Record<DeathCause, string> = { fall: '낙하로', grenade: '수류탄으로', bomb: '폭탄으로', shot: '총에 맞아', left: '연결이 끊겨' };
-
-function deathTail(): string {
-  return mode === 'practice' ? '잠시 후 다시 시작' : mode === 'tdm' ? `${TDM.respawnDelay}초 뒤 부활` : '라운드가 끝날 때까지 관전';
-}
-
-function weaponName(w: WeaponId | DeathCause): string {
-  return w in WEAPONS ? WEAPONS[w as WeaponId].name : '';
-}
-
 function hurt(damage: number): void {
   damageFlash = Math.max(damageFlash, damageFlashOpacity(damage));
 }
@@ -766,8 +755,6 @@ function handle(e: MatchEvent): void {
       break;
     case 'death': {
       killStreak = 0;
-      deathLabel.textContent = `${CAUSE[e.cause]} 사망 · ${deathTail()}`;
-      deathLabel.classList.remove('hidden');
       if (mode === 'bomb') controls.setView(controls.yaw, -0.55);
       break;
     }
@@ -782,9 +769,6 @@ function handle(e: MatchEvent): void {
       }
       if (e.victimId === PLAYER_ID && e.entry.killerTeam !== null) {
         killStreak = 0;
-        const w = weaponName(e.entry.weapon);
-        deathLabel.textContent = `${e.entry.killer}에게 사망${w ? ` (${w}${e.entry.head ? ' · 머리' : ''})` : ''} · ${deathTail()}`;
-        deathLabel.classList.remove('hidden');
       }
       break;
     }

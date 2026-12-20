@@ -806,18 +806,27 @@ html, body {
 #menu .mi-title { font-size: clamp(20px, 2.6vw, 34px); font-weight: 900; }
 #menu .mi-sub { font-size: clamp(13px, 1.5vw, 18px); opacity: 0.75; margin-top: 4px; }
 
-/* ---- 인게임 지도 ---- */
-.map-btn {
+/* ---- 인게임 지도 (왼쪽 위 상시 미니맵 + 탭 시 전체 지도) ---- */
+.minimap {
   position: absolute;
-  left: 266px;
-  top: 20px;
-  padding: 10px 18px;
-  border-radius: 8px;
-  border: 2px solid rgb(255 255 255 / 55%);
-  background: rgb(0 0 0 / 35%);
-  font-family: 'Noto Sans KR', sans-serif;
-  font-size: 18px;
+  left: 24px;
+  top: 76px;
+  width: 204px;
+  height: 204px;
+  border-radius: 10px;
+  border: 2px solid rgb(255 255 255 / 38%);
+  background: rgb(14 17 22 / 78%);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 50%);
+  overflow: hidden;
   pointer-events: auto;
+}
+.minimap canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 .map-panel {
   position: absolute;
@@ -995,12 +1004,14 @@ html, body {
 .shop-btn.hidden, .shop-panel.hidden, .hud-money.hidden, .hud-armor.hidden, .item-btn.hidden, .shop-grid.hidden, .shop-sell.hidden { display: none; }
 .hud-money {
   position: absolute;
-  left: 24px;
-  top: 76px;
+  right: 28px;
+  bottom: 20px;
   font-family: 'Noto Sans KR', sans-serif;
-  font-size: 20px;
+  font-weight: 800;
+  font-size: 22px;
   color: #ffd36a;
-  text-shadow: 0 1px 4px rgb(0 0 0 / 80%);
+  text-align: right;
+  text-shadow: 0 2px 6px rgb(0 0 0 / 85%);
 }
 .hud-armor {
   /* 체력 틀 바로 위에 한 줄로 */
@@ -1593,7 +1604,7 @@ html, body {
 /* ---- 경기 채팅(§J-6, 온라인만) ---- */
 .game-chat-btn {
   position: absolute;
-  left: 414px;
+  left: 266px;
   top: 20px;
   padding: 10px 18px;
   border-radius: 8px;
@@ -1607,9 +1618,9 @@ html, body {
 .game-chat-btn.hidden, .game-chat-feed.hidden, .game-chat-panel.hidden { display: none; }
 .game-chat-feed {
   position: absolute;
-  left: 24px;
-  top: 84px;
-  width: 460px;
+  left: 244px;
+  top: 76px;
+  width: 440px;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -1636,9 +1647,9 @@ html, body {
 .game-chat-feed .dead, .game-chat-panel .dead { opacity: 0.7; }
 .game-chat-panel {
   position: absolute;
-  left: 24px;
-  top: 84px;
-  width: 520px;
+  left: 244px;
+  top: 76px;
+  width: 500px;
   height: 300px;
   display: flex;
   flex-direction: column;

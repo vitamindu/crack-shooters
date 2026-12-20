@@ -24,8 +24,8 @@ export const JOYSTICK = {
 /** 버튼 기본 배치(설계 좌표, 중심과 반지름). 크기·위치 조절은 7단계. icon이 있으면 글자 대신 그림 */
 export const BUTTONS = {
   fire: { x: 1110, y: 500, r: 72, label: '발사', icon: 'bullet' },
-  /** 왼손 보조 발사(E1-3) */
-  fire2: { x: 150, y: 300, r: 46, label: '발사', icon: 'bullet' },
+  /** 왼손 보조 발사(E1-3) — 왼쪽 위 상시 미니맵 아래로 배치 */
+  fire2: { x: 150, y: 366, r: 46, label: '발사', icon: 'bullet' },
   jump: { x: 1200, y: 660, r: 52, label: '점프' },
   crouch: { x: 1060, y: 705, r: 44, label: '앉기' },
   reload: { x: 1222, y: 388, r: 38, label: '장전', icon: 'reload' },
