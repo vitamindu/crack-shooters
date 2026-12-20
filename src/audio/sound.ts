@@ -215,22 +215,123 @@ export class SoundEngine {
     this.noiseBurst(this.master!, t + 0.05, 0.06, 0.25, 'bandpass', 2200, 4);
   }
 
-  hit(head: boolean, killed: boolean): void {
+  /**
+   * 피격·처치음:
+   * - 일반 피격: 머리 맑은 '팅', 몸 짧은 '틱'
+   * - 처치(killed): 1~4킬마다 음정이 단계별로 상승하는 신스-브라스 킬 스팅 (5킬 에이스는 ace()가 피날레 담당)
+   */
+  hit(head: boolean, killed: boolean, streak = 1): void {
     if (!this.ready) return;
     const t = this.ctx!.currentTime;
     // 머리: 높고 맑은 '팅'(배음 하나 더), 몸: 짧은 '틱'
     if (head) {
-      this.tone(this.master!, t, 0.2, 0.3, 2600, 2300, 'triangle');
-      this.tone(this.master!, t, 0.12, 0.12, 5200, 4600, 'sine');
-    } else this.tone(this.master!, t, 0.06, 0.25, 900, 700, 'square');
-    // 처치(§H1-3): 낮은 '쿵' + 내려가는 음. 머리 처치는 올라가는 두 음
-    if (killed) {
-      this.tone(this.master!, t + 0.04, 0.16, 0.35, 160, 70, 'sine');
-      if (head) {
-        this.tone(this.master!, t + 0.07, 0.12, 0.22, 1300, 1300, 'triangle');
-        this.tone(this.master!, t + 0.16, 0.22, 0.22, 1950, 1950, 'triangle');
-      } else this.tone(this.master!, t + 0.06, 0.25, 0.25, 600, 300, 'triangle');
+      this.tone(this.master!, t, 0.18, 0.3, 2600, 2300, 'triangle');
+      this.tone(this.master!, t, 0.11, 0.12, 5200, 4600, 'sine');
+    } else {
+      this.tone(this.master!, t, 0.06, 0.24, 900, 700, 'square');
     }
+    if (killed) {
+      this.playKillSting(t + 0.025, Math.max(1, streak), head);
+    }
+  }
+
+  /** 1~5킬 단계별 피치 상승 킬 사운드 (오리지널 전술 신스-벨 + 서브 임팩트) */
+  private playKillSting(t: number, streak: number, head: boolean): void {
+    const ctx = this.ctx!;
+    const dest = this.master!;
+    // 킬 수가 올라갈수록 긴장감 있게 상승하는 단조 계단 (C4 → D4 → Eb4 → F4 → G4)
+    const roots = [261.63, 293.66, 311.13, 349.23, 392.0];
+    const idx = Math.min(roots.length - 1, streak - 1);
+    const root = roots[idx]!;
+    const fifth = root * 1.498;
+    const oct = root * 2;
+    const dur = 0.42 + idx * 0.05;
+
+    // 1) 묵직한 저음 킬 임팩트
+    this.tone(dest, t, 0.2, 0.46, 145 + idx * 10, 48, 'sine');
+    this.noiseBurst(dest, t, 0.045, 0.24, 'bandpass', 1800 + idx * 280, 1.8);
+
+    // 2) 두꺼운 디튠 신스 브라스-벨 바디 (로우패스 스윕)
+    for (const detune of [-7, 7]) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(root, t);
+      osc.detune.value = detune;
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 2.4;
+      lp.frequency.setValueAtTime(2200 + idx * 350, t);
+      lp.frequency.exponentialRampToValueAtTime(520 + idx * 80, t + dur);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.16, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+      osc.connect(lp).connect(g).connect(dest);
+      osc.start(t);
+      osc.stop(t + dur + 0.03);
+    }
+
+    // 3) 맑은 5도 + 옥타브 메탈릭 벨 하모닉 (헤드샷이면 더 선명하게)
+    this.tone(dest, t + 0.01, dur * 0.85, 0.16, fifth, fifth * 0.995, 'triangle');
+    this.tone(dest, t + 0.015, dur * 0.95, head ? 0.2 : 0.13, oct, oct * 1.005, 'sine');
+    if (streak >= 3) {
+      // 3킬 이상부터는 하이 옥타브 스파클 레이어 추가
+      this.tone(dest, t + 0.03, dur * 0.8, 0.09, oct * 1.5, oct * 1.5, 'sine');
+    }
+  }
+
+  /** 5킬 에이스 전용 사운드: 리드미컬 더블 퍼커션 → 시네마틱 베이스 드롭 + 웅장한 화음 스웰 */
+  ace(): void {
+    if (!this.ready) return;
+    const ctx = this.ctx!;
+    const dest = this.master!;
+    const t = ctx.currentTime;
+
+    // 1) 리드미컬 2연타 퍼커시브 히트 (t+0.12, t+0.25)
+    for (const [offset, f0] of [[0.12, 196.0], [0.25, 233.08]] as const) {
+      const hitT = t + offset;
+      this.tone(dest, hitT, 0.14, 0.42, 165, 55, 'sine');
+      this.noiseBurst(dest, hitT, 0.05, 0.28, 'bandpass', 2400, 2.0);
+      this.tone(dest, hitT, 0.18, 0.22, f0 * 2, f0 * 1.98, 'triangle');
+    }
+
+    // 2) 에이스 피날레 대폭발 (t+0.39): 웅장한 서브 베이스 드롭 + 파워 화음 스웰 (C3 + G3 + C4 + E4 + G4 + C5)
+    const fin = t + 0.39;
+    this.tone(dest, fin, 1.55, 0.56, 130.81, 41.2, 'sine');
+    this.noiseBurst(dest, fin, 0.16, 0.34, 'lowpass', 1900, 0.9);
+    this.noiseBurst(dest, fin, 0.08, 0.26, 'highpass', 3600, 1.0);
+
+    const chord = [130.81, 196.0, 261.63, 329.63, 392.0, 523.25];
+    for (let i = 0; i < chord.length; i++) {
+      const freq = chord[i]!;
+      const osc = ctx.createOscillator();
+      osc.type = i < 3 ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(freq, fin);
+      osc.detune.value = (i % 2 === 0 ? -6 : 6);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 1.6;
+      lp.frequency.setValueAtTime(3600, fin);
+      lp.frequency.exponentialRampToValueAtTime(680, fin + 1.6);
+
+      const g = ctx.createGain();
+      const peak = i < 2 ? 0.14 : 0.11;
+      g.gain.setValueAtTime(0.001, fin);
+      g.gain.linearRampToValueAtTime(peak, fin + 0.045);
+      g.gain.exponentialRampToValueAtTime(0.0001, fin + 1.65);
+
+      osc.connect(lp).connect(g).connect(dest);
+      osc.start(fin);
+      osc.stop(fin + 1.7);
+    }
+
+    // 3) 반짝이는 하이 벨 잔향(에이스 피날레 테일)
+    this.tone(dest, fin + 0.04, 1.35, 0.14, 1046.5, 1046.5, 'sine');
+    this.tone(dest, fin + 0.12, 1.25, 0.09, 1567.98, 1567.98, 'sine');
   }
 
   footstep(pos: Pos | null, gain = 0.18): void {

@@ -659,12 +659,15 @@ function handle(e: MatchEvent): void {
     case 'hit': {
       const head = e.zone === 'head';
       hud.hitMarker(head, e.killed);
-      sound.hit(head, e.killed);
       if (e.killed) {
         killStreak += 1;
+        sound.hit(head, true, killStreak);
+        if (!m && killStreak > 0 && killStreak % 5 === 0) sound.ace();
         const activeSkin = equippedSkinFor(equippedSkins, currentWeapon(st.loadout).id);
         killBanner.setSkin(activeSkin.killBanner);
         killBanner.show(killStreak, head);
+      } else {
+        sound.hit(head, false);
       }
       if (m) botsView.flashHit(e.targetId);
       else dummiesView.flashHit(e.targetId);
@@ -762,6 +765,7 @@ function handle(e: MatchEvent): void {
       matchHud.kill(e.entry, aceRes.streak);
       if (aceRes.isAce) {
         matchHud.showAce(e.entry.killer);
+        sound.ace();
       }
       if (e.victimId === PLAYER_ID && e.entry.killerTeam !== null) {
         killStreak = 0;
