@@ -1145,7 +1145,7 @@ declare global {
       /** 화면 카메라의 옆 기울기(사망 연출 확인용) */
       cameraRoll: () => number;
       /** 렌더러 통계(셰이더 수·그리기 호출) */
-      gpu: () => { programs: number; geometries: number; textures: number; calls: number; names: string[] };
+      gpu: () => { programs: number; geometries: number; textures: number; calls: number; triangles: number; names: string[] };
       /** 에이스 배너 및 킬로그 확인용 */
       showAce: (hero: string) => void;
       pushKillFeed: (entry: { killer: string; killerTeam: 'us' | 'them' | null; victim: string; victimTeam: 'us' | 'them'; weapon: WeaponId | DeathCause; head: boolean }, streak?: number) => void;
@@ -1166,6 +1166,13 @@ window.__cs = {
   cameraRoll: () => view.camera.rotation.z,
   gpu: () => {
     const i = view.renderer.info;
-    return { programs: i.programs?.length ?? 0, geometries: i.memory.geometries, textures: i.memory.textures, calls: i.render.calls, names: (i.programs ?? []).map((x) => `${x.name}:${x.cacheKey}`) };
+    // 월드 한 번 그리기의 그리기 호출·삼각형(1인칭 총·스코프는 따로 그려서 섞이지 않게 다시 센다)
+    i.autoReset = false;
+    i.reset();
+    view.render();
+    const calls = i.render.calls;
+    const triangles = i.render.triangles;
+    i.autoReset = true;
+    return { programs: i.programs?.length ?? 0, geometries: i.memory.geometries, textures: i.memory.textures, calls, triangles, names: (i.programs ?? []).map((x) => `${x.name}:${x.cacheKey}`) };
   },
 };

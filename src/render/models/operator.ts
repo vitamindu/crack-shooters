@@ -3,8 +3,9 @@
  * 근육 실루엣의 전투복, 몰리 띠 플레이트 캐리어, 레일·귀 보호대 헬멧, 발라클라바·고글, 무릎 보호대, 전투화.
  * 양 팀 겉모습은 같고, 적은 테두리 빛(setOutline: 빨강·노랑·보라 중 설정)으로 구분한다.
  *
- * 관절(상체·머리·팔·허벅지·정강이) 단위로 나누고, 관절 안의 조각은 재질별로 하나로 합친다(그리기 호출 감소).
- * 팀별 원본을 한 번 만들고 봇마다 복제한다(도형·질감 공유, 재질만 봇마다 복제해 피격 번쩍임을 따로 준다).
+ * 관절(상체·머리·팔·허벅지·정강이) 7개로 나누고, 관절 안의 조각은 모두 하나로 합친다: 색은 꼭짓점 색, 무늬는
+ * 모음 질감(아틀라스) 한 장이라 캐릭터 하나가 재질 하나·그리기 호출 7번이다(화면에 많아도 끊기지 않게).
+ * 원본을 한 번 만들고 봇마다 복제한다(도형·질감 공유, 재질만 봇마다 복제해 피격 번쩍임을 따로 준다).
  * 앞쪽은 -z, 발바닥은 y=0.
  */
 import * as THREE from 'three';
@@ -14,7 +15,7 @@ import { HITBOX } from '../../data/hitbox';
 import type { EnemyOutline } from '../../data/settings';
 
 export type Team = 'us' | 'them';
-export type RigMaterial = THREE.MeshLambertMaterial | THREE.MeshStandardMaterial;
+export type RigMaterial = THREE.MeshLambertMaterial;
 
 export interface OperatorRig {
   root: THREE.Group;
@@ -36,7 +37,6 @@ export interface OperatorRig {
 const VEST = 0x3c4234;
 const HELMET = 0x474c3f;
 const PATCH = 0x6b6650;
-const VISOR_GLOW = 0x9fb8c4;
 
 const H = HITBOX.head;
 const B = HITBOX.body;
@@ -55,9 +55,10 @@ function put(parent: THREE.Object3D, o: THREE.Object3D, x = 0, y = 0, z = 0, rx 
   return o;
 }
 
+/** 모서리가 둥근 상자. 작은 조각(6cm 미만)은 멀리서 둥근 게 안 보여 그냥 상자(삼각형 12개) */
 function rbox(w: number, h: number, d: number, r: number, mat: THREE.Material): THREE.Mesh {
-  const segs = Math.max(w, h, d) > 0.15 ? 2 : 1;
-  return new THREE.Mesh(new RoundedBoxGeometry(w, h, d, segs, Math.min(r, w / 2, h / 2, d / 2) * 0.999), mat);
+  if (Math.max(w, h, d) < 0.06) return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  return new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 1, Math.min(r, w / 2, h / 2, d / 2) * 0.999), mat);
 }
 
 function sphere(r: number, mat: THREE.Material, ws = 10, hs = 7, phiLen = Math.PI * 2, thetaStart = 0, thetaLen = Math.PI): THREE.Mesh {
@@ -84,46 +85,53 @@ function limb(parent: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, rA: nu
 }
 
 /**
- * 임시 그룹의 조각을 재질별로 하나씩 합쳐 target에 넣는다(target 기준 좌표).
- * 합친 메시는 그림자를 드리운다.
+ * 임시 그룹의 조각을 모두 하나의 도형으로 합쳐 target에 넣는다(target 기준 좌표).
+ * 조각의 색은 꼭짓점 색으로, 무늬는 모음 질감(아틀라스)의 칸으로 옮긴다: 관절 하나 = 그리기 호출 하나.
  */
-function bake(temp: THREE.Group, target: THREE.Group): void {
+function bake(temp: THREE.Group, target: THREE.Group, material: THREE.Material): void {
   temp.updateMatrixWorld(true);
-  const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const geos: THREE.BufferGeometry[] = [];
+  const c = new THREE.Color();
   temp.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     let g = m.geometry.clone().applyMatrix4(m.matrixWorld);
     if (g.index) g = g.toNonIndexed();
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
-    const mat = m.material as THREE.Material;
-    const list = byMat.get(mat) ?? [];
-    list.push(g);
-    byMat.set(mat, list);
+    const part = (m.material as THREE.Material).userData as PartInfo;
+    const n = g.getAttribute('position').count;
+    // 무늬 칸으로 UV를 옮긴다(칸 가장자리 2px는 비워 이웃 칸이 번지지 않게)
+    const uv = g.getAttribute('uv') as THREE.BufferAttribute | undefined;
+    const out = new Float32Array(n * 2);
+    const [u0, v0] = tileOrigin(part.tile);
+    const span = 0.5 - (2 * TILE_PAD) / ATLAS;
+    for (let k = 0; k < n; k++) {
+      const u = uv ? Math.min(1, Math.max(0, uv.getX(k))) : 0.5;
+      const v = uv ? Math.min(1, Math.max(0, uv.getY(k))) : 0.5;
+      out[k * 2] = u0 + TILE_PAD / ATLAS + u * span;
+      out[k * 2 + 1] = v0 + TILE_PAD / ATLAS + v * span;
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(out, 2));
+    c.setHex(part.color);
+    if (part.tile !== TILE.plain) c.multiplyScalar(1 / TILE_BASE_LINEAR);
+    const col = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) {
+      col[k * 3] = c.r;
+      col[k * 3 + 1] = c.g;
+      col[k * 3 + 2] = c.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geos.push(g);
   });
-  for (const [mat, geos] of byMat) {
-    const merged = mergeGeometries(geos, false);
-    if (!merged) continue;
-    const mesh = new THREE.Mesh(merged, mat);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    target.add(mesh);
-  }
+  const merged = mergeGeometries(geos, false);
+  if (!merged) return;
+  const mesh = new THREE.Mesh(merged, material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  target.add(mesh);
 }
 
 // ── 코드로 만든 질감(팀과 상관없는 것은 한 번만) ───────────────
-
-function canvasTex(size: number, draw: (g: CanvasRenderingContext2D, s: number) => void, repeat = 1): THREE.Texture {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d');
-  if (g) draw(g, size);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(repeat, repeat);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
 
 function rng(seed: number): () => number {
   let s = seed >>> 0;
@@ -133,90 +141,104 @@ function rng(seed: number): () => number {
   };
 }
 
-function hex(c: number): string {
-  return `#${c.toString(16).padStart(6, '0')}`;
+/** 모음 질감: 2×2 칸(민무늬·천 굵게·천 촘촘·몰리 띠). 무늬는 회색이고 색은 꼭짓점 색이 입힌다 */
+const ATLAS = 512;
+const TILE_PAD = 2;
+const TILE = { plain: 0, fabric: 1, fabricFine: 2, molle: 3 } as const;
+type TileId = (typeof TILE)[keyof typeof TILE];
+/** 무늬 칸의 바탕 밝기(꼭짓점 색을 이만큼 밝혀 원래 색을 맞춘다) */
+const TILE_BASE = 0.92;
+/** 질감은 sRGB라 셰이더에서는 선형 값으로 곱해진다 */
+const TILE_BASE_LINEAR = Math.pow((TILE_BASE + 0.055) / 1.055, 2.4);
+
+/** 칸의 UV 원점(왼쪽 아래). 캔버스는 위가 v=1 */
+function tileOrigin(tile: TileId): [number, number] {
+  const col = tile % 2;
+  const row = Math.floor(tile / 2);
+  return [col * 0.5, 0.5 - row * 0.5];
 }
 
-/** 천: 바탕색 + 얼룩 + 가는 직조 줄 */
-function fabric(base: number, seed: number, repeat = 3): THREE.Texture {
-  return canvasTex(128, (g, s) => {
-    const r = rng(seed);
-    g.fillStyle = hex(base);
-    g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 260; i++) {
-      g.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${0.03 + r() * 0.05})`;
-      g.fillRect(r() * s, r() * s, 2 + r() * 10, 2 + r() * 10);
-    }
-    g.globalAlpha = 0.08;
-    for (let y = 0; y < s; y += 2) {
-      g.fillStyle = y % 4 === 0 ? '#000' : '#fff';
-      g.fillRect(0, y, s, 1);
-    }
-    g.globalAlpha = 1;
-  }, repeat);
-}
-
-/** 몰리 웨빙(조끼 띠 고리) */
-function molle(base: number, seed: number): THREE.Texture {
-  return canvasTex(128, (g, s) => {
-    const r = rng(seed);
-    g.fillStyle = hex(base);
-    g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 160; i++) {
-      g.fillStyle = `rgba(0,0,0,${0.03 + r() * 0.06})`;
-      g.fillRect(r() * s, r() * s, 3 + r() * 8, 3 + r() * 8);
-    }
-    for (let row = 0; row < 4; row++) {
-      const y = 14 + row * 30;
-      g.fillStyle = 'rgba(0,0,0,0.38)';
-      g.fillRect(0, y, s, 9);
-      g.fillStyle = 'rgba(255,255,255,0.08)';
-      g.fillRect(0, y, s, 2);
-      for (let x = 10; x < s; x += 24) {
-        g.fillStyle = 'rgba(0,0,0,0.45)';
-        g.fillRect(x, y - 1, 2, 11);
+function drawFabric(g: CanvasRenderingContext2D, x0: number, y0: number, size: number, seed: number, repeat: number): void {
+  const r = rng(seed);
+  const cell = size / repeat;
+  // 한 칸 무늬를 repeat×repeat로 반복해 그린다(아틀라스는 반복 감기를 못 쓰므로)
+  const spots: [number, number, number, number, boolean, number][] = [];
+  for (let i = 0; i < 260; i++) spots.push([r() * cell, r() * cell, 1.5 + r() * 7, 1.5 + r() * 7, r() < 0.5, 0.03 + r() * 0.05]);
+  for (let ry = 0; ry < repeat; ry++) {
+    for (let rx = 0; rx < repeat; rx++) {
+      const ox = x0 + rx * cell;
+      const oy = y0 + ry * cell;
+      for (const [x, y, w, h, dark, a] of spots) {
+        g.fillStyle = `rgba(${dark ? '0,0,0' : '255,255,255'},${a})`;
+        g.fillRect(ox + x, oy + y, w, h);
       }
     }
-  });
+  }
+  g.globalAlpha = 0.07;
+  for (let y = 0; y < size; y += 2) {
+    g.fillStyle = y % 4 === 0 ? '#000' : '#fff';
+    g.fillRect(x0, y0 + y, size, 1);
+  }
+  g.globalAlpha = 1;
 }
 
-/** 전투화 가죽 + 끈 */
-function bootTex(): THREE.Texture {
-  return canvasTex(64, (g, s) => {
-    g.fillStyle = '#2a2420';
-    g.fillRect(0, 0, s, s);
-    g.strokeStyle = 'rgba(0,0,0,0.5)';
-    g.lineWidth = 2;
-    for (let y = 8; y < s; y += 10) {
-      g.beginPath();
-      g.moveTo(s * 0.3, y);
-      g.lineTo(s * 0.7, y + 5);
-      g.moveTo(s * 0.7, y);
-      g.lineTo(s * 0.3, y + 5);
-      g.stroke();
+function drawMolle(g: CanvasRenderingContext2D, x0: number, y0: number, s: number, seed: number): void {
+  const r = rng(seed);
+  for (let i = 0; i < 220; i++) {
+    g.fillStyle = `rgba(0,0,0,${0.03 + r() * 0.06})`;
+    g.fillRect(x0 + r() * s, y0 + r() * s, 3 + r() * 10, 3 + r() * 10);
+  }
+  for (let row = 0; row < 4; row++) {
+    const y = y0 + 28 + row * 60;
+    g.fillStyle = 'rgba(0,0,0,0.38)';
+    g.fillRect(x0, y, s, 18);
+    g.fillStyle = 'rgba(255,255,255,0.1)';
+    g.fillRect(x0, y, s, 4);
+    for (let x = 20; x < s; x += 48) {
+      g.fillStyle = 'rgba(0,0,0,0.45)';
+      g.fillRect(x0 + x, y - 2, 4, 22);
     }
-  });
+  }
 }
 
-interface Palette {
-  skin: RigMaterial;
-  suit: RigMaterial;
-  pants: RigMaterial;
-  gear: RigMaterial;
-  glove: RigMaterial;
-  boot: RigMaterial;
-  sole: RigMaterial;
-  vest: RigMaterial;
-  helmet: RigMaterial;
-  /** 패치(벨크로) */
-  team: RigMaterial;
-  visor: RigMaterial;
-  gunDark: RigMaterial;
-  gunMid: RigMaterial;
-  accent: RigMaterial;
+let atlas: THREE.Texture | null = null;
+function atlasTexture(): THREE.Texture {
+  if (atlas) return atlas;
+  const c = document.createElement('canvas');
+  c.width = c.height = ATLAS;
+  const g = c.getContext('2d');
+  if (g) {
+    const half = ATLAS / 2;
+    const base = Math.round(255 * TILE_BASE);
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, half, half);
+    g.fillStyle = `rgb(${base},${base},${base})`;
+    g.fillRect(half, 0, half, ATLAS);
+    g.fillRect(0, half, half, half);
+    drawFabric(g, half, 0, half, 3, 3);
+    drawFabric(g, 0, half, half, 5, 2);
+    drawMolle(g, half, half, half, 9);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 2;
+  atlas = t;
+  return t;
 }
 
-let shared: { suit: THREE.Texture; pants: THREE.Texture; gear: THREE.Texture; glove: THREE.Texture; boot: THREE.Texture } | null = null;
+/** 조각 정보(색·무늬 칸). 실제로 그리지는 않고 bake가 꼭짓점 색·UV로 옮긴다 */
+interface PartInfo {
+  color: number;
+  tile: TileId;
+}
+
+function part(color: number, tile: TileId = TILE.plain): THREE.Material {
+  const m = new THREE.MeshBasicMaterial();
+  m.userData = { color, tile } satisfies PartInfo;
+  return m;
+}
+
+type Palette = Record<'skin' | 'suit' | 'pants' | 'gear' | 'glove' | 'boot' | 'sole' | 'vest' | 'helmet' | 'team' | 'visor' | 'gunDark' | 'gunMid' | 'accent', THREE.Material>;
 
 /** 몸이 그린 픽셀에 스텐실 1을 남긴다: 테두리 빛은 그 밖(실루엣 바깥)에만 그려진다 */
 const BODY_STENCIL = {
@@ -226,33 +248,22 @@ const BODY_STENCIL = {
   stencilZPass: THREE.ReplaceStencilOp,
 } as const;
 
-function lambert(color: number, map?: THREE.Texture): THREE.MeshLambertMaterial {
-  return new THREE.MeshLambertMaterial({ color: map ? 0xffffff : color, map: map ?? null, ...BODY_STENCIL });
-}
-
 function palette(): Palette {
-  shared ??= {
-    suit: fabric(0x56604f, 3),
-    pants: fabric(0x4a5244, 4),
-    gear: fabric(0x22272e, 5, 2),
-    glove: fabric(0x262626, 6, 2),
-    boot: bootTex(),
-  };
   return {
-    skin: lambert(0xc99878),
-    suit: lambert(0, shared.suit),
-    pants: lambert(0, shared.pants),
-    gear: lambert(0, shared.gear),
-    glove: lambert(0, shared.glove),
-    boot: lambert(0, shared.boot),
-    sole: lambert(0x151515),
-    vest: lambert(0, molle(VEST, 9)),
-    helmet: lambert(0, fabric(HELMET, 12, 2)),
-    team: lambert(PATCH),
-    visor: new THREE.MeshStandardMaterial({ color: 0x223344, roughness: 0.1, metalness: 0.6, emissive: VISOR_GLOW, emissiveIntensity: 0.1, ...BODY_STENCIL }),
-    gunDark: new THREE.MeshStandardMaterial({ color: 0x1f2226, roughness: 0.45, metalness: 0.4, ...BODY_STENCIL }),
-    gunMid: new THREE.MeshStandardMaterial({ color: 0x34393f, roughness: 0.6, metalness: 0.2, ...BODY_STENCIL }),
-    accent: lambert(0xb07020),
+    skin: part(0xc99878),
+    suit: part(0x56604f, TILE.fabric),
+    pants: part(0x4a5244, TILE.fabric),
+    gear: part(0x22272e, TILE.fabricFine),
+    glove: part(0x262626, TILE.fabricFine),
+    boot: part(0x2a2420, TILE.fabricFine),
+    sole: part(0x151515),
+    vest: part(VEST, TILE.molle),
+    helmet: part(HELMET, TILE.fabricFine),
+    team: part(PATCH),
+    visor: part(0x4f6b78),
+    gunDark: part(0x1f2226),
+    gunMid: part(0x34393f),
+    accent: part(0xb07020),
   };
 }
 
@@ -300,20 +311,20 @@ function buildUpper(t: THREE.Group, p: Palette): void {
 /** 머리·헬멧. 좌표는 머리 중심 기준 */
 function buildHead(t: THREE.Group, p: Palette): void {
   const r = H.radius;
-  put(t, sphere(r * 0.95, p.skin, 14, 10)).scale.set(0.92, 1.06, 1);
+  put(t, sphere(r * 0.95, p.skin, 12, 8)).scale.set(0.92, 1.06, 1);
   // 발라클라바(아래 절반) + 코
-  put(t, sphere(r * 0.97, p.gear, 14, 7, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.52), 0, 0.005, 0).scale.set(0.95, 1.08, 1.03);
+  put(t, sphere(r * 0.97, p.gear, 12, 6, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.52), 0, 0.005, 0).scale.set(0.95, 1.08, 1.03);
   put(t, new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.04, 6), p.gear), 0, -0.02, -r * 0.98, -Math.PI / 2);
   // 고글 렌즈 2개 + 틀
-  for (const s of [-1, 1]) put(t, sphere(0.03, p.visor, 10, 5, Math.PI * 2, 0, Math.PI / 2), s * 0.042, 0.03, -r * 0.9, -Math.PI / 2).scale.set(1.25, 1, 0.55);
+  for (const s of [-1, 1]) put(t, sphere(0.03, p.visor, 8, 4, Math.PI * 2, 0, Math.PI / 2), s * 0.042, 0.03, -r * 0.9, -Math.PI / 2).scale.set(1.25, 1, 0.55);
   put(t, rbox(0.13, 0.04, 0.03, 0.012, p.gunDark), 0, 0.03, -r * 0.86);
   // 헬멧 돔 + 테두리 + 옆 레일 + 헤드셋 + 앞 마운트 + 뒤 배터리 + 팀 표식
-  put(t, sphere(r * 1.16, p.helmet, 16, 8, Math.PI * 2, 0, Math.PI * 0.5), 0, 0.035, 0.005).scale.set(1, 0.92, 1.06);
-  put(t, new THREE.Mesh(new THREE.TorusGeometry(r * 1.15, 0.008, 4, 20), p.gear), 0, 0.036, 0.005, Math.PI / 2).scale.set(1, 1.06, 1);
+  put(t, sphere(r * 1.16, p.helmet, 14, 6, Math.PI * 2, 0, Math.PI * 0.5), 0, 0.035, 0.005).scale.set(1, 0.92, 1.06);
+  put(t, new THREE.Mesh(new THREE.TorusGeometry(r * 1.15, 0.008, 3, 16), p.gear), 0, 0.036, 0.005, Math.PI / 2).scale.set(1, 1.06, 1);
   for (const s of [-1, 1]) {
     put(t, rbox(0.016, 0.03, 0.12, 0.005, p.gunDark), s * r * 1.12, 0.05, 0.01);
-    put(t, cyl(0.05, 0.05, 0.045, 12, p.gunDark), s * r * 1.08, -0.02, 0, 0, 0, Math.PI / 2);
-    put(t, cyl(0.035, 0.035, 0.05, 10, p.gear), s * r * 1.12, -0.02, 0, 0, 0, Math.PI / 2);
+    put(t, cyl(0.05, 0.05, 0.045, 10, p.gunDark), s * r * 1.08, -0.02, 0, 0, 0, Math.PI / 2);
+    put(t, cyl(0.035, 0.035, 0.05, 8, p.gear), s * r * 1.12, -0.02, 0, 0, 0, Math.PI / 2);
   }
   put(t, rbox(0.06, 0.04, 0.03, 0.008, p.gunDark), 0, 0.12, -r * 1.02, -0.4);
   put(t, rbox(0.07, 0.04, 0.035, 0.01, p.gear), 0, 0.07, r * 1.1, 0.5);
@@ -383,6 +394,8 @@ function buildShin(t: THREE.Group, p: Palette): void {
 
 function rigFrom(): OperatorRig {
   const p = palette();
+  // 캐릭터 전체가 재질 하나(꼭짓점 색 + 모음 질감)
+  const mat = new THREE.MeshLambertMaterial({ map: atlasTexture(), vertexColors: true, ...BODY_STENCIL });
   const root = new THREE.Group();
   const body = new THREE.Group();
   const upper = new THREE.Group();
@@ -396,13 +409,13 @@ function rigFrom(): OperatorRig {
   const tmp = () => new THREE.Group();
   let t = tmp();
   buildUpper(t, p);
-  bake(t, upper);
+  bake(t, upper, mat);
   t = tmp();
   buildHead(t, p);
-  bake(t, headGroup);
+  bake(t, headGroup, mat);
   t = tmp();
   buildArms(t, p);
-  bake(t, arms);
+  bake(t, arms, mat);
   const leg = (side: number) => {
     const hip = new THREE.Group();
     hip.position.set(side * 0.105, L.max[1], 0);
@@ -412,10 +425,10 @@ function rigFrom(): OperatorRig {
     body.add(hip);
     let lt = tmp();
     buildThigh(lt, p, side);
-    bake(lt, hip);
+    bake(lt, hip, mat);
     lt = tmp();
     buildShin(lt, p);
-    bake(lt, knee);
+    bake(lt, knee, mat);
     return { hip, knee };
   };
   const legL = leg(-1);
@@ -437,7 +450,7 @@ function tagJoints(r: OperatorRig): void {
   r.legR.knee.name = 'op-kneeR';
 }
 
-/** 봇 하나의 캐릭터: 팀 원본을 복제하고 재질만 봇마다 따로 만든다 */
+/** 봇 하나의 캐릭터: 원본을 복제하고(도형·질감 공유) 재질만 봇마다 따로 만든다(피격 번쩍임) */
 export function buildOperator(team: Team): OperatorRig {
   void team; // 양 팀 겉모습이 같다(적 구분은 setOutline)
   if (!template) {

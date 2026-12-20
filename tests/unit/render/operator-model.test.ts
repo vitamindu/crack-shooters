@@ -31,13 +31,17 @@ describe('캐릭터 모델 "실사 특수부대"', () => {
     expect(box.max.y).toBeLessThan(top + 0.2);
   });
 
-  it('관절 안의 조각은 재질별로 하나로 합쳐져 그리기 호출이 적다', () => {
+  it('관절마다 조각이 하나로 합쳐져 캐릭터 하나가 메시 7개·재질 하나다(많아도 끊기지 않게)', () => {
     const r = buildOperator('us');
-    let meshes = 0;
+    const meshes: THREE.Mesh[] = [];
     r.root.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) meshes++;
+      if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
     });
-    expect(meshes).toBeLessThan(45);
+    expect(meshes.length).toBe(7);
+    expect(new Set(meshes.map((m) => m.material)).size).toBe(1);
+    expect(r.mats.length).toBe(1);
+    // 색은 꼭짓점 색으로 옮겨졌다
+    for (const m of meshes) expect(m.geometry.getAttribute('color')).toBeTruthy();
   });
 
   it('봇마다 재질이 따로라 한 봇의 피격 번쩍임이 다른 봇에 번지지 않고, 끄면 원래 발광색으로 돌아간다', () => {
@@ -45,7 +49,6 @@ describe('캐릭터 모델 "실사 특수부대"', () => {
     const b = buildOperator('us');
     expect(a.mats.some((m) => b.mats.includes(m))).toBe(false);
     const base = a.mats.map((m) => m.emissive.getHex());
-    expect(base.some((h) => h !== 0)).toBe(true); // 고글은 원래 빛난다
     setHitFlash(a.mats, true);
     expect(a.mats.every((m) => m.emissive.getHex() === 0x553333)).toBe(true);
     expect(b.mats.every((m) => m.emissive.getHex() !== 0x553333)).toBe(true);
