@@ -4,6 +4,8 @@ import '@fontsource/rajdhani/600.css';
 import '@fontsource/rajdhani/700.css';
 import './styles.css';
 import './ui/title-lobby.css';
+import './ui/online-lobby.css';
+import './ui/collection.css';
 
 import * as THREE from 'three';
 import { SoundEngine } from './audio/sound';
@@ -44,7 +46,7 @@ import { Hud } from './ui/hud';
 import { KillBanner } from './ui/kill-banner';
 import { applyDesignFit, fitDesign, type DesignFit } from './ui/layout';
 import { MapOverlay } from './ui/map-overlay';
-import { MatchHud } from './ui/match-hud';
+import { AceTracker, MatchHud } from './ui/match-hud';
 import { Menu, type MenuChoice, type MenuOptions } from './ui/menu';
 import { TouchControls } from './ui/touch';
 import { SlotBar } from './ui/slot-bar';
@@ -139,6 +141,7 @@ const hud = new Hud(hudRoot, (id) => {
 });
 const killBanner = new KillBanner(hudRoot);
 let killStreak = 0;
+const aceTracker = new AceTracker();
 const menu = new Menu(GAME_TITLE);
 const gyro = new Gyro();
 /** 설정 창이 열려 있는가(연습·봇 경기는 멈춘다, F2-2) */
@@ -168,7 +171,7 @@ const armoryScreen = new ArmoryScreen({
 menu.armoryButton.addEventListener('pointerup', (e) => {
   e.stopPropagation();
   sound.click();
-  armoryScreen.open('viper');
+  armoryScreen.open();
 });
 menu.settingsButton.addEventListener('pointerup', (e) => {
   e.stopPropagation();
@@ -223,6 +226,8 @@ const netClient = new NetClient({
     onlineScreen.setState(s);
     if (!s) return;
     menu.setAccount(s.nickname);
+    const onlineCnt = s.friends.filter((f) => f.status !== 'offline').length;
+    menu.setFriendBadge(onlineCnt, s.invites.length);
     if (gate && !pendingLogout && netClient.loggedIn) finishGate();
   },
   start: (m) => startOnline(m),
@@ -234,10 +239,25 @@ const netClient = new NetClient({
   end: () => endOnline(null),
   error: (c) => onlineScreen.showCode(c),
 });
-const onlineScreen = new OnlineScreen(netClient, () => {
-  onlineScreen.hide();
-  netClient.disconnect();
-  openMenu();
+const onlineScreen = new OnlineScreen(netClient, {
+  onBack: () => {
+    onlineScreen.hide();
+    netClient.disconnect();
+    openMenu();
+  },
+  onCloseFriends: () => {
+    netClient.disconnect();
+  },
+  onEnterLobby: () => {
+    menu.hide();
+  },
+});
+
+menu.friendsButton.addEventListener('pointerup', (e) => {
+  e.stopPropagation();
+  sound.click();
+  onlineScreen.openFriendsDrawer();
+  netClient.connect();
 });
 
 const exitBtn = document.createElement('div');
@@ -360,6 +380,7 @@ function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void
   matchHud.hideResult();
   queued = [];
   killStreak = 0;
+  aceTracker.reset();
   killBanner.clear();
   resetView(true);
   paused = false;
@@ -433,6 +454,7 @@ function startOnline(info: MatchStartInfo): void {
   matchHud.hideResult();
   queued = [];
   killStreak = 0;
+  aceTracker.reset();
   killBanner.clear();
   resetView(true);
   menu.hide();
@@ -637,12 +659,15 @@ function handle(e: MatchEvent): void {
     case 'hit': {
       const head = e.zone === 'head';
       hud.hitMarker(head, e.killed);
-      sound.hit(head, e.killed);
       if (e.killed) {
         killStreak += 1;
+        sound.hit(head, true, killStreak);
+        if (!m && killStreak > 0 && killStreak % 5 === 0) sound.ace();
         const activeSkin = equippedSkinFor(equippedSkins, currentWeapon(st.loadout).id);
         killBanner.setSkin(activeSkin.killBanner);
         killBanner.show(killStreak, head);
+      } else {
+        sound.hit(head, false);
       }
       if (m) botsView.flashHit(e.targetId);
       else dummiesView.flashHit(e.targetId);
@@ -733,10 +758,15 @@ function handle(e: MatchEvent): void {
       if (mode === 'bomb') controls.setView(controls.yaw, -0.55);
       break;
     }
-    case 'kill':
+    case 'kill': {
       botsView.die(e.victimId, e.entry.head);
       matchHud.refreshTable();
-      matchHud.kill(e.entry);
+      const aceRes = m ? aceTracker.record(e.entry, m.mode) : { streak: 0, isAce: false };
+      matchHud.kill(e.entry, aceRes.streak);
+      if (aceRes.isAce) {
+        matchHud.showAce(e.entry.killer);
+        sound.ace();
+      }
       if (e.victimId === PLAYER_ID && e.entry.killerTeam !== null) {
         killStreak = 0;
         const w = weaponName(e.entry.weapon);
@@ -744,8 +774,10 @@ function handle(e: MatchEvent): void {
         deathLabel.classList.remove('hidden');
       }
       break;
+    }
     case 'roundStart':
       killStreak = 0;
+      aceTracker.reset();
       killBanner.clear();
       if (!m) break;
       if (map.match) bombView.setBarriers(map.match.barriers[m.side]);
@@ -1030,6 +1062,7 @@ function frame(now: number): void {
 
   // 경기: 점수판, 설치·해체 버튼과 진행, 무기 선택 창
   if (m) {
+    matchHud.setBannerSuppressed(settingsOpen || buttonEditor.isOpen || shop.open);
     matchHud.update(m, elapsed);
     const site = plantableSite(map, m);
     const defusable = canDefuse(m);
@@ -1113,6 +1146,9 @@ declare global {
       cameraRoll: () => number;
       /** 렌더러 통계(셰이더 수·그리기 호출) */
       gpu: () => { programs: number; geometries: number; textures: number; calls: number; names: string[] };
+      /** 에이스 배너 및 킬로그 확인용 */
+      showAce: (hero: string) => void;
+      pushKillFeed: (entry: { killer: string; killerTeam: 'us' | 'them' | null; victim: string; victimTeam: 'us' | 'them'; weapon: WeaponId | DeathCause; head: boolean }, streak?: number) => void;
     };
   }
 }
@@ -1125,6 +1161,8 @@ window.__cs = {
   bots: () => match()?.bots ?? [],
   reset: () => startSession(lastChoice, lastOptions),
   showKill: (kills, head = false) => killBanner.show(kills, head),
+  showAce: (hero) => matchHud.showAce(hero),
+  pushKillFeed: (entry, streak = 0) => matchHud.kill(entry, streak),
   cameraRoll: () => view.camera.rotation.z,
   gpu: () => {
     const i = view.renderer.info;

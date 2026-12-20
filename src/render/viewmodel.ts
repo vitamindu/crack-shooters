@@ -449,21 +449,33 @@ export class ViewModel {
       if (t > 0) this.cycleT = -1;
     }
 
-    // 재장전: 탄창 빼기 → 새 탄창 넣기 → (비었으면) 노리쇠 당기기. 한 발씩은 왼손이 장전구로 오간다
+    // 재장전: 탄창 빼기 → 아래서 새 탄창 교체 → 새 탄창 끼우기(찰칵 반동) → (비었으면) 노리쇠 당기기
     let magY = 0;
+    let magZ = 0;
+    let magVisible = true;
+    let handGrip = 0;
+    let seatBump = 0;
     const reach = new THREE.Vector3();
     if (pose.reloading && pose.reloadPerShell) {
       const k = bump(r, 0.05, 0.95);
       reach.set(0.012, -0.045, 0.2).multiplyScalar(k);
+      handGrip = k;
+      seatBump = bump(r, 0.45, 0.72) * 0.7;
     } else if (pose.reloading) {
       const out = smooth(span(r, 0.12, 0.38));
       const inn = smooth(span(r, 0.5, 0.78));
       const drop = out * (1 - inn);
-      magY = -0.32 * drop;
-      const hand = smooth(span(r, 0.04, 0.16)) * (1 - smooth(span(r, 0.8, 0.95)));
-      if (rig.cycle === 'slide') reach.set(0.02, -0.05, 0.01).multiplyScalar(hand);
-      else reach.set(0.012, -0.03, 0.14).multiplyScalar(hand);
+      magY = -0.34 * drop;
+      magZ = 0.045 * drop;
+      // 빈 탄창을 내린 뒤 화면 아래에서 새 탄창으로 바꿔 쥐는 구간
+      magVisible = !(r > 0.4 && r < 0.48);
+      handGrip = smooth(span(r, 0.04, 0.16)) * (1 - smooth(span(r, 0.8, 0.95)));
+      if (rig.cycle === 'slide') reach.set(0.024, -0.052, 0.012).multiplyScalar(handGrip);
+      else reach.set(0.012, -0.055, 0.135).multiplyScalar(handGrip);
       reach.y += magY;
+      reach.z += magZ;
+      // 새 탄창이 찰칵 결합되는 순간 총기가 위로 톡 튀는 타격감
+      seatBump = bump(r, 0.74, 0.86);
       if (pose.reloadEmpty) {
         const pull = bump(r, 0.8, 0.96);
         if (rig.cycle === 'bolt') {
@@ -479,14 +491,18 @@ export class ViewModel {
     }
     if (mag) {
       const rest = mag.userData.rest as THREE.Vector3;
-      mag.position.set(rest.x, rest.y + magY, rest.z);
-      mag.rotation.x = magY * 0.6;
+      mag.visible = magVisible;
+      mag.position.set(rest.x, rest.y + magY, rest.z + magZ);
+      mag.rotation.x = magY * 0.75;
     }
     if (left) {
       const rest = left.userData.rest as THREE.Vector3;
       left.position.set(rest.x + reach.x, rest.y + reach.y, rest.z + reach.z);
+      left.rotation.set(magY * 0.45, 0, -handGrip * 0.16);
     }
-    // 볼트를 당기는 동안 총을 살짝 비튼다
+    // 탄창 결합 찰칵 반동 및 볼트 당김 비틀림
+    this.holder.position.y += seatBump * 0.022;
+    this.holder.rotation.x += seatBump * 0.07;
     this.holder.rotation.z += cycleLeft * 0.12;
   }
 }

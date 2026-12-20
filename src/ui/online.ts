@@ -1,8 +1,9 @@
 /**
- * 온라인 화면(§J-2): 로그인·가입, 친구(추가·삭제·초대), 받은 초대, 로비(팀 배치·섞기·모드·시작).
+ * 온라인 화면(§J-2): 로그인·가입, 발로란트 스타일 사용자 설정 방 로비(5대5 슬롯·맵 프리뷰·모드),
+ * 그리고 독립 친구 창(사용자 설정 방 우측 사이드바 + 메인 메뉴에서 단독 드로어 열기).
  */
 import type { MatchMode } from '../game/match';
-import { MAP_INFO, type MatchMapId } from '../data/maps/index';
+import { MAP_INFO, matchMapById, type MatchMapId } from '../data/maps/index';
 import type { NetClient, NetStatus } from '../net/client';
 import {
   ERROR_TEXT, LOBBY_MAX, PRESENCE_TEXT, isValidNickname, isValidPassword, isValidUsername,
@@ -33,6 +34,112 @@ const STATUS_TEXT: Record<NetStatus, string> = {
 };
 
 const MODE_NAME: Record<MatchMode, string> = { bomb: '폭파', tdm: '팀 데스매치' };
+const MODE_DESC: Record<MatchMode, string> = {
+  bomb: '공격·수비 교대 · 13선승 폭파전',
+  tdm: '리스폰 교전 · 먼저 50킬 달성',
+};
+
+const TEAM_CAP = LOBBY_MAX / 2;
+
+/** 맵 데이터로 전술 청사진 스타일 미니맵 프리뷰를 그린다 */
+function drawMapPreview(canvas: HTMLCanvasElement, mapId: MatchMapId): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  // 어두운 전술 배경 + 미세 격자
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, '#0c1522');
+  bg.addColorStop(1, '#111b2a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = 'rgba(236, 232, 225, 0.05)';
+  ctx.lineWidth = 1;
+  for (let x = 24; x < w; x += 24) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+  for (let y = 24; y < h; y += 24) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+
+  const map = matchMapById(mapId);
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const b of map.boxes) {
+    if (b.max[1] <= 0) continue;
+    minX = Math.min(minX, b.min[0]); maxX = Math.max(maxX, b.max[0]);
+    minZ = Math.min(minZ, b.min[2]); maxZ = Math.max(maxZ, b.max[2]);
+  }
+  const pad = 16;
+  const scale = Math.min((w - pad * 2) / (maxX - minX), (h - pad * 2) / (maxZ - minZ));
+  const ox = (w - (maxX - minX) * scale) / 2;
+  const oz = (h - (maxZ - minZ) * scale) / 2;
+  const px = (x: number): number => ox + (x - minX) * scale;
+  const pz = (z: number): number => oz + (z - minZ) * scale;
+
+  // 바닥 영역
+  ctx.fillStyle = 'rgba(236, 232, 225, 0.08)';
+  ctx.fillRect(px(minX), pz(minZ), (maxX - minX) * scale, (maxZ - minZ) * scale);
+
+  // 지점 하이라이트
+  for (const s of map.match?.sites ?? []) {
+    const sx = px(s.zone.min[0]);
+    const sz = pz(s.zone.min[2]);
+    const sw = (s.zone.max[0] - s.zone.min[0]) * scale;
+    const sh = (s.zone.max[2] - s.zone.min[2]) * scale;
+    ctx.fillStyle = 'rgba(255, 70, 85, 0.22)';
+    ctx.fillRect(sx, sz, sw, sh);
+    ctx.strokeStyle = 'rgba(255, 110, 122, 0.7)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(sx, sz, sw, sh);
+  }
+
+  // 건물·엄폐물 박스
+  const sorted = [...map.boxes].filter((b) => b.max[1] > 0).sort((a, b) => a.max[1] - b.max[1]);
+  for (const b of sorted) {
+    const isRoof = b.min[1] >= 4 && b.mat !== 'crate' && (b.max[0] - b.min[0]) >= 2 && (b.max[2] - b.min[2]) >= 2;
+    if (isRoof) continue;
+    const x = px(b.min[0]);
+    const z = pz(b.min[2]);
+    const bw = Math.max(1.5, (b.max[0] - b.min[0]) * scale);
+    const bh = Math.max(1.5, (b.max[2] - b.min[2]) * scale);
+    if (b.mat === 'crate') ctx.fillStyle = 'rgba(217, 152, 74, 0.72)';
+    else if (b.mat === 'shadeCoral') ctx.fillStyle = 'rgba(184, 109, 104, 0.78)';
+    else if (b.mat === 'shadeSage') ctx.fillStyle = 'rgba(84, 122, 107, 0.8)';
+    else if (b.mat === 'shadeTower') ctx.fillStyle = 'rgba(130, 149, 168, 0.82)';
+    else if (b.max[1] <= 3.5) ctx.fillStyle = 'rgba(98, 148, 174, 0.75)';
+    else ctx.fillStyle = 'rgba(46, 62, 82, 0.92)';
+    ctx.fillRect(x, z, bw, bh);
+  }
+
+  // 지점 글자
+  ctx.font = '700 13px "Rajdhani", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ff9aa3';
+  for (const s of map.match?.sites ?? []) {
+    ctx.fillText(s.id, px((s.zone.min[0] + s.zone.max[0]) / 2), pz((s.zone.min[2] + s.zone.max[2]) / 2));
+  }
+
+  // 스폰 점
+  for (const sp of map.match?.spawns.attack ?? []) {
+    ctx.fillStyle = '#3d8bff';
+    ctx.beginPath(); ctx.arc(px(sp.pos[0]), pz(sp.pos[2]), 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+  for (const sp of map.match?.spawns.defend ?? []) {
+    ctx.fillStyle = '#ff5a4a';
+    ctx.beginPath(); ctx.arc(px(sp.pos[0]), pz(sp.pos[2]), 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+export interface OnlineCallbacks {
+  onBack: () => void;
+  /** 메인 메뉴에서 독립 친구 창을 닫았을 때 */
+  onCloseFriends?: () => void;
+  /** 독립 친구 창에서 초대를 수락해 사용자 설정 방으로 전환할 때 */
+  onEnterLobby?: () => void;
+}
 
 export class OnlineScreen {
   private readonly root: HTMLDivElement;
@@ -40,11 +147,17 @@ export class OnlineScreen {
   private readonly logoutBtn: HTMLDivElement;
   private readonly backBtn: HTMLDivElement;
   private readonly titleEl: HTMLDivElement;
+  private readonly friendsToggleBtn: HTMLDivElement;
+  private readonly friendsToggleBadge: HTMLSpanElement;
   /** 게임 시작 전 로그인 화면(이때는 메뉴로 돌아갈 수 없다) */
   private gate = false;
   /** 저장된 로그인으로 자동 로그인을 확인하는 중 */
   private checking = false;
   private loggedIn = false;
+  /** 메인 메뉴에서 친구 창만 독립 드로어로 연 상태 */
+  private friendsOnly = false;
+  /** 사용자 설정 방 안에서 우측 친구 창 표시 여부 */
+  private friendsOpen = true;
   private readonly loginBox: HTMLDivElement;
   private readonly mainBox: HTMLDivElement;
   private readonly err: HTMLDivElement;
@@ -59,35 +172,67 @@ export class OnlineScreen {
   private readonly me: HTMLDivElement;
   /** 전적 창(§J-5 J5-6) */
   private readonly profileBox: HTMLDivElement;
+  private readonly friendsCol: HTMLDivElement;
+  private readonly friendsCount: HTMLSpanElement;
   private readonly friendInput: HTMLInputElement;
   private readonly invitesBox: HTMLDivElement;
   private readonly friendsBox: HTMLDivElement;
   private readonly lobbyTitle: HTMLDivElement;
+  private readonly mapCanvas: HTMLCanvasElement;
+  private readonly mapNameEl: HTMLDivElement;
+  private readonly mapSubEl: HTMLDivElement;
+  private readonly modeDescEl: HTMLDivElement;
   private readonly modeRow: HTMLDivElement;
   private readonly mapRow: HTMLDivElement;
+  private readonly teamACount: HTMLSpanElement;
+  private readonly teamBCount: HTMLSpanElement;
   private readonly teamA: HTMLDivElement;
   private readonly teamB: HTMLDivElement;
   private readonly hint: HTMLDivElement;
   private readonly shuffleBtn: HTMLDivElement;
   private readonly startBtn: HTMLDivElement;
   private readonly leaveBtn: HTMLDivElement;
+  private readonly cb: OnlineCallbacks;
   private state: AccountState | null = null;
   private busy = false;
   private confirmRemove: string | null = null;
+  private drawnMap: MatchMapId | null = null;
 
-  constructor(private readonly net: NetClient, onBack: () => void) {
+  constructor(private readonly net: NetClient, cb: OnlineCallbacks | (() => void)) {
+    this.cb = typeof cb === 'function' ? { onBack: cb } : cb;
     this.root = el(document.body, 'div', 'hidden');
     this.root.id = 'online';
+
+    // 독립 친구 창 모드에서 배경(왼쪽 빈 영역)을 누르면 닫힌다
+    this.root.addEventListener('pointerup', (ev) => {
+      if (this.friendsOnly && ev.target === this.root) this.closeFriendsDrawer();
+    });
+
+    // ── 상단 전술 헤더 바
     const top = el(this.root, 'div', 'on-top');
-    this.backBtn = el(top, 'div', 'on-btn', '← 메뉴');
-    tap(this.backBtn, onBack);
-    this.titleEl = el(top, 'div', 'on-title', '온라인');
+    this.backBtn = el(top, 'div', 'on-btn on-back', '← 메뉴');
+    tap(this.backBtn, () => this.cb.onBack());
+    const titleWrap = el(top, 'div', 'on-title-wrap');
+    this.titleEl = el(titleWrap, 'div', 'on-title', '사용자 설정 게임');
+    el(titleWrap, 'div', 'on-subtitle', 'CUSTOM MATCH');
     this.statusEl = el(top, 'div', 'on-status');
+
+    this.friendsToggleBtn = el(top, 'div', 'on-btn on-friends-toggle');
+    el(this.friendsToggleBtn, 'span', '', '친구');
+    this.friendsToggleBadge = el(this.friendsToggleBtn, 'span', 'on-badge', '0');
+    tap(this.friendsToggleBtn, () => {
+      this.friendsOpen = !this.friendsOpen;
+      this.layout();
+    });
+
     this.logoutBtn = el(top, 'div', 'on-btn on-logout', '로그아웃');
     tap(this.logoutBtn, () => this.net.logout());
 
-    // 로그인·가입
+    // ── 로그인·가입
     this.loginBox = el(this.root, 'div', 'on-login');
+    const loginHead = el(this.loginBox, 'div', 'on-login-head');
+    el(loginHead, 'div', 'on-login-brand', 'CRACK SHOOTERS');
+    el(loginHead, 'div', 'on-login-sub', '계정으로 접속해 전적과 친구를 동기화합니다');
     const tabs = el(this.loginBox, 'div', 'on-tabs');
     this.tabLogin = el(tabs, 'div', 'on-tab on', '로그인');
     this.tabSignup = el(tabs, 'div', 'on-tab', '가입');
@@ -112,60 +257,108 @@ export class OnlineScreen {
     this.inPass.name = 'password';
     [this.nickRow, this.inNick] = field('닉네임', 'text', 'off');
     this.inNick.name = 'nickname';
-    this.submit = el(this.loginBox, 'div', 'on-btn on-primary', '로그인');
+    this.submit = el(this.loginBox, 'div', 'on-btn on-primary on-login-submit', '로그인');
     tap(this.submit, () => void this.doLogin());
     el(this.loginBox, 'div', 'on-note', '아이디 3~12자, 비밀번호 6자 이상, 닉네임 2~10자(화면에 보이는 이름). 이메일은 받지 않습니다.');
     this.err = el(this.root, 'div', 'on-err');
     this.setSignup(false);
 
-    // 로그인 뒤: 친구 | 로비
+    // ── 로그인 뒤: 발로란트 스타일 사용자 설정 방 (좌) + 독립 친구 창 (우)
     this.mainBox = el(this.root, 'div', 'on-main');
-    const left = el(this.mainBox, 'div', 'on-col on-friends');
-    const meRow = el(left, 'div', 'on-me-row');
-    this.me = el(meRow, 'div', 'on-me');
-    const recBtn = el(meRow, 'div', 'on-btn on-record-btn', '전적');
-    tap(recBtn, () => void this.openProfile());
-    el(left, 'div', 'on-h', '친구');
-    const add = el(left, 'div', 'on-add');
-    this.friendInput = el(add, 'input');
-    this.friendInput.placeholder = '닉네임으로 친구 추가';
-    this.friendInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') void this.addFriend();
-    });
-    const addBtn = el(add, 'div', 'on-btn', '추가');
-    tap(addBtn, () => void this.addFriend());
-    this.invitesBox = el(left, 'div', 'on-invites');
-    this.friendsBox = el(left, 'div', 'on-list');
 
-    const right = el(this.mainBox, 'div', 'on-col on-lobby');
-    this.lobbyTitle = el(right, 'div', 'on-h');
-    this.modeRow = el(right, 'div', 'on-modes');
-    for (const m of ['bomb', 'tdm'] as MatchMode[]) {
-      const c = el(this.modeRow, 'div', 'menu-chip on-mode', MODE_NAME[m]);
-      c.dataset.mode = m;
-      tap(c, () => void this.req({ t: 'lobbyMode', mode: m }));
-    }
-    this.mapRow = el(right, 'div', 'on-modes on-maps');
+    // 좌측/중앙: 사용자 설정 방 스테이지
+    const lobby = el(this.mainBox, 'div', 'on-col on-lobby');
+    const lobbyBar = el(lobby, 'div', 'on-lobby-bar');
+    this.lobbyTitle = el(lobbyBar, 'div', 'on-h', '내 로비 · 1/10');
+    const barActions = el(lobbyBar, 'div', 'on-bar-actions');
+    this.shuffleBtn = el(barActions, 'div', 'on-btn on-ghost', '무작위 섞기');
+    tap(this.shuffleBtn, () => void this.req({ t: 'lobbyShuffle' }));
+    this.leaveBtn = el(barActions, 'div', 'on-btn on-ghost', '로비 나가기');
+    tap(this.leaveBtn, () => void this.req({ t: 'lobbyLeave' }));
+
+    // 3열 커스텀 매치 스테이지: A팀 | 중앙 맵·설정 | B팀
+    const stage = el(lobby, 'div', 'on-custom-stage');
+
+    const colA = el(stage, 'div', 'on-team on-team-a');
+    const headA = el(colA, 'div', 'on-team-head');
+    el(headA, 'div', 'on-team-h a', '공격 · A팀');
+    this.teamACount = el(headA, 'span', 'on-team-count a', `0/${TEAM_CAP}`);
+    this.teamA = el(colA, 'div', 'on-team-list');
+
+    // 중앙 컨트롤 기둥(맵 프리뷰 + 모드 + 맵 선택 + 시작)
+    const center = el(stage, 'div', 'on-center-panel');
+    const mapCard = el(center, 'div', 'on-map-card');
+    this.mapCanvas = el(mapCard, 'canvas', 'on-map-canvas');
+    this.mapCanvas.width = 280;
+    this.mapCanvas.height = 176;
+    const mapOverlay = el(mapCard, 'div', 'on-map-overlay');
+    el(mapOverlay, 'div', 'on-map-kicker', 'MAP');
+    this.mapNameEl = el(mapOverlay, 'div', 'on-map-name', 'TWINROOF');
+    this.mapSubEl = el(mapOverlay, 'div', 'on-map-sub', MAP_INFO.twinroof.sub);
+
+    const mapSec = el(center, 'div', 'on-sec');
+    el(mapSec, 'div', 'on-sec-label', '전장 선택');
+    this.mapRow = el(mapSec, 'div', 'on-modes on-maps');
     for (const m of Object.keys(MAP_INFO) as MatchMapId[]) {
       const c = el(this.mapRow, 'div', 'menu-chip on-map', MAP_INFO[m].name);
       c.dataset.map = m;
       tap(c, () => void this.req({ t: 'lobbyMap', map: m }));
     }
-    const teams = el(right, 'div', 'on-teams');
-    const colA = el(teams, 'div', 'on-team');
-    el(colA, 'div', 'on-team-h a', 'A팀');
-    this.teamA = el(colA, 'div', 'on-team-list');
-    const colB = el(teams, 'div', 'on-team');
-    el(colB, 'div', 'on-team-h b', 'B팀');
+
+    const modeSec = el(center, 'div', 'on-sec');
+    el(modeSec, 'div', 'on-sec-label', '게임 모드');
+    this.modeRow = el(modeSec, 'div', 'on-modes');
+    for (const m of ['bomb', 'tdm'] as MatchMode[]) {
+      const c = el(this.modeRow, 'div', 'menu-chip on-mode', MODE_NAME[m]);
+      c.dataset.mode = m;
+      tap(c, () => void this.req({ t: 'lobbyMode', mode: m }));
+    }
+    this.modeDescEl = el(modeSec, 'div', 'on-mode-desc', MODE_DESC.bomb);
+
+    const colB = el(stage, 'div', 'on-team on-team-b');
+    const headB = el(colB, 'div', 'on-team-head');
+    el(headB, 'div', 'on-team-h b', '수비 · B팀');
+    this.teamBCount = el(headB, 'span', 'on-team-count b', `0/${TEAM_CAP}`);
     this.teamB = el(colB, 'div', 'on-team-list');
-    this.hint = el(right, 'div', 'on-note');
-    const actions = el(right, 'div', 'on-actions');
-    this.shuffleBtn = el(actions, 'div', 'on-btn', '무작위 섞기');
-    tap(this.shuffleBtn, () => void this.req({ t: 'lobbyShuffle' }));
-    this.startBtn = el(actions, 'div', 'on-btn on-primary on-start', '경기 시작');
+
+    // 하단 발로란트 스타일 시작 바
+    const footer = el(lobby, 'div', 'on-actions');
+    this.hint = el(footer, 'div', 'on-note on-hint');
+    this.startBtn = el(footer, 'div', 'on-btn on-primary on-start', '경기 시작');
     tap(this.startBtn, () => void this.req({ t: 'lobbyStart' }));
-    this.leaveBtn = el(actions, 'div', 'on-btn', '로비 나가기');
-    tap(this.leaveBtn, () => void this.req({ t: 'lobbyLeave' }));
+
+    // 우측: 독립 친구 창 (소셜 패널)
+    this.friendsCol = el(this.mainBox, 'div', 'on-col on-friends');
+    const fHeader = el(this.friendsCol, 'div', 'on-friends-head');
+    const fTitleGroup = el(fHeader, 'div', 'on-friends-title-group');
+    el(fTitleGroup, 'div', 'on-h', '친구');
+    this.friendsCount = el(fTitleGroup, 'span', 'on-friends-count', '0/0');
+    const fClose = el(fHeader, 'div', 'on-btn on-friends-close', '×');
+    tap(fClose, () => {
+      if (this.friendsOnly) this.closeFriendsDrawer();
+      else {
+        this.friendsOpen = false;
+        this.layout();
+      }
+    });
+
+    const meRow = el(this.friendsCol, 'div', 'on-me-row');
+    this.me = el(meRow, 'div', 'on-me');
+    const recBtn = el(meRow, 'div', 'on-btn on-record-btn', '전적');
+    tap(recBtn, () => void this.openProfile());
+
+    const add = el(this.friendsCol, 'div', 'on-add');
+    this.friendInput = el(add, 'input');
+    this.friendInput.placeholder = '닉네임으로 친구 추가';
+    this.friendInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') void this.addFriend();
+    });
+    const addBtn = el(add, 'div', 'on-btn on-add-btn', '추가');
+    tap(addBtn, () => void this.addFriend());
+
+    this.invitesBox = el(this.friendsCol, 'div', 'on-invites');
+    this.friendsBox = el(this.friendsCol, 'div', 'on-list');
+
     this.profileBox = el(this.root, 'div', 'on-profile hidden');
     tap(this.profileBox, () => this.profileBox.classList.add('hidden'));
     this.setSession(false);
@@ -227,13 +420,40 @@ export class OnlineScreen {
     return !this.root.classList.contains('hidden');
   }
 
+  get isFriendsOnly(): boolean {
+    return this.friendsOnly && this.visible;
+  }
+
   show(): void {
-    this.root.classList.remove('hidden');
+    this.friendsOnly = false;
+    this.root.classList.remove('hidden', 'friends-only');
+    this.layout();
     this.error(null);
   }
 
-  hide(): void {
+  /** 메인 로비에서 독립 친구 창만 우측 드로어로 연다 */
+  openFriendsDrawer(): void {
+    this.friendsOnly = true;
+    this.friendsOpen = true;
+    this.root.classList.remove('hidden');
+    this.root.classList.add('friends-only');
+    this.layout();
+    this.error(null);
+  }
+
+  /** 독립 친구 창 닫기 */
+  closeFriendsDrawer(): void {
+    if (!this.friendsOnly) return;
+    this.friendsOnly = false;
     this.root.classList.add('hidden');
+    this.root.classList.remove('friends-only');
+    this.cb.onCloseFriends?.();
+  }
+
+  hide(): void {
+    this.friendsOnly = false;
+    this.root.classList.add('hidden');
+    this.root.classList.remove('friends-only');
   }
 
   setStatus(s: NetStatus): void {
@@ -252,15 +472,20 @@ export class OnlineScreen {
   setGate(on: boolean, checking = false): void {
     this.gate = on;
     this.checking = on && checking;
-    this.titleEl.textContent = on ? '로그인' : '온라인';
+    this.titleEl.textContent = on ? '로그인' : '사용자 설정 게임';
     this.layout();
   }
 
   private layout(): void {
+    const showMain = this.loggedIn && !this.gate;
     this.backBtn.classList.toggle('hidden', this.gate);
-    this.loginBox.classList.toggle('hidden', this.loggedIn || this.checking);
-    this.mainBox.classList.toggle('hidden', !this.loggedIn || this.gate);
-    this.logoutBtn.classList.toggle('hidden', !this.loggedIn || this.gate);
+    this.loginBox.classList.toggle('hidden', this.loggedIn || this.checking || this.friendsOnly);
+    this.mainBox.classList.toggle('hidden', !showMain);
+    this.logoutBtn.classList.toggle('hidden', !showMain || this.friendsOnly);
+    this.friendsToggleBtn.classList.toggle('hidden', !showMain || this.friendsOnly);
+    this.friendsToggleBtn.classList.toggle('on', this.friendsOpen);
+    this.friendsCol.classList.toggle('collapsed', !this.friendsOnly && !this.friendsOpen);
+    this.mainBox.classList.toggle('friends-collapsed', !this.friendsOnly && !this.friendsOpen);
   }
 
   error(text: string | null): void {
@@ -321,27 +546,47 @@ export class OnlineScreen {
     const host = lobby.host === s.nickname;
     const inLobby = new Set(lobby.members.map((m) => m.nickname));
 
+    // 친구 수 집계
+    const onlineCnt = s.friends.filter((f) => f.status !== 'offline').length;
+    this.friendsCount.textContent = `${onlineCnt}/${s.friends.length}`;
+    this.friendsToggleBadge.textContent = s.invites.length > 0 ? `+${s.invites.length}` : String(onlineCnt);
+    this.friendsToggleBadge.classList.toggle('alert', s.invites.length > 0);
+
     // 받은 초대
     this.invitesBox.replaceChildren();
     for (const inv of s.invites) {
       const row = el(this.invitesBox, 'div', 'on-invite');
       el(row, 'div', 'on-invite-text', `${inv.from}님의 로비 초대`);
-      const yes = el(row, 'div', 'on-btn on-primary', '수락');
-      tap(yes, () => void this.req({ t: 'inviteAnswer', from: inv.from, accept: true }));
-      const no = el(row, 'div', 'on-btn', '거절');
+      const btns = el(row, 'div', 'on-invite-btns');
+      const yes = el(btns, 'div', 'on-btn on-primary', '수락');
+      tap(yes, async () => {
+        const ok = await this.req({ t: 'inviteAnswer', from: inv.from, accept: true });
+        if (ok && this.friendsOnly) {
+          this.friendsOnly = false;
+          this.root.classList.remove('friends-only');
+          this.layout();
+          this.cb.onEnterLobby?.();
+        }
+      });
+      const no = el(btns, 'div', 'on-btn', '거절');
       tap(no, () => void this.req({ t: 'inviteAnswer', from: inv.from, accept: false }));
     }
 
-    // 친구 목록
+    // 친구 목록(온라인/로비/경기 중 우선 정렬)
     this.friendsBox.replaceChildren();
-    if (s.friends.length === 0) el(this.friendsBox, 'div', 'on-note', '친구가 없습니다. 닉네임으로 추가하면 서로 친구가 됩니다.');
-    for (const f of s.friends) {
-      const row = el(this.friendsBox, 'div', 'on-friend');
+    if (s.friends.length === 0) {
+      el(this.friendsBox, 'div', 'on-note on-empty-friends', '친구가 없습니다. 닉네임으로 추가하면 서로 친구가 됩니다.');
+    }
+    const order = { lobby: 0, online: 1, match: 2, offline: 3 } as const;
+    const sortedFriends = [...s.friends].sort((a, b) => order[a.status] - order[b.status]);
+    for (const f of sortedFriends) {
+      const row = el(this.friendsBox, 'div', `on-friend ${f.status}`);
       row.dataset.nick = f.nickname;
       el(row, 'div', `on-dot ${f.status}`);
-      const fname = el(row, 'div', 'on-fname', f.nickname);
+      const info = el(row, 'div', 'on-finfo');
+      const fname = el(info, 'div', 'on-fname', f.nickname);
       tap(fname, () => void this.openProfile(f.nickname));
-      el(row, 'div', 'on-fstatus', inLobby.has(f.nickname) ? '같은 로비' : PRESENCE_TEXT[f.status]);
+      el(info, 'div', 'on-fstatus', inLobby.has(f.nickname) ? '같은 로비' : PRESENCE_TEXT[f.status]);
       if (f.status !== 'offline' && !inLobby.has(f.nickname)) {
         const inv = el(row, 'div', 'on-btn on-invite-btn', '초대');
         tap(inv, () => void this.req({ t: 'invite', nickname: f.nickname }));
@@ -358,11 +603,21 @@ export class OnlineScreen {
       });
     }
 
-    // 로비
+    // 로비 헤더 · 맵 프리뷰 · 모드
     const solo = lobby.members.length === 1;
     this.lobbyTitle.textContent = solo
       ? `내 로비 · ${lobby.members.length}/${LOBBY_MAX}`
       : `로비 · 방장 ${lobby.host} · ${lobby.members.length}/${LOBBY_MAX}`;
+
+    const mapId = (lobby.map in MAP_INFO ? lobby.map : 'twinroof') as MatchMapId;
+    this.mapNameEl.textContent = MAP_INFO[mapId].name;
+    this.mapSubEl.textContent = MAP_INFO[mapId].sub;
+    if (this.drawnMap !== mapId) {
+      drawMapPreview(this.mapCanvas, mapId);
+      this.drawnMap = mapId;
+    }
+    this.modeDescEl.textContent = MODE_DESC[lobby.mode];
+
     for (const c of this.modeRow.querySelectorAll<HTMLDivElement>('.on-mode')) {
       c.classList.toggle('on', c.dataset.mode === lobby.mode);
       c.classList.toggle('off', !host || lobby.inMatch);
@@ -371,21 +626,45 @@ export class OnlineScreen {
       c.classList.toggle('on', c.dataset.map === lobby.map);
       c.classList.toggle('off', !host || lobby.inMatch);
     }
+
+    // 5대5 발로란트 스타일 팀 슬롯
     const fill = (box: HTMLDivElement, team: LobbyTeam): number => {
       box.replaceChildren();
       const list = lobby.members.filter((m) => m.team === team);
       for (const m of list) {
-        const chip = el(box, 'div', `on-member${m.nickname === s.nickname ? ' me' : ''}`, m.nickname + (m.nickname === lobby.host ? ' ★' : ''));
+        const chip = el(box, 'div', `on-member ${team === 'A' ? 'a' : 'b'}${m.nickname === s.nickname ? ' me' : ''}`);
         chip.dataset.nick = m.nickname;
+        const avatar = el(chip, 'div', 'on-avatar', m.nickname.slice(0, 1).toUpperCase());
+        avatar.setAttribute('aria-hidden', 'true');
+        const body = el(chip, 'div', 'on-member-body');
+        const nameRow = el(body, 'div', 'on-member-name', m.nickname + (m.nickname === lobby.host ? ' ★' : ''));
+        if (m.nickname === s.nickname) nameRow.classList.add('is-me');
+        el(body, 'div', 'on-member-role', m.nickname === lobby.host ? '방장 · 준비 완료' : '참가자 · 준비 완료');
         if (host && !lobby.inMatch) {
           chip.classList.add('movable');
+          el(chip, 'div', 'on-swap', '⇄');
           tap(chip, () => void this.req({ t: 'lobbyTeam', nickname: m.nickname, team: team === 'A' ? 'B' : 'A' }));
         }
+      }
+      for (let i = list.length; i < TEAM_CAP; i++) {
+        const empty = el(box, 'div', 'on-slot-empty');
+        el(empty, 'span', 'on-slot-num', `0${i + 1}`);
+        el(empty, 'span', 'on-slot-label', '빈 슬롯');
+        tap(empty, () => {
+          if (!this.friendsOpen) {
+            this.friendsOpen = true;
+            this.layout();
+          }
+          this.friendInput.focus();
+        });
       }
       return list.length;
     };
     const a = fill(this.teamA, 'A');
     const b = fill(this.teamB, 'B');
+    this.teamACount.textContent = `${a}/${TEAM_CAP}`;
+    this.teamBCount.textContent = `${b}/${TEAM_CAP}`;
+
     const even = a === b && a >= 1;
     this.shuffleBtn.classList.toggle('off', !host || lobby.inMatch || solo);
     this.startBtn.classList.toggle('off', !host || lobby.inMatch || !even);
@@ -393,11 +672,11 @@ export class OnlineScreen {
     this.hint.textContent = lobby.inMatch
       ? '경기 중입니다. 끝나면 이 로비로 돌아옵니다.'
       : solo
-        ? '친구를 초대해서 로비를 만드세요(친구 목록의 "초대"). 온라인은 사람끼리만 합니다.'
+        ? '우측 친구 창에서 친구를 초대하세요. 온라인은 사람끼리만 진행됩니다.'
         : !host
-          ? '방장이 팀을 나누고 시작합니다.'
+          ? '방장이 팀을 나누고 경기를 시작합니다.'
           : even
-            ? `${a}대${a} ${MODE_NAME[lobby.mode]} 준비 완료. 이름을 누르면 팀을 옮깁니다.`
-            : '양 팀 인원이 같아야 시작할 수 있습니다. 이름을 누르면 팀을 옮깁니다.';
+            ? `${a}대${a} ${MODE_NAME[lobby.mode]} 준비 완료 · 카드를 눌러 팀 이동`
+            : '양 팀 인원이 같아야 시작할 수 있습니다 · 카드를 눌러 팀 이동';
   }
 }

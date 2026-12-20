@@ -463,3 +463,259 @@
 }
 
 .lobby-logout:active { background: rgb(255 255 255 / 20%); }
+
+/* ---- 플레이 가로 모드 선택 패널 (.play-panel) ---- */
+#menu .play-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: rgb(7 11 19 / 76%);
+  backdrop-filter: blur(4px);
+}
+
+#menu .play-panel.hidden { display: none; }
+
+#menu .play-sheet {
+  width: min(980px, 94vw);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px 28px 26px;
+  border-radius: 2px;
+  border: 1px solid rgb(236 232 225 / 18%);
+  border-top: 3px solid #ff4655;
+  background: linear-gradient(180deg, rgb(14 21 34 / 96%) 0%, rgb(10 15 24 / 98%) 100%);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 62%);
+}
+
+#menu .play-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgb(236 232 225 / 14%);
+}
+
+#menu .play-back {
+  padding: 7px 14px;
+  border-radius: 2px;
+  border: 1px solid rgb(236 232 225 / 24%);
+  background: rgb(18 27 42 / 78%);
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  color: #ece8e1;
+  cursor: pointer;
+}
+
+#menu .play-back:hover { border-color: rgb(236 232 225 / 50%); background: rgb(30 43 64 / 90%); }
+
+#menu .play-head-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+#menu .play-head-title .ph-main {
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 24px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+#menu .play-head-title .ph-en {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 2.5px;
+  color: #ff4655;
+}
+
+/* 4개 모드 가로 배열 */
+#menu .play-mode-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+#menu .play-mode-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 16px;
+  border-radius: 2px;
+  border: 1px solid rgb(236 232 225 / 16%);
+  border-top: 3px solid rgb(236 232 225 / 18%);
+  background: rgb(18 26 40 / 68%);
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
+}
+
+#menu .play-mode-card:hover {
+  background: rgb(28 40 60 / 84%);
+  border-color: rgb(236 232 225 / 38%);
+  transform: translateY(-2px);
+}
+
+#menu .play-mode-card.on {
+  background: linear-gradient(180deg, rgb(255 70 85 / 24%) 0%, rgb(24 34 52 / 92%) 100%);
+  border-color: rgb(255 70 85 / 72%);
+  border-top-color: #ff4655;
+}
+
+#menu .pm-en {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2.2px;
+  color: rgb(236 232 225 / 55%);
+}
+
+#menu .play-mode-card.on .pm-en { color: #ff8c96; }
+
+#menu .pm-title {
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 20px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+#menu .pm-sub {
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgb(236 232 225 / 62%);
+  line-height: 1.35;
+}
+
+/* 선택한 모드 내부 상세 설정 */
+#menu .play-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 2px;
+  border: 1px solid rgb(236 232 225 / 12%);
+  background: rgb(9 14 23 / 68%);
+}
+
+#menu .play-detail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgb(236 232 225 / 10%);
+}
+
+#menu .pd-title {
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 19px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+#menu .pd-sub {
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: rgb(236 232 225 / 62%);
+}
+
+#menu .play-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+#menu .play-opts.hidden,
+#menu .play-practice-note.hidden { display: none; }
+
+#menu .play-opt-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+#menu .play-opt-label {
+  width: 82px;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 13px;
+  font-weight: 900;
+  color: rgb(236 232 225 / 68%);
+  flex-shrink: 0;
+}
+
+#menu .play-chip-group {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+#menu .play-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 10px;
+  font-size: 14px;
+}
+
+#menu .play-chip .pc-main {
+  font-family: 'Rajdhani', 'Noto Sans KR', sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+#menu .play-chip .pc-sub {
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.78;
+}
+
+#menu .play-practice-note {
+  padding: 20px 14px;
+  text-align: center;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  color: rgb(236 232 225 / 74%);
+  background: rgb(18 26 40 / 48%);
+  border: 1px dashed rgb(236 232 225 / 16%);
+}
+
+#menu .play-footer {
+  display: flex;
+  justify-content: center;
+  padding-top: 6px;
+}
+
+#menu .play-start-btn {
+  min-width: 260px;
+  padding: 13px 44px;
+  border-radius: 2px;
+  border: 1px solid #ff8c96;
+  background: #ff4655;
+  text-align: center;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgb(255 70 85 / 32%);
+  transition: background 0.12s ease, transform 0.08s ease;
+}
+
+#menu .play-start-btn:hover { background: #ff5866; }
+#menu .play-start-btn:active { transform: scale(0.98); }
+

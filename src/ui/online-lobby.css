@@ -1,0 +1,912 @@
+/* ==========================================================================
+   CRACK SHOOTERS — 발로란트 스타일 사용자 설정 방(#online) & 독립 친구 창
+   1280×800 태블릿 가로 기준 스크롤 없이 한 화면에 정렬된다.
+   ========================================================================== */
+
+/* 메인 로비(#menu) 우측 상단 독립 친구 창 버튼 */
+.lobby-friends-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border: 1px solid rgb(236 232 225 / 26%);
+  border-left: 2px solid #4ade80;
+  background: rgb(10 16 26 / 76%);
+  color: #ece8e1;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.lobby-friends-btn:hover {
+  background: rgb(25 36 52 / 90%);
+  border-color: rgb(236 232 225 / 50%);
+}
+
+.lobby-friends-btn:active {
+  background: rgb(74 222 128 / 22%);
+}
+
+.lobby-friends-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 2px;
+  background: rgb(74 222 128 / 22%);
+  border: 1px solid rgb(74 222 128 / 65%);
+  color: #86efac;
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.lobby-friends-badge.alert {
+  background: #ff4655;
+  border-color: #ff949d;
+  color: #ffffff;
+}
+
+.lobby-friends-badge.hidden {
+  display: none;
+}
+
+/* ---- 사용자 설정 방 전체 컨테이너 (#online) ---- */
+#online {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 20px 16px;
+  gap: 12px;
+  color: #ece8e1;
+  font-family: 'Noto Sans KR', sans-serif;
+  background:
+    radial-gradient(ellipse at 16% 24%, rgb(59 130 246 / 14%) 0%, transparent 45%),
+    radial-gradient(ellipse at 82% 24%, rgb(255 70 85 / 14%) 0%, transparent 45%),
+    linear-gradient(180deg, rgb(10 15 24 / 92%) 0%, rgb(13 19 30 / 88%) 55%, rgb(8 13 21 / 95%) 100%);
+}
+
+/* 메인 메뉴에서 연 독립 친구 창 모드 */
+#online.friends-only {
+  padding: 0;
+  background: rgb(6 10 18 / 54%);
+  backdrop-filter: blur(2px);
+}
+
+#online.friends-only .on-top,
+#online.friends-only .on-lobby,
+#online.friends-only .on-login {
+  display: none !important;
+}
+
+#online.friends-only .on-main {
+  display: block;
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(356px, 90vw);
+  z-index: 2;
+}
+
+#online.friends-only .on-friends {
+  height: 100%;
+  border-radius: 0;
+  border: 0;
+  border-left: 2px solid #ff4655;
+  background: linear-gradient(180deg, rgb(14 21 33 / 97%) 0%, rgb(10 15 24 / 98%) 100%);
+  box-shadow: -12px 0 36px rgb(0 0 0 / 55%);
+  animation: friendsSlideIn 0.16s ease-out;
+}
+
+@keyframes friendsSlideIn {
+  from { transform: translateX(28px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+/* ---- 상단 전술 헤더 바 ---- */
+#online .on-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgb(236 232 225 / 14%);
+  flex-shrink: 0;
+}
+
+#online .on-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+#online .on-title {
+  font-family: 'Noto Sans KR', sans-serif;
+  font-weight: 900;
+  font-size: clamp(20px, 2.2vw, 26px);
+  letter-spacing: 0.8px;
+  color: #f8fafc;
+}
+
+#online .on-subtitle {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 2.5px;
+  color: #ff4655;
+}
+
+#online .on-status {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgb(236 232 225 / 58%);
+  text-align: right;
+  padding-right: 4px;
+}
+
+#online .on-status.ok {
+  color: #6ee7b7;
+}
+
+/* ---- 버튼 & 입력 공통 (각진 전술 스타일) ---- */
+#online .on-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 2px;
+  border: 1px solid rgb(236 232 225 / 22%);
+  background: rgb(18 26 40 / 78%);
+  color: #ece8e1;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+}
+
+#online .on-btn:hover {
+  background: rgb(32 45 66 / 92%);
+  border-color: rgb(236 232 225 / 44%);
+}
+
+#online .on-btn:active {
+  transform: scale(0.98);
+}
+
+#online .on-btn.on-primary {
+  background: #ff4655;
+  border-color: #ff7b86;
+  color: #ffffff;
+}
+
+#online .on-btn.on-primary:hover {
+  background: #ff5866;
+}
+
+#online .on-btn.on-ghost {
+  background: rgb(15 22 34 / 58%);
+  border-color: rgb(236 232 225 / 18%);
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+#online .on-friends-toggle {
+  border-left: 2px solid #4ade80;
+}
+
+#online .on-friends-toggle.on {
+  background: rgb(74 222 128 / 16%);
+  border-color: rgb(74 222 128 / 52%);
+}
+
+#online .on-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 2px;
+  background: rgb(236 232 225 / 14%);
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+#online .on-badge.alert {
+  background: #ff4655;
+  color: #ffffff;
+}
+
+#online input {
+  padding: 8px 10px;
+  border-radius: 2px;
+  border: 1px solid rgb(236 232 225 / 22%);
+  background: rgb(8 13 22 / 86%);
+  color: #f8fafc;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  outline: none;
+}
+
+#online input:focus {
+  border-color: #ff4655;
+}
+
+/* ---- 로그인 카드 ---- */
+#online .on-login {
+  align-self: center;
+  width: min(440px, 92vw);
+  margin: auto 0;
+  padding: 24px 26px;
+  border-radius: 2px;
+  border: 1px solid rgb(236 232 225 / 18%);
+  border-top: 3px solid #ff4655;
+  background: rgb(13 20 32 / 92%);
+  box-shadow: 0 18px 44px rgb(0 0 0 / 50%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#online .on-login-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+#online .on-login-brand {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  color: #f8fafc;
+}
+
+#online .on-login-sub {
+  font-size: 12px;
+  color: rgb(236 232 225 / 60%);
+}
+
+#online .on-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+#online .on-tab {
+  padding: 9px;
+  border-radius: 2px;
+  border: 1px solid rgb(236 232 225 / 20%);
+  background: rgb(15 23 36 / 72%);
+  text-align: center;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+#online .on-tab.on {
+  background: #ff4655;
+  border-color: #ff7b86;
+  color: #ffffff;
+}
+
+#online .on-login-submit {
+  padding: 11px;
+  font-size: 15px;
+  letter-spacing: 0.6px;
+}
+
+/* ---- 메인 2영역: 커스텀 게임 스테이지(좌) + 독립 친구 창(우) ---- */
+#online .on-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 308px;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+}
+
+#online .on-main.friends-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#online .on-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 2px;
+  border: 1px solid rgb(236 232 225 / 12%);
+  background: rgb(13 20 32 / 74%);
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ---- 사용자 설정 방 스테이지 ---- */
+#online .on-lobby {
+  justify-content: space-between;
+  padding: 14px 16px;
+}
+
+#online .on-lobby-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgb(236 232 225 / 12%);
+}
+
+#online .on-lobby-bar .on-h {
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  color: #f8fafc;
+}
+
+#online .on-bar-actions {
+  display: flex;
+  gap: 8px;
+}
+
+#online .on-custom-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 288px minmax(0, 1fr);
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+
+/* 좌·우 팀 슬롯 컬럼 */
+#online .on-team {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 2px;
+  background: rgb(9 15 24 / 62%);
+  border: 1px solid rgb(236 232 225 / 10%);
+  min-height: 0;
+}
+
+#online .on-team-a {
+  border-top: 2px solid #3b82f6;
+}
+
+#online .on-team-b {
+  border-top: 2px solid #ff4655;
+}
+
+#online .on-team-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgb(236 232 225 / 10%);
+}
+
+#online .on-team-h {
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+}
+
+#online .on-team-h.a { color: #93c5fd; }
+#online .on-team-h.b { color: #fda4af; }
+
+#online .on-team-count {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 2px;
+}
+
+#online .on-team-count.a { background: rgb(59 130 246 / 20%); color: #93c5fd; }
+#online .on-team-count.b { background: rgb(255 70 85 / 20%); color: #fda4af; }
+
+#online .on-team-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1;
+  min-height: 0;
+}
+
+/* 채워진 플레이어 카드 */
+#online .on-member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-height: 48px;
+  max-height: 72px;
+  padding: 8px 11px;
+  border-radius: 2px;
+  border: 1px solid rgb(236 232 225 / 16%);
+  border-left: 3px solid #3b82f6;
+  background: linear-gradient(90deg, rgb(59 130 246 / 16%) 0%, rgb(18 27 42 / 86%) 65%);
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+#online .on-member.b {
+  border-left-color: #ff4655;
+  background: linear-gradient(90deg, rgb(255 70 85 / 16%) 0%, rgb(18 27 42 / 86%) 65%);
+}
+
+#online .on-member.me {
+  outline: none;
+  border-color: rgb(236 232 225 / 48%);
+  box-shadow: inset 0 0 0 1px rgb(236 232 225 / 20%);
+}
+
+#online .on-member.movable {
+  cursor: pointer;
+}
+
+#online .on-member.movable:hover {
+  border-color: rgb(236 232 225 / 55%);
+  filter: brightness(1.1);
+}
+
+#online .on-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(236 232 225 / 12%);
+  border: 1px solid rgb(236 232 225 / 22%);
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  color: #f8fafc;
+  flex-shrink: 0;
+}
+
+#online .on-member-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#online .on-member-name {
+  font-size: 14px;
+  font-weight: 900;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#online .on-member-name.is-me {
+  color: #fde68a;
+}
+
+#online .on-member-role {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgb(236 232 225 / 56%);
+}
+
+#online .on-swap {
+  font-size: 14px;
+  color: rgb(236 232 225 / 55%);
+  padding: 2px 6px;
+  border: 1px solid rgb(236 232 225 / 18%);
+  border-radius: 2px;
+}
+
+/* 빈 슬롯 카드 */
+#online .on-slot-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-height: 48px;
+  max-height: 72px;
+  padding: 8px 12px;
+  border-radius: 2px;
+  border: 1px dashed rgb(236 232 225 / 14%);
+  background: rgb(15 22 34 / 36%);
+  color: rgb(236 232 225 / 32%);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+#online .on-slot-empty:hover {
+  border-color: rgb(236 232 225 / 32%);
+  background: rgb(24 35 52 / 48%);
+  color: rgb(236 232 225 / 62%);
+}
+
+#online .on-slot-num {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+#online .on-slot-label {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* ---- 중앙 맵 프리뷰 & 설정 기둥 ---- */
+#online .on-center-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+#online .on-map-card {
+  position: relative;
+  border-radius: 2px;
+  border: 1px solid rgb(236 232 225 / 22%);
+  overflow: hidden;
+  background: #0c1522;
+  aspect-ratio: 280 / 176;
+  flex-shrink: 0;
+}
+
+#online .on-map-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#online .on-map-overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 20px 12px 10px;
+  background: linear-gradient(180deg, transparent 0%, rgb(8 13 22 / 88%) 55%, rgb(8 13 22 / 96%) 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+#online .on-map-kicker {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2.5px;
+  color: #ff4655;
+}
+
+#online .on-map-name {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 2px;
+  color: #f8fafc;
+}
+
+#online .on-map-sub {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgb(236 232 225 / 68%);
+}
+
+#online .on-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#online .on-sec-label {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: rgb(236 232 225 / 55%);
+}
+
+#online .on-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+#online .on-modes.on-maps {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+#online .menu-chip {
+  padding: 8px 6px;
+  border-radius: 2px;
+  border: 1px solid rgb(236 232 225 / 20%);
+  background: rgb(15 22 34 / 76%);
+  text-align: center;
+  font-family: 'Rajdhani', 'Noto Sans KR', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: rgb(236 232 225 / 80%);
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+#online .menu-chip:hover:not(.off) {
+  border-color: rgb(236 232 225 / 46%);
+}
+
+#online .menu-chip.on {
+  background: #ff4655;
+  border-color: #ff8c96;
+  color: #ffffff;
+}
+
+#online .on-mode-desc {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgb(236 232 225 / 58%);
+}
+
+/* 하단 발로란트 스타일 대형 시작 바 */
+#online .on-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 10px;
+  border-top: 1px solid rgb(236 232 225 / 12%);
+  margin-top: 0;
+}
+
+#online .on-hint {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgb(236 232 225 / 66%);
+}
+
+#online .on-start {
+  flex: none;
+  min-width: 220px;
+  padding: 12px 32px;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  position: relative;
+  box-shadow: 0 0 0 1px rgb(255 70 85 / 35%), 0 8px 24px rgb(255 70 85 / 28%);
+}
+
+#online .on-start.off {
+  box-shadow: none;
+}
+
+/* ---- 독립 친구 창 (우측 소셜 패널) ---- */
+#online .on-friends {
+  gap: 10px;
+  padding: 12px 14px;
+  border-left: 2px solid rgb(236 232 225 / 18%);
+  background: rgb(11 17 28 / 90%);
+}
+
+#online .on-friends.collapsed {
+  display: none;
+}
+
+#online .on-friends-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgb(236 232 225 / 12%);
+}
+
+#online .on-friends-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#online .on-friends-count {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: rgb(74 222 128 / 16%);
+  color: #86efac;
+}
+
+#online .on-friends-close {
+  padding: 2px 9px;
+  font-size: 16px;
+  line-height: 1.1;
+}
+
+#online .on-me-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 2px;
+  background: rgb(236 232 225 / 5%);
+  border-left: 2px solid #3b82f6;
+}
+
+#online .on-me {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 900;
+  color: #93c5fd;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#online .on-record-btn {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+#online .on-add {
+  display: flex;
+  gap: 6px;
+}
+
+#online .on-add input {
+  flex: 1;
+  min-width: 0;
+}
+
+#online .on-add-btn {
+  padding: 7px 12px;
+}
+
+#online .on-invites {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#online .on-invite {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 2px;
+  background: rgb(255 70 85 / 14%);
+  border: 1px solid rgb(255 70 85 / 55%);
+  border-left: 3px solid #ff4655;
+}
+
+#online .on-invite-text {
+  font-size: 12px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+#online .on-invite-btns {
+  display: flex;
+  gap: 6px;
+}
+
+#online .on-invite-btns .on-btn {
+  flex: 1;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
+#online .on-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+#online .on-friend {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 2px;
+  background: rgb(236 232 225 / 5%);
+  border: 1px solid rgb(236 232 225 / 8%);
+}
+
+#online .on-friend.offline {
+  opacity: 0.56;
+}
+
+#online .on-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #64748b;
+  flex-shrink: 0;
+}
+
+#online .on-dot.online { background: #4ade80; box-shadow: 0 0 8px rgb(74 222 128 / 75%); }
+#online .on-dot.lobby { background: #60a5fa; box-shadow: 0 0 8px rgb(96 165 250 / 75%); }
+#online .on-dot.match { background: #f59e0b; box-shadow: 0 0 8px rgb(245 158 11 / 75%); }
+
+#online .on-finfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+#online .on-fname {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+#online .on-fname:hover {
+  color: #93c5fd;
+  text-decoration: underline;
+}
+
+#online .on-fstatus {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgb(236 232 225 / 55%);
+}
+
+#online .on-invite-btn {
+  padding: 4px 9px;
+  font-size: 12px;
+  border-color: rgb(255 70 85 / 55%);
+  background: rgb(255 70 85 / 16%);
+  color: #fecdd3;
+}
+
+#online .on-del {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+#online .on-empty-friends {
+  padding: 14px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: rgb(236 232 225 / 50%);
+}
+
+/* 전적 모달 전술 스타일 보강 */
+#online .pf-card {
+  border-radius: 2px;
+  border: 1px solid rgb(236 232 225 / 22%);
+  border-top: 3px solid #ff4655;
+  background: rgb(13 20 32 / 97%);
+}
+
+#online .pf-stat,
+#online .pf-row {
+  border-radius: 2px;
+}

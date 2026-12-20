@@ -53,8 +53,9 @@ export function buildMapView(map: MapData): THREE.Group {
   // 비충돌 건축 디테일·환경 소품(들보·파라펫·창문·상자 천 덮개·야자수)
   group.add(buildMapProps(map));
 
-  // 사다리: 판정 부피(데이터)에 맞춰 기둥과 가로대를 그린다
+  // 사다리·로프: 판정 부피(데이터)에 맞춰 기둥·가로대 또는 밧줄·고정 브래킷을 그린다
   const rungGeos: THREE.BufferGeometry[] = [];
+  const ropeGeos: THREE.BufferGeometry[] = [];
   for (const l of map.ladders) {
     const alongX = Math.abs(l.normal[1]) > 0.5; // 벽이 Z를 향하면 사다리 폭은 X 방향
     const x0 = l.min[0];
@@ -64,9 +65,38 @@ export function buildMapView(map: MapData): THREE.Group {
     // 벽에 붙은 쪽 가장자리
     const wallX = l.normal[0] > 0 ? x0 : x1;
     const wallZ = l.normal[1] > 0 ? z0 : z1;
+    const top = l.max[1] - 0.05;
+
+    if (l.style === 'rope') {
+      const cx = alongX ? (x0 + x1) / 2 : wallX + l.normal[0] * 0.16;
+      const cz = alongX ? wallZ + l.normal[1] * 0.16 : (z0 + z1) / 2;
+      const h = top + 0.35 - l.min[1];
+      // 굵은 수직 밧줄
+      const cord = new THREE.CylinderGeometry(0.045, 0.045, h, 8);
+      cord.translate(cx, l.min[1] + h / 2, cz);
+      ropeGeos.push(cord);
+      // 0.9m 간격 매듭
+      for (let y = l.min[1] + 0.6; y < top; y += 0.9) {
+        const knot = new THREE.CylinderGeometry(0.07, 0.07, 0.1, 8);
+        knot.translate(cx, y, cz);
+        ropeGeos.push(knot);
+      }
+      // 상단 벽 고정 브래킷(수직 포스트 + 수평 암 + 앵커 링)
+      const bracketY = top + 0.35;
+      const bx0 = alongX ? cx - 0.04 : Math.min(wallX, cx);
+      const bx1 = alongX ? cx + 0.04 : Math.max(wallX, cx);
+      const bz0 = alongX ? Math.min(wallZ, cz) : cz - 0.04;
+      const bz1 = alongX ? Math.max(wallZ, cz) : cz + 0.04;
+      rungGeos.push(boxGeometry({ min: [bx0, bracketY - 0.04, bz0], max: [bx1, bracketY + 0.04, bz1] }, 1));
+      const postX = alongX ? cx : wallX;
+      const postZ = alongX ? wallZ : cz;
+      rungGeos.push(boxGeometry({ min: [postX - 0.05, top - 0.05, postZ - 0.05], max: [postX + 0.05, bracketY + 0.06, postZ + 0.05] }, 1));
+      rungGeos.push(boxGeometry({ min: [cx - 0.07, bracketY - 0.08, cz - 0.07], max: [cx + 0.07, bracketY + 0.06, cz + 0.07] }, 1));
+      continue;
+    }
+
     const depth = 0.12;
     const offset = depth / 2 + 0.02;
-    const top = l.max[1] - 0.05;
     const rail = 0.06;
     if (alongX) {
       const z = wallZ + l.normal[1] * offset;
@@ -90,6 +120,16 @@ export function buildMapView(map: MapData): THREE.Group {
     const merged = mergeGeometries(rungGeos);
     if (merged) {
       const mesh = new THREE.Mesh(merged, materialFor('metal'));
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+  }
+  if (ropeGeos.length) {
+    const merged = mergeGeometries(ropeGeos);
+    if (merged) {
+      const ropeMat = new THREE.MeshStandardMaterial({ color: 0xb8945a, roughness: 0.92, metalness: 0.04 });
+      const mesh = new THREE.Mesh(merged, ropeMat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       group.add(mesh);

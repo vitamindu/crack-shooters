@@ -13,15 +13,19 @@ export interface Aabb {
 export type MaterialKey =
   | 'floor' | 'wall' | 'crate' | 'concrete' | 'trim' | 'metal' | 'plank' | 'brick' | 'asphalt' | 'roof'
   /** 컨테이너(골판 철판, 세 가지 색) */
-  | 'cargoRed' | 'cargoTeal' | 'cargoOchre';
+  | 'cargoRed' | 'cargoTeal' | 'cargoOchre'
+  /** SHADE 도심 테마(아스팔트 보도, 코랄 고층 빌딩, 세이지 철판 상가, 화이트 모던 타워) */
+  | 'shadeRoad' | 'shadeCoral' | 'shadeSage' | 'shadeTower';
 
 export interface MapBox extends Aabb {
   readonly mat: MaterialKey;
 }
 
-/** 사다리: 이 부피 안에서 사다리를 탄다. normal은 벽에서 바깥(타는 사람 쪽) 방향(x, z) */
+/** 사다리·로프: 이 부피 안에서 오르내린다. normal은 벽에서 바깥(타는 사람 쪽) 방향(x, z) */
 export interface Ladder extends Aabb {
   readonly normal: readonly [number, number];
+  /** 외형 구분(생략 시 'ladder'). 물리 판정은 동일하다 */
+  readonly style?: 'ladder' | 'rope';
 }
 
 export interface Spawn {
