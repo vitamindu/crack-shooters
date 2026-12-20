@@ -4,6 +4,7 @@ import '@fontsource/rajdhani/600.css';
 import '@fontsource/rajdhani/700.css';
 import './styles.css';
 import './ui/title-lobby.css';
+import './ui/online-lobby.css';
 
 import * as THREE from 'three';
 import { SoundEngine } from './audio/sound';
@@ -223,6 +224,8 @@ const netClient = new NetClient({
     onlineScreen.setState(s);
     if (!s) return;
     menu.setAccount(s.nickname);
+    const onlineCnt = s.friends.filter((f) => f.status !== 'offline').length;
+    menu.setFriendBadge(onlineCnt, s.invites.length);
     if (gate && !pendingLogout && netClient.loggedIn) finishGate();
   },
   start: (m) => startOnline(m),
@@ -234,10 +237,25 @@ const netClient = new NetClient({
   end: () => endOnline(null),
   error: (c) => onlineScreen.showCode(c),
 });
-const onlineScreen = new OnlineScreen(netClient, () => {
-  onlineScreen.hide();
-  netClient.disconnect();
-  openMenu();
+const onlineScreen = new OnlineScreen(netClient, {
+  onBack: () => {
+    onlineScreen.hide();
+    netClient.disconnect();
+    openMenu();
+  },
+  onCloseFriends: () => {
+    netClient.disconnect();
+  },
+  onEnterLobby: () => {
+    menu.hide();
+  },
+});
+
+menu.friendsButton.addEventListener('pointerup', (e) => {
+  e.stopPropagation();
+  sound.click();
+  onlineScreen.openFriendsDrawer();
+  netClient.connect();
 });
 
 const exitBtn = document.createElement('div');

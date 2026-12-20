@@ -23,7 +23,7 @@ interface ModeItem {
 }
 
 const ITEMS: ModeItem[] = [
-  { id: 'online', title: '온라인', sub: '친구 초대 · 1대1~5대5', primary: true },
+  { id: 'online', title: '사용자 설정', sub: '온라인 · 친구 초대 · 1대1~5대5', primary: true },
   { id: 'bomb-attack', title: '폭파 — 공격', sub: '폭탄 설치' },
   { id: 'bomb-defend', title: '폭파 — 수비', sub: '지점 수비·해체' },
   { id: 'tdm', title: '팀 데스매치', sub: '먼저 50킬' },
@@ -55,6 +55,9 @@ export class Menu {
   readonly settingsButton: HTMLDivElement;
   /** 무기고(스킨) 화면 열기 */
   readonly armoryButton: HTMLDivElement;
+  /** 독립 친구 창 열기 */
+  readonly friendsButton: HTMLDivElement;
+  private readonly friendsBadge: HTMLSpanElement;
   private onPick: (c: MenuChoice, o: MenuOptions) => void = () => undefined;
   private readonly accountName: HTMLSpanElement;
   /** 로그아웃을 누르면 */
@@ -150,6 +153,15 @@ export class Menu {
     this.mapTag = this.headerRightSlot.querySelector('.lobby-map-tag')!;
     this.mapTag.textContent = MAP_INFO[this.options.map].name;
 
+    // 독립 친구 창 열기 버튼
+    this.friendsButton = document.createElement('div');
+    this.friendsButton.className = 'lobby-friends-btn';
+    const fLabel = document.createElement('span');
+    fLabel.textContent = '친구';
+    this.friendsBadge = document.createElement('span');
+    this.friendsBadge.className = 'lobby-friends-badge hidden';
+    this.friendsButton.append(fLabel, this.friendsBadge);
+
     // 로그인한 계정(게임은 로그인해야 할 수 있다)
     const account = document.createElement('div');
     account.className = 'lobby-account';
@@ -163,7 +175,7 @@ export class Menu {
       this.onLogout();
     });
     account.append(this.accountName, out);
-    this.headerRightSlot.prepend(account);
+    this.headerRightSlot.prepend(this.friendsButton, account);
 
     this.root.append(rail, this.headerRightSlot);
     document.body.appendChild(this.root);
@@ -204,6 +216,13 @@ export class Menu {
 
   setAccount(nickname: string): void {
     this.accountName.textContent = nickname;
+  }
+
+  setFriendBadge(onlineCount: number, inviteCount: number): void {
+    const show = onlineCount > 0 || inviteCount > 0;
+    this.friendsBadge.classList.toggle('hidden', !show);
+    this.friendsBadge.classList.toggle('alert', inviteCount > 0);
+    this.friendsBadge.textContent = inviteCount > 0 ? `+${inviteCount}` : String(onlineCount);
   }
 
   show(onPick: (c: MenuChoice, o: MenuOptions) => void): void {
