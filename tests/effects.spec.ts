@@ -1,5 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { enter } from './helpers/login';
+import { play } from './helpers/menu';
 
 async function touch(cdp: CDPSession, type: 'touchStart' | 'touchEnd', points: { x: number; y: number; id: number }[]): Promise<void> {
   await cdp.send('Input.dispatchTouchEvent', {
@@ -25,7 +26,7 @@ test('피격 입자·탄피·재장전·교체 동작이 오류 없이 돈다 (�
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await enter(page);
-  await page.locator('.menu-item[data-choice="practice"]').tap();
+  await play(page, 'practice');
   const cdp = await page.context().newCDPSession(page);
   await page.waitForTimeout(800);
   await aimAtFirstDummy(page);
@@ -63,9 +64,7 @@ test('내가 죽으면 화면이 기울고 검붉어진다 (§H1-4)', async ({ p
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await enter(page);
-  await page.locator('#menu .menu-chip[data-size="1"]').tap();
-  await page.locator('.menu-item[data-choice="bomb-attack"]').tap();
-  await expect(page.locator('#menu')).toBeHidden();
+  await play(page, 'bomb-attack', { size: 1 });
   await page.waitForTimeout(1000);
   await page.evaluate(() => {
     const p = window.__cs!.player();

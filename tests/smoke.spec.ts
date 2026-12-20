@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { E2E_NICK, loginByForm } from './helpers/login';
+import { openPlay, play } from './helpers/menu';
 
 test('빈 3D 장면이 태블릿 크기에서 뜬다', async ({ page }) => {
   const errors: string[] = [];
@@ -24,10 +25,11 @@ test('빈 3D 장면이 태블릿 크기에서 뜬다', async ({ page }) => {
   await loginByForm(page);
   await expect(page.locator('#menu .lobby-account-name')).toHaveText(E2E_NICK);
 
-  // 시작 메뉴: 폭파(공격·수비), 팀 데스매치, 연습장(D2-4), 온라인(J-2)
-  await expect(page.locator('#menu .menu-item')).toHaveCount(5);
-  await page.locator('.menu-item[data-choice="practice"]').tap();
-  await expect(page.locator('#menu')).toBeHidden();
+  // 시작 메뉴: 플레이(폭파 공격·수비, 팀 데스매치, 연습장), 사용자 설정(온라인), 컬렉션
+  await expect(page.locator('#menu .menu-item')).toHaveCount(3);
+  await openPlay(page);
+  await expect(page.locator('.play-mode-card')).toHaveCount(4);
+  await play(page, 'practice');
 
   // WebGL 캔버스가 화면 전체를 채운다
   const box = await page.locator('#game').boundingBox();

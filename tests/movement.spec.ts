@@ -1,5 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { enter } from './helpers/login';
+import { play } from './helpers/menu';
 
 interface Pt { x: number; y: number; id: number }
 
@@ -22,7 +23,7 @@ test('터치: 조이스틱 이동 + 시점 드래그 + 점프를 동시에(멀�
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await enter(page);
-  await page.locator('.menu-item[data-choice="practice"]').tap();
+  await play(page, 'practice');
   await expect(page.locator('#boot')).toBeHidden();
   const cdp = await page.context().newCDPSession(page);
 
@@ -70,7 +71,7 @@ test('터치: 조이스틱 이동 + 시점 드래그 + 점프를 동시에(멀�
 test('낙하 피해를 받으면 화면 가장자리가 빨갛게 됐다가 사라진다', async ({ page }) => {
   await page.goto('/');
   await enter(page);
-  await page.locator('.menu-item[data-choice="practice"]').tap();
+  await play(page, 'practice');
   const vignette = page.locator('#damage-vignette');
   expect(Number(await vignette.evaluate((e) => getComputedStyle(e).opacity))).toBe(0);
 

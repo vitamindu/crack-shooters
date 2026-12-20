@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enter } from './helpers/login';
+import { play } from './helpers/menu';
 
 /** 범위 입력에 값을 넣는다(터치로 막대를 끄는 것과 같은 input 이벤트) */
 async function setSlider(page: Page, key: string, value: number): Promise<void> {
@@ -44,7 +45,7 @@ test('설정: 감도·조준선·소리를 바꾸면 바로 적용되고 다시 
   await expect(page.locator('#settings')).toBeHidden();
 
   // 경기 안 조준선에 적용
-  await page.locator('.menu-item[data-choice="practice"]').tap();
+  await play(page, 'practice');
   await expect(page.locator('.crosshair2 .cl-l')).toHaveCSS('background-color', 'rgb(255, 225, 77)');
   await expect(page.locator('.crosshair2 .cl-l')).toHaveCSS('width', '16px');
   await expect(page.locator('.crosshair2 .cl-dot')).toBeVisible();
@@ -65,7 +66,7 @@ test('경기 중 톱니 → 버튼 배치 편집: 끌어 옮기고 크기를 바
   test.setTimeout(90_000);
   await page.goto('/');
   await enter(page);
-  await page.locator('.menu-item[data-choice="practice"]').tap();
+  await play(page, 'practice');
   await page.locator('.settings-btn').tap();
   await page.locator('.set-tab[data-tab="buttons"]').tap();
   await page.locator('.set-edit').tap();

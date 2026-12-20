@@ -1,13 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enter } from './helpers/login';
+import { play } from './helpers/menu';
 
 async function startBomb(page: Page): Promise<void> {
   await page.goto('/');
   await enter(page);
   await expect(page.locator('#menu')).toBeVisible();
-  await page.locator('.menu-chip[data-size="1"]').tap();
-  await page.locator('.menu-item[data-choice="bomb-attack"]').tap();
-  await expect(page.locator('#menu')).toBeHidden();
+  await play(page, 'bomb-attack', { size: 1 });
 }
 
 test('구매 창: 돈으로 사고 되팔기, 버리기·줍기·폭탄 버리기 작은 버튼 (§E-2)', async ({ page }) => {

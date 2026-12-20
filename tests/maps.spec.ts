@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { enter } from './helpers/login';
+import { openPlay } from './helpers/menu';
 
 test('맵 선택: 메뉴에서 SALTYARD를 고르면 3지점 맵으로 경기가 시작되고, 다시 열어도 기억한다 (§G-1-2)', async ({ page }) => {
   test.setTimeout(120_000);
@@ -7,11 +8,13 @@ test('맵 선택: 메뉴에서 SALTYARD를 고르면 3지점 맵으로 경기가
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await enter(page);
-  await page.locator('#menu .menu-chip[data-map="saltyard"]').tap();
+  await openPlay(page);
+  await page.locator('.play-chip[data-map="saltyard"]').tap();
   await expect(page.locator('#menu .lobby-map-tag')).toHaveText('SALTYARD');
-  await page.locator('#menu .menu-chip[data-size="1"]').tap();
-  await page.locator('.menu-item[data-choice="bomb-attack"]').tap();
+  await page.locator('.play-start-btn').tap();
   await expect(page.locator('#menu')).toBeHidden();
+  // 메뉴는 5대5: 1대1로 줄여 다시 시작(같은 맵)
+  await page.evaluate(() => window.__cs!.start('bomb-attack', { teamSize: 1, difficulty: 'normal', map: 'saltyard' }));
   await expect.poll(() => page.evaluate(() => window.__cs!.match()?.bots.length)).toBe(1);
   // 공격 스폰(남쪽 z=31)에서 시작
   expect(await page.evaluate(() => window.__cs!.player().z)).toBeGreaterThan(28);
@@ -25,6 +28,8 @@ test('맵 선택: 메뉴에서 SALTYARD를 고르면 3지점 맵으로 경기가
 
   await page.reload();
   await enter(page);
-  await expect(page.locator('#menu .menu-chip[data-map="saltyard"]')).toHaveClass(/on/);
+  await expect(page.locator('#menu .lobby-map-tag')).toHaveText('SALTYARD');
+  await openPlay(page);
+  await expect(page.locator('.play-chip[data-map="saltyard"]')).toHaveClass(/on/);
   expect(errors).toEqual([]);
 });

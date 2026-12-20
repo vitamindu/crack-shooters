@@ -1,5 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { enter } from './helpers/login';
+import { play, type PlayChoice } from './helpers/menu';
 
 async function touch(cdp: CDPSession, type: 'touchStart' | 'touchEnd', x = 0, y = 0): Promise<void> {
   await cdp.send('Input.dispatchTouchEvent', {
@@ -8,12 +9,10 @@ async function touch(cdp: CDPSession, type: 'touchStart' | 'touchEnd', x = 0, y 
   });
 }
 
-async function start(page: Page, choice: string, size = '5'): Promise<void> {
+async function start(page: Page, choice: PlayChoice, size = '5'): Promise<void> {
   await page.goto('/');
   await enter(page);
-  await page.locator(`.menu-chip[data-size="${size}"]`).tap();
-  await page.locator(`.menu-item[data-choice="${choice}"]`).tap();
-  await expect(page.locator('#menu')).toBeHidden();
+  await play(page, choice, { size: Number(size) });
 }
 
 /** 지금 단계를 곧 끝낸다(헤드리스는 느려서 기다리지 않는다) */
