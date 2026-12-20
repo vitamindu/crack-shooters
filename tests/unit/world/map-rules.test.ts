@@ -9,11 +9,12 @@ import { TEST_BOX_MAP } from '../../../src/data/maps/test-box';
 import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
 import { SALTYARD_MAP } from '../../../src/data/maps/saltyard';
 import { SHADE_MAP } from '../../../src/data/maps/shade';
+import { DUNEGATE_MAP } from '../../../src/data/maps/dunegate';
 import { PLAYER_SHAPE } from '../../../src/data/movement';
 import { isFree, moveVertical } from '../../../src/game/collision';
 import type { Aabb, MapData } from '../../../src/game/map';
 
-const MAPS: MapData[] = [TEST_BOX_MAP, TWINROOF_MAP, SALTYARD_MAP, SHADE_MAP];
+const MAPS: MapData[] = [TEST_BOX_MAP, TWINROOF_MAP, SALTYARD_MAP, SHADE_MAP, DUNEGATE_MAP];
 const MIN_GAP = 1.0;
 const MIN_CLEARANCE = 2.0;
 const E = 1e-6;
