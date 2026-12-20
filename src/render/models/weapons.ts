@@ -21,6 +21,7 @@ const KNUCKLE = new THREE.MeshStandardMaterial({ color: 0x3e444f, metalness: 0.1
 const SKIN = new THREE.MeshStandardMaterial({ color: 0xd8a380, metalness: 0.0, roughness: 0.82 });
 const SLEEVE = new THREE.MeshStandardMaterial({ color: 0x263c59, metalness: 0.04, roughness: 0.88 });
 const CUFF = new THREE.MeshStandardMaterial({ color: 0x1c222b, metalness: 0.08, roughness: 0.78 });
+for (const m of [GLOVE, KNUCKLE, SKIN, SLEEVE, CUFF]) m.userData.isHand = true;
 
 // 네온 펑크 시그니처 스킨 전용 재질
 const NP_CARBON = new THREE.MeshStandardMaterial({ color: 0x171a22, metalness: 0.32, roughness: 0.42 });

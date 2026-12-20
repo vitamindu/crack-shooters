@@ -5,6 +5,7 @@ import '@fontsource/rajdhani/700.css';
 import './styles.css';
 import './ui/title-lobby.css';
 import './ui/online-lobby.css';
+import './ui/collection.css';
 
 import * as THREE from 'three';
 import { SoundEngine } from './audio/sound';
@@ -169,7 +170,7 @@ const armoryScreen = new ArmoryScreen({
 menu.armoryButton.addEventListener('pointerup', (e) => {
   e.stopPropagation();
   sound.click();
-  armoryScreen.open('viper');
+  armoryScreen.open();
 });
 menu.settingsButton.addEventListener('pointerup', (e) => {
   e.stopPropagation();
