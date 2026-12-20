@@ -1,0 +1,55 @@
+import { describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
+
+// 질감은 캔버스가 필요하다(테스트 환경에는 없다): 빈 캔버스로 대신한다
+vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => null }) });
+const { buildOperator, setHitFlash } = await import('../../../src/render/models/operator');
+const { HITBOX } = await import('../../../src/data/hitbox');
+
+describe('캐릭터 모델 "실사 특수부대"', () => {
+  it('관절(상체·머리·팔·고관절·무릎)이 모두 있고 무릎은 고관절 아래에 붙는다', () => {
+    const r = buildOperator('us');
+    for (const g of [r.body, r.upper, r.headGroup, r.arms, r.legL.hip, r.legL.knee, r.legR.hip, r.legR.knee]) expect(g).toBeInstanceOf(THREE.Group);
+    expect(r.legL.knee.parent).toBe(r.legL.hip);
+    expect(r.headGroup.position.y).toBeCloseTo(HITBOX.head.center[1]);
+  });
+
+  it('겉모습이 히트박스 범위를 크게 벗어나지 않는다(바닥에 서고 키가 같다)', () => {
+    const r = buildOperator('them');
+    r.root.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    // 팔·총과 수화 팩 안테나는 빼고 몸통·머리·다리만 본다
+    for (const g of [r.upper, r.headGroup, r.legL.hip, r.legR.hip]) {
+      g.updateMatrixWorld(true);
+      for (const c of g.children) if ((c as THREE.Mesh).isMesh) box.expandByObject(c, false);
+    }
+    for (const g of [r.legL.knee, r.legR.knee]) for (const c of g.children) if ((c as THREE.Mesh).isMesh) box.expandByObject(c, false);
+    expect(box.min.y).toBeGreaterThan(-0.02);
+    expect(box.min.y).toBeLessThan(0.03);
+    const top = HITBOX.head.center[1] + HITBOX.head.radius;
+    expect(box.max.y).toBeGreaterThan(top - 0.02);
+    expect(box.max.y).toBeLessThan(top + 0.2);
+  });
+
+  it('관절 안의 조각은 재질별로 하나로 합쳐져 그리기 호출이 적다', () => {
+    const r = buildOperator('us');
+    let meshes = 0;
+    r.root.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) meshes++;
+    });
+    expect(meshes).toBeLessThan(45);
+  });
+
+  it('봇마다 재질이 따로라 한 봇의 피격 번쩍임이 다른 봇에 번지지 않고, 끄면 원래 발광색으로 돌아간다', () => {
+    const a = buildOperator('us');
+    const b = buildOperator('us');
+    expect(a.mats.some((m) => b.mats.includes(m))).toBe(false);
+    const base = a.mats.map((m) => m.emissive.getHex());
+    expect(base.some((h) => h !== 0)).toBe(true); // 팀 패널·고글은 원래 빛난다
+    setHitFlash(a.mats, true);
+    expect(a.mats.every((m) => m.emissive.getHex() === 0x553333)).toBe(true);
+    expect(b.mats.every((m) => m.emissive.getHex() !== 0x553333)).toBe(true);
+    setHitFlash(a.mats, false);
+    expect(a.mats.map((m) => m.emissive.getHex())).toEqual(base);
+  });
+});
