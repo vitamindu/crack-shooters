@@ -1,12 +1,12 @@
-/** 시작 메뉴 / 로비(D2-4, K-1, J-2): 발로란트 스타일 컴팩트 좌측 수직 메뉴 + 하단 설정 바 */
+/** 시작 메뉴 / 로비(D2-4, K-1, J-2): 발로란트 스타일 좌측 메뉴(플레이·사용자 설정·컬렉션) + 플레이 가로 모드 선택 패널 */
 import { GAME_VERSION } from '../config';
 import { BOT_SKILL, DIFFICULTY_ORDER, type BotDifficulty } from '../data/bots';
-import { TEAM_SIZES } from '../data/match';
 import { DEFAULT_MAP_ID, MAP_INFO, isMatchMapId, type MatchMapId } from '../data/maps/index';
 import { EMBLEM_SVG } from './boot-screen';
 import { ICON } from './icons';
 
 export type MenuChoice = 'practice' | 'bomb-attack' | 'bomb-defend' | 'tdm' | 'online';
+type PlayModeChoice = Exclude<MenuChoice, 'online'>;
 
 export interface MenuOptions {
   teamSize: number;
@@ -15,19 +15,19 @@ export interface MenuOptions {
   map: MatchMapId;
 }
 
-interface ModeItem {
-  id: MenuChoice;
+interface PlayModeItem {
+  id: PlayModeChoice;
   title: string;
+  en: string;
   sub: string;
-  primary?: boolean;
+  hasMatchOpts: boolean;
 }
 
-const ITEMS: ModeItem[] = [
-  { id: 'online', title: '사용자 설정', sub: '온라인 · 친구 초대 · 1대1~5대5', primary: true },
-  { id: 'bomb-attack', title: '폭파 — 공격', sub: '폭탄 설치' },
-  { id: 'bomb-defend', title: '폭파 — 수비', sub: '지점 수비·해체' },
-  { id: 'tdm', title: '팀 데스매치', sub: '먼저 50킬' },
-  { id: 'practice', title: '연습장', sub: '사격장 · 무기 시험' },
+const PLAY_MODES: readonly PlayModeItem[] = [
+  { id: 'bomb-attack', title: '폭파 — 공격', en: 'ATTACK', sub: '폭탄 설치 · 5대5 13선승', hasMatchOpts: true },
+  { id: 'bomb-defend', title: '폭파 — 수비', en: 'DEFEND', sub: '지점 수비·해체 · 5대5 13선승', hasMatchOpts: true },
+  { id: 'tdm', title: '팀 데스매치', en: 'DEATHMATCH', sub: '리스폰 교전 · 먼저 50킬', hasMatchOpts: true },
+  { id: 'practice', title: '연습장', en: 'RANGE', sub: '사격장 · 무기 및 감도 시험', hasMatchOpts: false },
 ];
 
 const STORE_KEY = 'cs.menu';
@@ -39,7 +39,7 @@ function load(): MenuOptions {
     if (!raw) return fallback;
     const v = JSON.parse(raw) as Partial<MenuOptions>;
     return {
-      teamSize: TEAM_SIZES.includes(v.teamSize ?? 0) ? v.teamSize! : fallback.teamSize,
+      teamSize: 5,
       difficulty: DIFFICULTY_ORDER.includes(v.difficulty as BotDifficulty) ? (v.difficulty as BotDifficulty) : fallback.difficulty,
       map: isMatchMapId(v.map) ? v.map : fallback.map,
     };
@@ -53,7 +53,7 @@ export class Menu {
   readonly headerRightSlot: HTMLDivElement;
   /** 설정 화면 열기(§F-2 F2-2) */
   readonly settingsButton: HTMLDivElement;
-  /** 무기고(스킨) 화면 열기 */
+  /** 컬렉션(총기 저장 창고 · 스킨) 화면 열기 */
   readonly armoryButton: HTMLDivElement;
   /** 독립 친구 창 열기 */
   readonly friendsButton: HTMLDivElement;
@@ -64,13 +64,21 @@ export class Menu {
   onLogout: () => void = () => undefined;
   readonly options: MenuOptions = load();
   private mapTag!: HTMLSpanElement;
+  private readonly playPanel: HTMLDivElement;
+  private readonly playDetail: HTMLDivElement;
+  private readonly playModeTitle: HTMLDivElement;
+  private readonly playModeSub: HTMLDivElement;
+  private readonly playOptsBox: HTMLDivElement;
+  private readonly playPracticeNote: HTMLDivElement;
+  private readonly playModeCards = new Map<PlayModeChoice, HTMLDivElement>();
+  private selectedPlayMode: PlayModeChoice = 'bomb-attack';
 
   constructor(title: string) {
     this.root = document.createElement('div');
     this.root.id = 'menu';
     this.root.className = 'hidden';
 
-    // 좌측 그라데이션 패널(중앙·우측은 3D TWINROOF 배경을 시원하게 열어 둔다)
+    // 좌측 그라데이션 패널(중앙·우측은 3D 배경을 시원하게 열어 둔다)
     const rail = document.createElement('div');
     rail.className = 'lobby-rail';
 
@@ -85,65 +93,61 @@ export class Menu {
     t.textContent = title;
     brand.append(logo, t);
 
-    // 좌측 수직 모드 리스트(5개)
+    // 좌측 수직 핵심 메뉴: 플레이 · 사용자 설정 · 컬렉션
     const list = document.createElement('nav');
     list.className = 'menu-list';
-    for (const it of ITEMS) {
-      const b = document.createElement('div');
-      b.className = it.primary ? 'menu-item primary' : 'menu-item';
-      b.dataset.choice = it.id;
 
+    const makeNavItem = (label: string, sub: string, primary: boolean, onClick: () => void): HTMLDivElement => {
+      const b = document.createElement('div');
+      b.className = primary ? 'menu-item primary' : 'menu-item';
       const mark = document.createElement('span');
       mark.className = 'mi-diamond';
-
       const text = document.createElement('div');
       text.className = 'mi-text';
       const a = document.createElement('div');
       a.className = 'mi-title';
-      a.textContent = it.title;
+      a.textContent = label;
       const s = document.createElement('div');
       s.className = 'mi-sub';
-      s.textContent = it.sub;
+      s.textContent = sub;
       text.append(a, s);
-
       b.append(mark, text);
       b.addEventListener('pointerup', (e) => {
         e.stopPropagation();
-        this.hide();
-        this.onPick(it.id, { ...this.options });
+        onClick();
       });
       list.appendChild(b);
-    }
+      return b;
+    };
 
-    // 하단 컴팩트 봇 설정(인원 · 난이도)
-    const opts = document.createElement('div');
-    opts.className = 'menu-opts';
-    this.row(opts, '맵', 'map', (Object.keys(MAP_INFO) as MatchMapId[]).map((m) => ({ value: m, label: MAP_INFO[m].name })), this.options.map, (v) => {
-      this.options.map = v as MatchMapId;
-      this.mapTag.textContent = MAP_INFO[this.options.map].name;
+    const playBtn = makeNavItem('플레이', '폭파 · 팀 데스매치 · 연습장', true, () => {
+      this.openPlayPanel();
     });
-    this.row(opts, '인원', 'size', TEAM_SIZES.map((n) => ({ value: String(n), label: `${n}대${n}` })), String(this.options.teamSize), (v) => {
-      this.options.teamSize = Number(v);
-    });
-    this.row(opts, '난이도', 'difficulty', DIFFICULTY_ORDER.map((d) => ({ value: d, label: BOT_SKILL[d].name })), this.options.difficulty, (v) => {
-      this.options.difficulty = v as BotDifficulty;
-    });
+    playBtn.dataset.action = 'play';
 
+    const customBtn = makeNavItem('사용자 설정', '온라인 · 친구 초대 · 1대1~5대5', false, () => {
+      this.closePlayPanel();
+      this.hide();
+      this.onPick('online', { ...this.options });
+    });
+    customBtn.dataset.choice = 'online';
+
+    this.armoryButton = makeNavItem('컬렉션', '총기 저장 창고 · 스킨 장착', false, () => {
+      // main.ts에서 컬렉션(ArmoryScreen) 열기 리스너를 연결한다
+    });
+    this.armoryButton.dataset.action = 'collection';
+
+    // 하단 설정 버튼
     const footerActions = document.createElement('div');
     footerActions.className = 'menu-footer-actions';
-
-    this.armoryButton = document.createElement('div');
-    this.armoryButton.className = 'menu-armory';
-    this.armoryButton.innerHTML = `<span class="ma-dot"></span><span>무기고 · 스킨</span>`;
-
     this.settingsButton = document.createElement('div');
     this.settingsButton.className = 'menu-settings';
     this.settingsButton.innerHTML = `${ICON.gear}<span>설정</span>`;
+    footerActions.append(this.settingsButton);
 
-    footerActions.append(this.armoryButton, this.settingsButton);
-    rail.append(brand, list, opts, footerActions);
+    rail.append(brand, list, footerActions);
 
-    // 우측 상단 미니멀 상태 태그
+    // 우측 상단 미니멀 상태 태그 + 친구 버튼 + 계정
     this.headerRightSlot = document.createElement('div');
     this.headerRightSlot.className = 'lobby-corner-meta';
     this.headerRightSlot.innerHTML = `
@@ -162,7 +166,7 @@ export class Menu {
     this.friendsBadge.className = 'lobby-friends-badge hidden';
     this.friendsButton.append(fLabel, this.friendsBadge);
 
-    // 로그인한 계정(게임은 로그인해야 할 수 있다)
+    // 로그인한 계정
     const account = document.createElement('div');
     account.className = 'lobby-account';
     this.accountName = document.createElement('span');
@@ -177,32 +181,168 @@ export class Menu {
     account.append(this.accountName, out);
     this.headerRightSlot.prepend(this.friendsButton, account);
 
-    this.root.append(rail, this.headerRightSlot);
+    // ── 플레이 모드 선택 오버레이 패널 (가로 4모드 + 내부 맵·난이도 선택)
+    this.playPanel = document.createElement('div');
+    this.playPanel.className = 'play-panel hidden';
+    this.playPanel.addEventListener('pointerup', (e) => {
+      if (e.target === this.playPanel) this.closePlayPanel();
+    });
+
+    const sheet = document.createElement('div');
+    sheet.className = 'play-sheet';
+
+    const head = document.createElement('div');
+    head.className = 'play-head';
+    const back = document.createElement('div');
+    back.className = 'play-back';
+    back.textContent = '← 뒤로';
+    back.addEventListener('pointerup', (e) => {
+      e.stopPropagation();
+      this.closePlayPanel();
+    });
+    const headTitle = document.createElement('div');
+    headTitle.className = 'play-head-title';
+    headTitle.innerHTML = `<span class="ph-main">플레이</span><span class="ph-en">SELECT MODE</span>`;
+    head.append(back, headTitle);
+
+    // 가로 4개 모드 탭
+    const modeRow = document.createElement('div');
+    modeRow.className = 'play-mode-row';
+    for (const m of PLAY_MODES) {
+      const card = document.createElement('div');
+      card.className = 'play-mode-card';
+      card.dataset.choice = m.id;
+      card.innerHTML = `
+        <div class="pm-en">${m.en}</div>
+        <div class="pm-title">${m.title}</div>
+        <div class="pm-sub">${m.sub}</div>
+      `;
+      card.addEventListener('pointerup', (e) => {
+        e.stopPropagation();
+        this.selectPlayMode(m.id);
+      });
+      this.playModeCards.set(m.id, card);
+      modeRow.appendChild(card);
+    }
+
+    // 선택한 모드 내부 설정(맵 · 난이도 + 시작 버튼)
+    this.playDetail = document.createElement('div');
+    this.playDetail.className = 'play-detail';
+
+    const detailHead = document.createElement('div');
+    detailHead.className = 'play-detail-head';
+    this.playModeTitle = document.createElement('div');
+    this.playModeTitle.className = 'pd-title';
+    this.playModeSub = document.createElement('div');
+    this.playModeSub.className = 'pd-sub';
+    detailHead.append(this.playModeTitle, this.playModeSub);
+
+    this.playOptsBox = document.createElement('div');
+    this.playOptsBox.className = 'play-opts';
+    this.row(
+      this.playOptsBox,
+      '맵 선택',
+      'map',
+      (Object.keys(MAP_INFO) as MatchMapId[]).map((m) => ({ value: m, label: MAP_INFO[m].name, sub: MAP_INFO[m].sub })),
+      this.options.map,
+      (v) => {
+        this.options.map = v as MatchMapId;
+        this.mapTag.textContent = MAP_INFO[this.options.map].name;
+      },
+    );
+    this.row(
+      this.playOptsBox,
+      '봇 난이도',
+      'difficulty',
+      DIFFICULTY_ORDER.map((d) => ({ value: d, label: BOT_SKILL[d].name })),
+      this.options.difficulty,
+      (v) => {
+        this.options.difficulty = v as BotDifficulty;
+      },
+    );
+
+    this.playPracticeNote = document.createElement('div');
+    this.playPracticeNote.className = 'play-practice-note hidden';
+    this.playPracticeNote.textContent = '연습장에서는 모든 무기와 스킨, 감도·반동을 자유롭게 시험할 수 있습니다.';
+
+    const footer = document.createElement('div');
+    footer.className = 'play-footer';
+    const startBtn = document.createElement('div');
+    startBtn.className = 'play-start-btn';
+    startBtn.textContent = '게임 시작';
+    startBtn.addEventListener('pointerup', (e) => {
+      e.stopPropagation();
+      const chosen = this.selectedPlayMode;
+      this.closePlayPanel();
+      this.hide();
+      this.onPick(chosen, { ...this.options, teamSize: 5 });
+    });
+    footer.appendChild(startBtn);
+
+    this.playDetail.append(detailHead, this.playOptsBox, this.playPracticeNote, footer);
+    sheet.append(head, modeRow, this.playDetail);
+    this.playPanel.appendChild(sheet);
+
+    this.selectPlayMode('bomb-attack');
+
+    this.root.append(rail, this.headerRightSlot, this.playPanel);
     document.body.appendChild(this.root);
   }
 
-  private row(parent: HTMLElement, label: string, key: string, items: { value: string; label: string }[], current: string, set: (v: string) => void): void {
+  private openPlayPanel(): void {
+    this.selectPlayMode(this.selectedPlayMode);
+    this.playPanel.classList.remove('hidden');
+  }
+
+  private closePlayPanel(): void {
+    this.playPanel.classList.add('hidden');
+  }
+
+  private selectPlayMode(id: PlayModeChoice): void {
+    this.selectedPlayMode = id;
+    for (const [k, el] of this.playModeCards) {
+      el.classList.toggle('on', k === id);
+    }
+    const info = PLAY_MODES.find((m) => m.id === id) ?? PLAY_MODES[0]!;
+    this.playModeTitle.textContent = info.title;
+    this.playModeSub.textContent = info.sub;
+    this.playOptsBox.classList.toggle('hidden', !info.hasMatchOpts);
+    this.playPracticeNote.classList.toggle('hidden', info.hasMatchOpts);
+  }
+
+  private row(
+    parent: HTMLElement,
+    label: string,
+    key: string,
+    items: { value: string; label: string; sub?: string }[],
+    current: string,
+    set: (v: string) => void,
+  ): void {
     const row = document.createElement('div');
-    row.className = 'menu-opt-row';
+    row.className = 'play-opt-row';
     const l = document.createElement('div');
-    l.className = 'menu-opt-label';
+    l.className = 'play-opt-label';
     l.textContent = label;
     row.appendChild(l);
     const group = document.createElement('div');
-    group.className = 'menu-chip-group';
+    group.className = 'play-chip-group';
     const chips: HTMLDivElement[] = [];
     for (const it of items) {
       const c = document.createElement('div');
-      c.className = 'menu-chip';
+      c.className = 'menu-chip play-chip';
       c.dataset[key] = it.value;
-      c.textContent = it.label;
+      if (it.sub) {
+        c.innerHTML = `<span class="pc-main">${it.label}</span><span class="pc-sub">${it.sub}</span>`;
+      } else {
+        c.textContent = it.label;
+      }
       c.classList.toggle('on', it.value === current);
       c.addEventListener('pointerup', (e) => {
         e.stopPropagation();
         set(it.value);
         for (const x of chips) x.classList.toggle('on', x === c);
         try {
-          localStorage.setItem(STORE_KEY, JSON.stringify(this.options));
+          localStorage.setItem(STORE_KEY, JSON.stringify({ ...this.options, teamSize: 5 }));
         } catch {
           // 저장이 막힌 브라우저는 이번 실행에서만 기억한다
         }
@@ -227,10 +367,12 @@ export class Menu {
 
   show(onPick: (c: MenuChoice, o: MenuOptions) => void): void {
     this.onPick = onPick;
+    this.closePlayPanel();
     this.root.classList.remove('hidden');
   }
 
   hide(): void {
+    this.closePlayPanel();
     this.root.classList.add('hidden');
   }
 
