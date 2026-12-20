@@ -29,30 +29,32 @@ const WALKABLE: readonly Rect[] = [
   [-42, 6, -24, 26],        // 아웃사이드 터널(Outside Tunnels)
   [-34, -2, -30, 8],        // 아웃사이드 → 어퍼 터널 남쪽 목(내리막 계단)
 
-  // ── f8 → e8 개방 통로 → 탑 미드 (d8-e8 사이는 벽으로 차단!)
+  // ── Suicide(하단 E8 벽 차단 + E7~F7 가로 통로로 T 램프와 연결) + 동쪽 T 램프 → 탑 미드
+  [-8, 12, -2, 28],         // Suicide 통로(하단 z:28..34는 벽으로 차단)
+  [-2, 22, 8, 28],          // ★ E7~F7 가로 통로(T 램프 ↔ Suicide 연결)
   [8, 12, 16, 36],          // 동쪽 T 램프(f8)
-  [0, 26, 10, 34],          // ★ f8에서 e8 쪽으로 뚫은 가로 통로
-  [0, 12, 6, 28],           // ★ e8 → 탑 미드 연결 세로 통로
   [-12, 6, 16, 14],         // 탑 미드(Top Mid) 광장
 
-  // ── A 롱 도어 · 피트(Pit) · A 롱 · A 사이트 · 구스(Goose)
+  // ── A 롱 도어 · A 롱 · A 사이트 · 구스(Goose) (남동쪽 피트는 벽으로 차단)
   [16, 10, 24, 28],         // A 롱 도어 남쪽 진입 통로
   [16, 0, 26, 14],          // A 롱 도어 방(실내, 1.8m)
   [16, -8, 44, 2],          // A 롱 도어 출구(내리막) → A 롱 하단 연결
-  [34, 0, 44, 14],          // 피트(Pit, 남동쪽 파인 공간)
   [32, -34, 44, -6],        // A 롱 직선 교전로
   [16, -40, 42, -24],       // A 사이트 본체
   [26, -46, 40, -38],       // A 구스(Goose, 북동쪽 돌출부)
 
-  // ── 미드(내리막길 → 더블 도어) · A 숏 캣워크 · CT 미드 · CT 스폰
+  // ── 미드(내리막길 → 더블 도어) · A 숏 캣워크 · G3~G4 L자 우회 · CT 미드 · CT 스폰
   [-8, -22, 0, 12],         // 미드 본체(z: 2..-5.2 완만한 내리막길 1.8m→0m)
   [0, -14, 16, -8],         // A 숏 캣워크 가로(미드 동쪽 → 캣워크)
-  [10, -34, 16, -8],        // A 숏 캣워크 세로(CT 스폰 위 빗금 다리 → A 사이트!)
+  [10, -18, 16, -8],        // A 숏 캣워크 세로(F3 z:-22..-18은 벽으로 차단)
+  [16, -18, 24, -14],       // ★ G4~G3 가로 통로(A 숏 → 동쪽 내리막 계단)
+  [20, -22, 24, -14],       // ★ G3 세로 통로(→ CT 스폰 / A 램프 하단 연결)
   [-24, -34, 18, -22],      // CT 미드 + CT 스폰(캣워크 다리 아래 통과!)
   [14, -30, 24, -22],       // CT 스폰 → A 사이트 램프 하단
 
   // ── B 어퍼 터널 · B 로어 좁은 통로 · B 사이트 · B 도어/윈도우
   [-44, -12, -20, -2],      // B 어퍼 터널 본체(실내)
+  [-20, -12, -16, -6],      // ★ C4~D4 코너 확장(B 어퍼 터널 동쪽 ↔ B 로어 남쪽)
   [-22, -16, -8, -12],      // ★ B 로어 좁은 통로(폭 4m, B 메인/어퍼 터널 ↔ 미드 연결)
   [-40, -20, -36, -10],     // B 어퍼 터널 → B 사이트 북쪽 목
   [-44, -42, -24, -18],     // B 사이트 본체
@@ -182,23 +184,24 @@ export const DUNEGATE_MAP: MapData = {
     box(-6.4, 0, -22.15, -4.8, 3.4, -21.9, 'plank', true),       // 미드 더블 도어 좌측 문짝(관통)
     box(-3.2, 0, -22.15, -1.6, 3.4, -21.9, 'plank', true),       // 미드 더블 도어 우측 문짝(관통)
 
-    // ── ★ 핵심 2: A 숏 캣워크(2.4m) + CT 스폰 위 다리 + A 사이트(2.4m 고지대)
+    // ── ★ 핵심 2: A 숏 캣워크(2.4m) + G4~G3 내리막 계단 + CT 스폰 위 발코니 + A 사이트(2.4m 고지대)
     ...stairs('x', 0, 1, -14, -8, 8, 0.3, 0.3),                  // 미드 동쪽 → A 숏 계단
     box(2.4, 0, -14, 16, A_HIGH, -8, 'roof'),                    // A 숏 캣워크 가로 본체
-    box(10, 0, -22, 16, A_HIGH, -14, 'roof'),                    // A 숏 캣워크 세로 지지부
-    box(10, 2.1, -34, 16, A_HIGH, -22, 'roof'),                  // 캣워크 다리 상판(CT 스폰 위, 천장고 2.1m)
+    box(10, 0, -18, 16, A_HIGH, -14, 'roof'),                    // A 숏 캣워크 세로 지지부(F3 z:-22..-18 벽 차단)
+    box(16, 0, -18, 17.6, A_HIGH, -14, 'roof'),                  // G4 가로 통로 상단(2.4m)
+    ...stairs('x', 20.0, -1, -18, -14, 8, 0.3, 0.3),             // ★ G4~G3 내리막 계단(2.4m → 0m)
+    box(10, 2.1, -34, 16, A_HIGH, -22, 'roof'),                  // CT 스폰 위 발코니 상판(천장고 2.1m)
     box(16, 0, -40, 42, A_HIGH, -30, 'roof'),                    // A 사이트 고지대 바닥
     box(26, 0, -46, 40, A_HIGH, -40, 'roof'),                    // A 구스(Goose) 바닥
     ...stairs('z', -27.6, -1, 32, 42, 8, 0.3, 0.3),              // A 롱 → A 사이트 램프 계단
     ...stairs('z', -27.6, -1, 18, 24, 8, 0.3, 0.3),              // CT 스폰 → A 사이트 램프 계단
 
-    // ── ★ 핵심 3: A 롱 도어 (실내 방 지붕 y=5.4..8.0, 바닥 1.8m 위 천장고 3.6m + 관통 나무 문짝)
-    box(16, 5.4, 0, 26, 8.0, 14, 'wall'),                        // A 롱 도어 실내 방 지붕
-    box(25.7, 0, -2.0, 26.0, 5.4, -0.8, 'plank', true),          // A 롱 도어 출구 북측 문짝(관통)
-    box(25.7, 0, 1.0, 26.0, 5.4, 2.0, 'plank', true),            // A 롱 도어 출구 남측 문짝(관통, 중앙 1.8m 통로)
+    // ── ★ 핵심 3: A 롱 도어 (실내 방 지붕을 북쪽 벽 z=-8까지 연장, 출구 나무 판자 삭제)
+    box(16, 5.4, -8, 26, 8.0, 14, 'wall'),                       // A 롱 도어 실내 방 지붕(z: -8..14)
 
     // ── ★ 핵심 4: B 어퍼 터널 & B 로어 좁은 통로 지붕(y=4.0..7.5m) + B 도어 & B 윈도우
     box(-44, 4.0, -12, -20, 7.5, -2, 'concrete'),                // B 어퍼 터널 지붕(천장고 4.0m)
+    box(-20, 4.0, -12, -16, 7.5, -6, 'concrete'),                // ★ C4~D4 코너 지붕(천장고 4.0m)
     box(-22, 4.0, -16, -8, 7.5, -12, 'concrete'),                // ★ B 로어 좁은 통로 지붕(천장고 4.0m, 탑뷰 반투명 표시)
     box(-24.4, 0, -34, -23.6, 7.5, -31.8, 'concrete'),           // B 윈도우 북쪽 기둥
     box(-24.4, 0, -31.8, -23.6, 1.0, -29.4, 'concrete'),         // B 윈도우 낮은 턱(높이 1.0m)
@@ -215,10 +218,9 @@ export const DUNEGATE_MAP: MapData = {
     crate(38.4, -46, A_HIGH),
     crate(16, -40, A_HIGH),
 
-    // A 롱 · 피트 · A 롱 도어 방
+    // A 롱 · A 롱 도어 방
     tallCrate(32, -16),
     crate(42.4, -12),
-    crate(42.4, 12.4),
     crate(16, 12.4, T_HIGH),
 
     // 미드(X-Box) · 탑 미드 · CT 미드
@@ -246,14 +248,14 @@ export const DUNEGATE_MAP: MapData = {
     barriers: {
       attack: [
         box(-42, T_HIGH, 14, -24, T_HIGH + 4, 14.2, 'metal'),    // 아웃사이드 터널 북쪽
-        box(0, T_HIGH, 14, 6, T_HIGH + 4, 14.2, 'metal'),        // e8 → 탑 미드 출구
+        box(-8, T_HIGH, 14, -2, T_HIGH + 4, 14.2, 'metal'),      // Suicide 북쪽 끝
         box(8, T_HIGH, 14, 16, T_HIGH + 4, 14.2, 'metal'),       // T 램프 북쪽 끝
         box(16, T_HIGH, 14, 24, T_HIGH + 4, 14.2, 'metal'),      // A 롱 도어 진입구
       ],
       defend: [
         box(-40, 0, -18, -36, 4, -17.8, 'metal'),                // B 사이트 터널 출구
         box(-8, 0, -18, 0, 4, -17.8, 'metal'),                   // 미드 더블 도어 앞
-        box(10, A_HIGH, -16, 16, A_HIGH + 4, -15.8, 'metal'),    // A 숏 캣워크 중앙
+        box(10, A_HIGH, -14, 16, A_HIGH + 4, -13.8, 'metal'),    // A 숏 캣워크 진입구(G4 우회 직전)
         box(32, 0, -18, 44, 4, -17.8, 'metal'),                  // A 롱 상단
       ],
     },
@@ -271,18 +273,19 @@ export const DUNEGATE_MAP: MapData = {
         n('atk_out_tun', -32, T_HIGH, 18),
         n('atk_tun_top', -32, T_HIGH, 7),
         n('atk_ramp_s', 11, T_HIGH, 36),
-        n('atk_e8_cross', 3, T_HIGH, 30),
-        n('atk_e8_mid', 3, T_HIGH, 16),
+        n('atk_ramp_m', 11, T_HIGH, 25),
+        n('atk_cross', 3, T_HIGH, 25),
+        n('atk_suicide_m', -5, T_HIGH, 25),
+        n('atk_suicide_n', -5, T_HIGH, 16),
         n('atk_ramp_n', 11, T_HIGH, 11),
         n('top_mid', -4, T_HIGH, 10),
         n('mid_slope_top', -4, T_HIGH, 3),
 
-        // A 롱 도어(1.8m) · 내리막 → 피트 · A 롱(0m)
+        // A 롱 도어(1.8m) · 내리막 → A 롱(0m)
         n('a_door_s', 20, T_HIGH, 20),
         n('a_door_in', 21, T_HIGH, 0),
         n('a_door_out', 33, 0, 0),
         n('a_long_bot', 36, 0, -4),
-        n('a_pit', 39, 0, 8),
         n('a_long_mid', 38, 0, -14),
         n('a_long_n', 37, 0, -25),
 
@@ -290,9 +293,9 @@ export const DUNEGATE_MAP: MapData = {
         n('b_tun_bot', -32, 0, -1),
         n('b_upper_c', -32, 0, -7),
         n('b_upper_w', -38, 0, -8),
-        n('b_upper_e', -21, 0, -8),
-        n('b_lower_w', -21, 0, -14),
-        n('b_lower', -14, 0, -14),
+        n('b_upper_e', -18, 0, -8),
+        n('b_lower_w', -18, 0, -14),
+        n('b_lower', -13, 0, -14),
         n('b_tun_exit', -38, 0, -20),
         n('b_site_s', -34, 0, -26, 'B', face(-34, -26, -38, -20)),
         n('b_site_w', -38, 0, -35, 'B', face(-38, -35, -38, -20)),
@@ -310,9 +313,12 @@ export const DUNEGATE_MAP: MapData = {
         n('ct_bridge', 13, 0, -27),
         n('ct_ramp_bot', 21, 0, -25),
 
-        // A 숏 캣워크 · A 사이트(2.4m) · 구스
+        // A 숏 캣워크 · G4~G3 L자 우회 · A 사이트(2.4m) · 구스
         n('a_short_bot', -1, 0, -11),
         n('a_cat_corner', 13, A_HIGH, -11, 'mid', face(13, -11, -4, -11)),
+        n('a_cat_turn', 13, A_HIGH, -16),
+        n('a_cat_g3_bot', 22, 0, -16),
+        n('a_cat_g3_top', 22, 0, -23),
         n('a_cat_bridge', 13, A_HIGH, -32, 'A', face(13, -32, 27, -35)),
         n('a_site_w', 21, A_HIGH, -33, 'A', face(21, -33, 37, -25)),
         n('a_site_c', 27, A_HIGH, -35, 'A', face(27, -35, 37, -25)),
@@ -321,23 +327,24 @@ export const DUNEGATE_MAP: MapData = {
         n('a_site_ramp_top', 37, A_HIGH, -31),
       ],
       links: [
-        // T 스폰 & f8→e8 우회 & 3갈래
+        // T 스폰 & 3갈래
         ['atk_spawn', 'atk_w'],
         ['atk_spawn', 'atk_ramp_s'],
         ['atk_w', 'atk_out_tun'],
         ['atk_out_tun', 'atk_tun_top'],
         ['atk_tun_top', 'b_tun_bot'],
         ['b_tun_bot', 'b_upper_c'],
-        ['atk_ramp_s', 'atk_e8_cross'],
-        ['atk_e8_cross', 'atk_e8_mid'],
-        ['atk_e8_mid', 'top_mid'],
-        ['atk_ramp_s', 'atk_ramp_n'],
+        ['atk_ramp_s', 'atk_ramp_m'],
+        ['atk_ramp_m', 'atk_cross'],
+        ['atk_cross', 'atk_suicide_m'],
+        ['atk_suicide_m', 'atk_suicide_n'],
+        ['atk_suicide_n', 'top_mid'],
+        ['atk_ramp_m', 'atk_ramp_n'],
         ['atk_ramp_n', 'top_mid'],
         ['atk_ramp_n', 'a_door_s'],
         ['a_door_s', 'a_door_in'],
         ['a_door_in', 'a_door_out'],
         ['a_door_out', 'a_long_bot'],
-        ['a_long_bot', 'a_pit'],
         ['a_long_bot', 'a_long_mid'],
         ['a_long_mid', 'a_long_n'],
 
@@ -367,10 +374,13 @@ export const DUNEGATE_MAP: MapData = {
         ['def_spawn', 'ct_bridge'],
         ['ct_bridge', 'ct_ramp_bot'],
 
-        // A 숏 캣워크 · A 사이트
+        // A 숏 캣워크 · G4~G3 L자 우회 · A 사이트
         ['mid_c', 'a_short_bot'],
         ['a_short_bot', 'a_cat_corner'],
-        ['a_cat_corner', 'a_cat_bridge'],
+        ['a_cat_corner', 'a_cat_turn'],
+        ['a_cat_turn', 'a_cat_g3_bot'],
+        ['a_cat_g3_bot', 'a_cat_g3_top'],
+        ['a_cat_g3_top', 'ct_ramp_bot'],
         ['a_cat_bridge', 'a_site_w'],
         ['ct_ramp_bot', 'a_site_w'],
         ['a_site_w', 'a_site_c'],
