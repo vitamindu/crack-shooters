@@ -1,21 +1,19 @@
 /**
  * 구매 창(§E-2 E2-10): 폭파 모드 구매 단계에 "구매" 버튼 → 큰 창.
- * 탭: 권총 / 주무기 / 장비(방어구·투척물). 칸마다 그림·이름·가격, 돈이 모자라면 어둡게,
+ * 종류별 세로 줄(권총 · 기관단총 · 산탄총 · 소총 · 저격총 · 장비), 줄 안은 값싼 것부터. 칸마다 그림·이름·가격, 돈이 모자라면 어둡게,
  * 안 쓴 산 것은 "되팔기". 누른 것은 다음 틱에 한 번만 입력으로 나간다(take).
  */
 import { ARMOR, isArmor, isThrowable, priceOf, THROW_MAX, type ShopItem } from '../data/economy';
 import { THROWABLE_NAME } from '../data/throwables';
-import { WEAPONS } from '../data/weapons';
+import { WEAPONS, WEAPON_GROUPS } from '../data/weapons';
 import type { BuyCheck } from '../game/economy';
 import { ICON, throwIcon, weaponIcon } from './icons';
 import { setText } from './dom';
 
-type Tab = 'pistol' | 'primary' | 'gear';
-
-const TABS: readonly { id: Tab; name: string; items: readonly ShopItem[] }[] = [
-  { id: 'pistol', name: '권총', items: ['spark', 'scatter', 'hornet', 'hammer'] },
-  { id: 'primary', name: '주무기', items: ['falcon', 'buzz', 'blitz', 'breacher', 'lancer', 'viper', 'longshot'] },
-  { id: 'gear', name: '장비', items: ['light', 'heavy', 'grenade', 'smoke', 'flash'] },
+/** 구매 창 세로 줄: 무기 종류(WEAPON_GROUPS) + 장비(방어구·투척물) */
+const COLUMNS: readonly { id: string; name: string; items: readonly ShopItem[] }[] = [
+  ...WEAPON_GROUPS.map((g) => ({ id: g.id, name: g.name, items: g.items as readonly ShopItem[] })),
+  { id: 'gear', name: '장비', items: ['light', 'heavy', 'smoke', 'flash', 'grenade'] },
 ];
 
 const CLASS_NAME: Record<string, string> = { pistol: '권총', rifle: '소총', smg: 'SMG', sniper: '저격', shotgun: '샷건' };
@@ -68,11 +66,8 @@ export class Shop {
   private readonly btn: HTMLDivElement;
   private readonly panel: HTMLDivElement;
   private readonly title: HTMLDivElement;
-  private readonly tabEls = new Map<Tab, HTMLDivElement>();
-  private readonly grids = new Map<Tab, HTMLDivElement>();
   private readonly cards = new Map<ShopItem, Card>();
   private readonly moneyEl: HTMLDivElement;
-  private tab: Tab = 'primary';
   private pending: { buy: ShopItem | null; sell: ShopItem | null } = { buy: null, sell: null };
 
   constructor(hud: HTMLElement, private readonly onTap: () => void) {
@@ -86,27 +81,22 @@ export class Shop {
     this.panel = div(hud, 'shop-panel hidden');
     const head = div(this.panel, 'shop-head');
     this.title = div(head, 'shop-title');
-    const tabs = div(head, 'shop-tabs');
-    for (const t of TABS) {
-      const el = div(tabs, 'shop-tab', t.name);
-      el.dataset.tab = t.id;
-      el.addEventListener('pointerup', (e) => {
-        e.stopPropagation();
-        this.setTab(t.id);
-      });
-      this.tabEls.set(t.id, el);
-      const grid = div(this.panel, 'shop-grid');
-      grid.dataset.tab = t.id;
-      this.grids.set(t.id, grid);
-      for (const item of t.items) {
+    div(head, 'shop-hint', '종류별 · 값싼 것부터');
+    const cols = div(this.panel, 'shop-cols');
+    for (const col of COLUMNS) {
+      const grid = div(cols, 'shop-col');
+      grid.dataset.col = col.id;
+      div(grid, 'shop-col-head', col.name);
+      for (const item of col.items) {
         const el2 = div(grid, 'shop-item');
         el2.dataset.item = item;
         const icon = div(el2, 'shop-icon');
         icon.innerHTML = itemIcon(item);
-        div(el2, 'shop-name', itemName(item));
-        const sub = div(el2, 'shop-sub', itemSub(item));
+        const row = div(el2, 'shop-row');
+        div(row, 'shop-name', itemName(item));
         const price = priceOf(item);
-        div(el2, 'shop-price', price === 0 ? '무료' : `${price}`);
+        div(row, 'shop-price', price === 0 ? '무료' : `${price}`);
+        const sub = div(el2, 'shop-sub', itemSub(item));
         const sell = div(el2, 'shop-sell hidden', `되팔기 +${price}`);
         el2.addEventListener('pointerup', (e) => {
           e.stopPropagation();
@@ -122,18 +112,11 @@ export class Shop {
         this.cards.set(item, { el: el2, sub, sell });
       }
     }
-    const close = div(this.panel, 'shop-close', '닫기');
+    const close = div(head, 'shop-close', '닫기');
     close.addEventListener('pointerup', (e) => {
       e.stopPropagation();
       this.panel.classList.add('hidden');
     });
-    this.setTab(this.tab);
-  }
-
-  private setTab(t: Tab): void {
-    this.tab = t;
-    for (const [id, el] of this.tabEls) el.classList.toggle('on', id === t);
-    for (const [id, el] of this.grids) el.classList.toggle('hidden', id !== t);
   }
 
   get open(): boolean {

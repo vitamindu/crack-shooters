@@ -1164,7 +1164,7 @@ html, body {
   font-size: 18px;
   pointer-events: auto;
 }
-.shop-btn.hidden, .shop-panel.hidden, .hud-money.hidden, .hud-armor.hidden, .item-btn.hidden, .shop-grid.hidden, .shop-sell.hidden { display: none; }
+.shop-btn.hidden, .shop-panel.hidden, .hud-money.hidden, .hud-armor.hidden, .item-btn.hidden, .shop-sell.hidden { display: none; }
 .hud-money {
   position: absolute;
   right: 28px;
@@ -1188,60 +1188,62 @@ html, body {
 }
 .shop-panel {
   position: absolute;
-  left: 170px;
+  left: 40px;
   top: 84px;
-  width: 940px;
-  padding: 20px 24px;
+  width: 1200px;
+  padding: 16px 18px;
   border-radius: 14px;
-  background: rgb(14 17 22 / 94%);
+  background: rgb(14 17 22 / 95%);
   border: 2px solid rgb(255 255 255 / 22%);
   pointer-events: auto;
   font-family: 'Noto Sans KR', sans-serif;
+  z-index: 6;
 }
-.shop-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.shop-head { display: flex; align-items: center; gap: 16px; margin-bottom: 10px; }
 .shop-title { font-size: 22px; color: #ffd36a; }
-.shop-tabs { display: flex; gap: 8px; }
-.shop-tab {
-  padding: 10px 22px;
-  border-radius: 8px;
-  background: rgb(255 255 255 / 8%);
-  border: 2px solid rgb(255 255 255 / 18%);
-  font-size: 18px;
+.shop-hint { flex: 1; font-size: 14px; opacity: 0.55; }
+/* 종류별 세로 줄(권총 · 기관단총 · 산탄총 · 소총 · 저격총 · 장비) */
+.shop-cols { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; align-items: start; }
+.shop-col { display: flex; flex-direction: column; gap: 6px; }
+.shop-col-head {
+  padding: 2px 4px 6px;
+  border-bottom: 2px solid rgb(255 255 255 / 18%);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #b9c6d6;
 }
-.shop-tab.on { background: rgb(59 130 246 / 45%); border-color: #fff; }
-.shop-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+.shop-col[data-col="gear"] .shop-col-head { color: #ffd36a; }
 .shop-item {
   position: relative;
-  padding: 10px 8px 12px;
+  padding: 4px 10px 6px;
   border-radius: 10px;
   background: rgb(255 255 255 / 8%);
   border: 2px solid rgb(255 255 255 / 20%);
-  text-align: center;
-  min-height: 150px;
 }
 .shop-item:active { background: rgb(59 130 246 / 40%); }
 .shop-item.off { opacity: 0.4; }
 .shop-item.owned { opacity: 1; border-color: rgb(120 200 140 / 85%); background: rgb(60 140 70 / 25%); }
-.shop-icon { height: 52px; display: flex; align-items: center; justify-content: center; color: #e8edf3; }
-.shop-icon svg { max-width: 90%; height: 100%; }
-.shop-name { font-size: 19px; margin-top: 6px; }
-.shop-sub { font-size: 13px; opacity: 0.7; margin-top: 2px; }
-.shop-price { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 24px; color: #ffd36a; margin-top: 4px; }
+.shop-icon { height: 32px; display: flex; align-items: center; justify-content: center; color: #e8edf3; }
+.shop-icon svg { max-width: 92%; height: 100%; }
+.shop-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-top: 2px; }
+.shop-name { font-size: 17px; font-weight: 700; white-space: nowrap; }
+.shop-sub { font-size: 12px; opacity: 0.65; }
+.shop-price { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 22px; color: #ffd36a; }
 .shop-sell {
-  margin-top: 6px;
-  padding: 5px 0;
+  margin-top: 4px;
+  padding: 3px 0;
   border-radius: 6px;
   background: rgb(220 80 60 / 45%);
   border: 1px solid rgb(255 160 140 / 80%);
-  font-size: 14px;
+  font-size: 13px;
+  text-align: center;
 }
 .shop-close {
-  margin: 16px auto 0;
-  width: 160px;
-  padding: 10px;
-  text-align: center;
+  padding: 8px 22px;
   border-radius: 8px;
   background: rgb(255 255 255 / 12%);
+  border: 2px solid rgb(255 255 255 / 25%);
   font-size: 18px;
 }
 .item-btn {

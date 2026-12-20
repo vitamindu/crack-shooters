@@ -10,15 +10,12 @@ import {
   type SkinId,
   type WeaponSkinDef,
 } from '../data/skins';
-import { WEAPONS, type WeaponClass, type WeaponId } from '../data/weapons';
+import { WEAPONS, WEAPON_ORDER, type WeaponClass, type WeaponId } from '../data/weapons';
 import { renderWeaponPhoto } from '../render/weapon-thumbnail';
 import { KILL_BANNER_SKINS } from './kill-banner';
 
-const COLLECTION_WEAPONS: readonly WeaponId[] = [
-  'viper', 'lancer', 'blitz', 'buzz',
-  'longshot', 'falcon', 'breacher', 'hornet',
-  'scatter', 'hammer', 'spark', 'knife',
-];
+/** 종류별·가격순(구매 창과 같은 순서) + 칼 */
+const COLLECTION_WEAPONS: readonly WeaponId[] = [...WEAPON_ORDER, 'knife'];
 
 const CLASS_LABEL: Record<WeaponClass, string> = {
   rifle: '소총',

@@ -151,9 +151,19 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
 };
 
-export const WEAPON_ORDER: readonly WeaponId[] = [
-  'spark', 'hammer', 'hornet', 'scatter', 'lancer', 'viper', 'buzz', 'blitz', 'longshot', 'falcon', 'breacher',
+/**
+ * 무기 순서(구매 창·연습 무기 선택·컬렉션): 종류별로 묶고 그 안에서는 값싼 것부터(§E-2 E2-10).
+ * 권총(보조 무기 전부, 권총 샷건 포함) → 기관단총 → 산탄총 → 소총 → 저격총
+ */
+export const WEAPON_GROUPS: readonly { id: string; name: string; items: readonly WeaponId[] }[] = [
+  { id: 'pistol', name: '권총', items: ['spark', 'scatter', 'hornet', 'hammer'] },
+  { id: 'smg', name: '기관단총', items: ['buzz', 'blitz'] },
+  { id: 'shotgun', name: '산탄총', items: ['breacher'] },
+  { id: 'rifle', name: '소총', items: ['lancer', 'viper'] },
+  { id: 'sniper', name: '저격총', items: ['falcon', 'longshot'] },
 ];
+
+export const WEAPON_ORDER: readonly WeaponId[] = WEAPON_GROUPS.flatMap((g) => g.items);
 
 /** 부위 배율(칼은 적용하지 않는다) */
 export const ZONE_MULTIPLIER = { head: 4, body: 1, leg: 0.75 } as const;

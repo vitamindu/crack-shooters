@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WEAPONS, WEAPON_ORDER, damageAt, recoilOffset } from '../../../src/data/weapons';
+import { WEAPONS, WEAPON_GROUPS, WEAPON_ORDER, damageAt, recoilOffset } from '../../../src/data/weapons';
 import { SHOP_ITEMS, WEAPON_PRICE } from '../../../src/data/economy';
 import { createPlayer } from '../../../src/game/player';
 import {
@@ -274,5 +274,21 @@ describe('새 무기 4종(§E-1, v0.8.5)', () => {
   it('가격과 상점 목록', () => {
     expect([WEAPON_PRICE.scatter, WEAPON_PRICE.hornet, WEAPON_PRICE.falcon, WEAPON_PRICE.blitz]).toEqual([300, 450, 1000, 1700]);
     for (const id of WEAPON_ORDER) expect(SHOP_ITEMS).toContain(id);
+  });
+});
+
+describe('무기 순서(§E-2 E2-10): 종류별, 그 안은 값싼 것부터', () => {
+  it('권총(보조 전부) → 기관단총 → 산탄총 → 소총 → 저격총', () => {
+    expect(WEAPON_GROUPS.map((g) => g.name)).toEqual(['권총', '기관단총', '산탄총', '소총', '저격총']);
+    for (const id of WEAPON_GROUPS[0]!.items) expect(WEAPONS[id].slot).toBe('secondary');
+    for (const g of WEAPON_GROUPS.slice(1)) for (const id of g.items) expect(WEAPONS[id]).toMatchObject({ slot: 'primary', cls: g.id });
+  });
+  it('줄마다 가격이 오르고, 칼 빼고 모든 무기가 한 번씩', () => {
+    for (const g of WEAPON_GROUPS) {
+      const prices = g.items.map((id) => WEAPON_PRICE[id as Exclude<typeof id, 'knife'>]);
+      expect(prices).toEqual([...prices].sort((a, b) => a - b));
+    }
+    const all = (Object.keys(WEAPONS) as (keyof typeof WEAPONS)[]).filter((id) => id !== 'knife');
+    expect([...WEAPON_ORDER].sort()).toEqual(all.sort());
   });
 });
