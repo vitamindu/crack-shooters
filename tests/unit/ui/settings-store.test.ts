@@ -48,4 +48,13 @@ describe('설정 저장 (F2-1)', () => {
     expect(p.y).toBeCloseTo(72 * 1.6);
     expect(sanitize({ buttons: { fire: { x: 'a', y: 1 }, jump: { x: 600, y: 400, scale: 0.1 } } }).buttons).toEqual({ jump: { x: 600, y: 400, scale: 0.6 } });
   });
+
+  it('적 테두리 색(F2-12): 기본 빨강, 빨강·노랑·보라만 받고 저장된다', () => {
+    expect(DEFAULT_SETTINGS.enemyOutline).toBe('red');
+    expect(sanitize({ enemyOutline: 'blue' }).enemyOutline).toBe('red');
+    expect(sanitize({ enemyOutline: 'purple' }).enemyOutline).toBe('purple');
+    const m = memory();
+    new SettingsStore(m).set({ enemyOutline: 'yellow' });
+    expect(new SettingsStore(m).value.enemyOutline).toBe('yellow');
+  });
 });

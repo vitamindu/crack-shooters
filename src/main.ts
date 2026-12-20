@@ -830,6 +830,7 @@ settings.subscribe((s) => {
   controls.applyLayout(s.buttons);
   gyro.setEnabled(s.gyro);
   hud.setCrosshairStyle(s.crosshair);
+  botsView.setEnemyOutline(s.enemyOutline);
   sound.setVolume(s.volume / 100);
   fpsLabel.classList.toggle('hidden', !s.showFps);
   applyGraphics();

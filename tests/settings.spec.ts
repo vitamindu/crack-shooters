@@ -35,6 +35,11 @@ test('설정: 감도·조준선·소리를 바꾸면 바로 적용되고 다시 
   await page.locator('.set-tab[data-tab="graphics"]').tap();
   await page.locator('.set-row[data-key="showFps"] .set-switch').tap();
   await expect(page.locator('#hud-fps')).toHaveClass(/hidden/);
+  // 적 테두리 색(F2-12)
+  await page.locator('.set-row[data-key="enemyOutline"] .set-chip[data-value="purple"]').tap();
+  await expect(page.locator('.set-row[data-key="enemyOutline"] .set-chip[data-value="purple"]')).toHaveClass(/on/);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cs.settings.v1') ?? '{}').enemyOutline)).toBe('purple');
+  await page.screenshot({ path: 'test-results/settings-graphics.png' });
   await page.locator('.set-close').tap();
   await expect(page.locator('#settings')).toBeHidden();
 

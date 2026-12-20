@@ -4,7 +4,7 @@
  */
 import { BUTTONS, type ButtonId } from '../data/controls';
 import {
-  CROSSHAIR_COLORS, DEFAULT_CROSSHAIR, DEFAULT_SETTINGS, RANGE,
+  CROSSHAIR_COLORS, DEFAULT_CROSSHAIR, ENEMY_OUTLINE_COLORS, DEFAULT_SETTINGS, RANGE,
   type ButtonPlace, type CrosshairSettings, type GraphicsQuality, type Settings,
 } from '../data/settings';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from '../config';
@@ -66,6 +66,7 @@ export function sanitize(raw: unknown): Settings {
     aimAssist: bool(v.aimAssist, d.aimAssist),
     crosshair: crosshairFrom(v.crosshair),
     graphics,
+    enemyOutline: ENEMY_OUTLINE_COLORS.some((x) => x.id === v.enemyOutline) ? v.enemyOutline! : d.enemyOutline,
     showFps: bool(v.showFps, d.showFps),
     volume: Math.round(num(v.volume, RANGE.volume, d.volume)),
     buttons: buttonsFrom(v.buttons),

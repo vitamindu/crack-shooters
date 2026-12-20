@@ -14,6 +14,14 @@ export const CROSSHAIR_COLORS = [
 ] as const;
 export type CrosshairColor = (typeof CROSSHAIR_COLORS)[number]['id'];
 
+/** 적 테두리 빛 색(F2-12): 캐릭터는 양 팀 겉모습이 같고 적만 이 색 테두리로 구분한다 */
+export const ENEMY_OUTLINE_COLORS = [
+  { id: 'red', name: '빨강', hex: '#ff2d2d' },
+  { id: 'yellow', name: '노랑', hex: '#ffd400' },
+  { id: 'purple', name: '보라', hex: '#b04dff' },
+] as const;
+export type EnemyOutline = (typeof ENEMY_OUTLINE_COLORS)[number]['id'];
+
 export interface CrosshairSettings {
   color: CrosshairColor;
   /** 선 길이·두께·가운데 간격(설계 px) */
@@ -45,6 +53,7 @@ export interface Settings {
   aimAssist: boolean;
   crosshair: CrosshairSettings;
   graphics: GraphicsQuality;
+  enemyOutline: EnemyOutline;
   showFps: boolean;
   /** 0~100 */
   volume: number;
@@ -77,6 +86,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aimAssist: true,
   crosshair: DEFAULT_CROSSHAIR,
   graphics: 'auto',
+  enemyOutline: 'red',
   showFps: true,
   volume: 60,
   buttons: {},

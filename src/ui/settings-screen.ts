@@ -2,7 +2,7 @@
  * 설정 화면(§F-2): 조작 · 조준선 · 그래픽 · 소리 · 버튼 배치 탭. 바꾸면 바로 저장·적용된다.
  * 메뉴와 경기 중(톱니 버튼) 모두에서 연다. 설계 좌표 1280×800 루트 위에 그린다.
  */
-import { CROSSHAIR_COLORS, DEFAULT_CROSSHAIR, DEFAULT_SETTINGS, RANGE, type GraphicsQuality, type Settings } from '../data/settings';
+import { CROSSHAIR_COLORS, DEFAULT_CROSSHAIR, ENEMY_OUTLINE_COLORS, DEFAULT_SETTINGS, RANGE, type GraphicsQuality, type Settings } from '../data/settings';
 import { Crosshair } from './crosshair';
 import type { SettingsStore } from './settings-store';
 
@@ -230,8 +230,10 @@ export class SettingsScreen {
     ];
     this.choices(col, 'graphics', '그래픽 품질', q, (s) => s.graphics, (v) => st.set({ graphics: v }));
     div(col, 'set-note', '자동: 높음으로 시작해 끊기면 해상도를 낮춥니다. 낮음: 해상도·그림자를 줄여 더 부드럽게. 계단 현상 보정은 게임을 다시 켜야 바뀝니다.');
+    const outline = ENEMY_OUTLINE_COLORS.map((c) => ({ id: c.id, name: c.name, color: c.hex }));
+    this.choices(col, 'enemyOutline', '적 테두리 색', outline, (s) => s.enemyOutline, (v) => st.set({ enemyOutline: v }));
     this.toggle(col, 'showFps', 'FPS 표시', (s) => s.showFps, (v) => st.set({ showFps: v }));
-    this.resetButton(col, '이 탭 기본값으로', () => st.set({ graphics: DEFAULT_SETTINGS.graphics, showFps: DEFAULT_SETTINGS.showFps }));
+    this.resetButton(col, '이 탭 기본값으로', () => st.set({ graphics: DEFAULT_SETTINGS.graphics, enemyOutline: DEFAULT_SETTINGS.enemyOutline, showFps: DEFAULT_SETTINGS.showFps }));
   }
 
   private buildSound(): void {

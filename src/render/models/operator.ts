@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { HITBOX } from '../../data/hitbox';
+import type { EnemyOutline } from '../../data/settings';
 
 export type Team = 'us' | 'them';
 export type RigMaterial = THREE.MeshLambertMaterial | THREE.MeshStandardMaterial;
@@ -478,7 +479,7 @@ export function setHitFlash(mats: readonly RigMaterial[], on: boolean): void {
 
 // ── 적 테두리 빛 ─────────────────────────────────────────────
 
-export type OutlineColor = 'red' | 'yellow' | 'purple';
+export type OutlineColor = EnemyOutline;
 export const OUTLINE_COLORS: readonly OutlineColor[] = ['red', 'yellow', 'purple'];
 export const OUTLINE_HEX: Readonly<Record<OutlineColor, number>> = { red: 0xff2d2d, yellow: 0xffd400, purple: 0xb04dff };
 /** 테두리 두께(화면 높이 절반에 대한 비율: 거리·줌과 상관없이 같은 굵기). 높이 800px에서 0.003 ≈ 1.2px */
