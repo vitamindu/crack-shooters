@@ -1,23 +1,146 @@
 /**
- * 세 번째 경기 맵 SHADE(셰이드), 약 76×64m.
- * 수직 고저차(2층 A·B 타워/래프터)와 좁은 중앙(미드 메일·미드 벤트)이 핵심인 도심 폭파 맵.
- * 좌측(서쪽)은 세이지 그린 구도심 상가와 B 지점, 중앙은 코랄 핑크 고층 빌딩 랜드마크,
+ * 세 번째 경기 맵 SHADE(셰이드), 76×76m.
+ * 수직 고저차(2층 A·B 타워/래프터), 좁은 중앙(미드 하단·상단·메일·벤트), A 하수구, A 램프,
+ * B 차고, B 링크, A 스크린으로 구성된 정밀 구획 도심 폭파 맵.
+ * 좌측(서쪽)은 세이지 그린 구도심 상가와 B 지점, 중앙은 코랄 핑크 고층 빌딩,
  * 우측(동쪽)은 화이트 미래형 모던 타워와 A 지점으로 대비를 이룬다.
  * 공격 스폰은 남쪽(+Z), 수비 스폰은 북쪽(-Z).
  *
- *   북(-Z)  B 뒷공간 ─ B 골목 ──── [수비 스폰] ──── A 스크린 ─ A 뒷공간
- *           [ B 지점 ] [B 타워 2층] [코랄 빌딩] [A 타워 2층] [ A 지점 ]
- *           B 차고    │ 세이지 상가 │ 미드 상단 │  A 램프   │ A 메인
- *           B 로비    ── B 링크 ──  미드 하단  ── A 하수구 ── A 로비
- *   남(+Z)                        [공격 스폰]
- *
- * 좌표: 미터, y 위. 박스는 땅(y=0)부터 쌓은 솔리드 덩어리만 사용해 낮은 천장이 생기지 않게 한다.
+ * 2m 격자의 통로(WALKABLE) 여집합을 솔리드 건물 박스로 자동 병합해
+ * 좁은 틈(<1m)과 낮은 천장(<2m)이 원천적으로 생기지 않는다.
  */
-import { box, type MapBox, type MapData, type NavNode, type SiteId, type Spawn } from '../../game/map';
+import { box, type MapBox, type MapData, type MaterialKey, type NavNode, type SiteId, type Spawn } from '../../game/map';
 
-const WALL_H = 10;
-/** 2층 타워·래프터 높이(8단 × 0.3m = 2.4m, 수평 길이 2.8m) */
-const TOWER_H = 2.4;
+const MIN_X = -38;
+const MAX_X = 38;
+const MIN_Z = -38;
+const MAX_Z = 38;
+const CELL = 2;
+const COLS = (MAX_X - MIN_X) / CELL;
+const ROWS = (MAX_Z - MIN_Z) / CELL;
+
+/** 2층 타워·래프터 높이(7단 × 0.3m = 2.1m, 수평 길이 2.1m — 2m 격자와 깔끔히 맞물림) */
+const TOWER_H = 2.1;
+
+type Rect = readonly [number, number, number, number]; // [x0, z0, x1, z1]
+
+/** 걸어다닐 수 있는 구역(참고 탑뷰 1:1 대응, 2m 격자 정렬) */
+const WALKABLE: readonly Rect[] = [
+  // ── 북쪽 수비 스폰 & 회전 통로
+  [-6, -36, 4, -18],       // 수비 스폰 돌출부
+  [4, -26, 14, -22],       // 수비 스폰 → A 스크린 연결
+  [14, -30, 30, -24],      // A 스크린
+  [20, -24, 26, -14],      // A 스크린 → A 지점 목
+  [26, -22, 34, -18],      // A 뒷공간
+  [-28, -26, -16, -22],    // B 골목 상단
+  [-26, -22, -22, -16],    // B 골목 → B 지점 세로
+  [-20, -22, -6, -18],     // B 골목 → 수비 스폰 연결
+
+  // ── B 지점(가운데 x:-30..-24, z:-12..-8은 중앙 대형 필러)
+  [-36, -22, -30, -4],     // B 뒷공간 + B 서쪽
+  [-30, -18, -20, -12],    // B 지점 북쪽(설치 구역)
+  [-24, -12, -20, -8],     // B 지점 동쪽(래프터 앞)
+  [-30, -8, -20, -4],      // B 지점 남쪽(차고 출구)
+
+  // ── B 계단 · B 래프터 · B 타워(2층)
+  [-14, -18, -10, -12],    // B 계단
+  [-20, -12, -14, -6],     // B 래프터
+  [-16, -12, -10, 4],      // B 타워(남쪽 돌출)
+
+  // ── 미드 벤트 · A 타워(2층) · A 래프터 · A 지점
+  [-4, -10, 6, -4],        // 미드 벤트 하단
+  [4, -14, 10, -8],        // 미드 벤트 상단(→ A 타워)
+  [8, -22, 14, -18],       // A 타워 북쪽 연결(수비)
+  [8, -20, 20, -12],       // A 타워 본체
+  [16, -14, 24, -10],      // A 래프터
+  [20, -18, 36, -6],       // A 지점 본체
+  [18, -10, 24, -4],       // A 지점 남서(A 메인 출구)
+
+  // ── 중단: B 차고 · 미드 메일 · 미드 상단 · A 램프 · A 메인
+  [-36, -4, -30, 4],       // B 차고 출구 목
+  [-36, 2, -22, 10],       // B 차고 본체
+  [-26, 10, -22, 14],      // B 차고 → B 로비 목
+  [-10, -4, -4, 0],        // 미드 메일(B 타워 ↔ 미드 상단)
+  [-6, -4, 2, 6],          // 미드 상단
+  [10, -12, 16, 4],        // A 램프 세로(→ A 타워 남쪽)
+  [14, 0, 22, 4],          // A 램프 → A 메인 연결
+  [20, -4, 26, 4],         // A 메인 북쪽
+  [18, 2, 32, 8],          // A 메인 광장
+  [26, 8, 32, 14],         // A 메인 → A 로비 목
+
+  // ── 하단: B 로비 · B 링크 · 미드 하단 · A 하수구 · A 로비 · 공격 스폰
+  [-8, 6, 2, 16],          // 미드 하단 본체
+  [-14, 10, -8, 16],       // 미드 하단 서쪽
+  [-18, 10, -12, 20],      // B 링크
+  [-28, 14, -18, 26],      // B 로비
+  [-24, 24, -8, 28],       // B 로비 → 공격 스폰
+  [2, 10, 10, 14],         // 미드 하단 → A 하수구
+  [6, 10, 10, 18],         // A 하수구 서쪽 세로
+  [8, 14, 24, 18],         // A 하수구 가로
+  [20, 12, 26, 18],        // A 하수구 → A 로비
+  [24, 14, 34, 24],        // A 로비
+  [8, 20, 28, 26],         // A 로비 → 공격 스폰
+  [-18, 24, 14, 28],       // 공격 스폰 상단 가로 연결
+  [-8, 28, 4, 36],         // 공격 스폰 남쪽 돌출부
+];
+
+/** WALKABLE 여집합을 구역별 테마 재질의 최소 개수 솔리드 건물 박스로 병합 생성한다 */
+function buildSolidWalls(): MapBox[] {
+  const open: boolean[][] = Array.from({ length: ROWS }, () => Array<boolean>(COLS).fill(false));
+  for (const [x0, z0, x1, z1] of WALKABLE) {
+    const c0 = Math.max(0, Math.floor((x0 - MIN_X) / CELL));
+    const c1 = Math.min(COLS, Math.ceil((x1 - MIN_X) / CELL));
+    const r0 = Math.max(0, Math.floor((z0 - MIN_Z) / CELL));
+    const r1 = Math.min(ROWS, Math.ceil((z1 - MIN_Z) / CELL));
+    for (let r = r0; r < r1; r++) {
+      for (let c = c0; c < c1; c++) open[r]![c] = true;
+    }
+  }
+
+  const matAt = (c: number, r: number): { mat: MaterialKey; h: number } => {
+    const cx = MIN_X + (c + 0.5) * CELL;
+    const cz = MIN_Z + (r + 0.5) * CELL;
+    // B 지점 중앙 대형 필러(낮은 구조물 느낌 4.5m)
+    if (cx > -30 && cx < -24 && cz > -12 && cz < -8) return { mat: 'shadeSage', h: 4.5 };
+    if (cx < -10) return { mat: 'shadeSage', h: 7.5 };
+    if (cx <= 10) return { mat: 'shadeCoral', h: cz < 0 ? 11 : 8.5 };
+    return { mat: 'shadeTower', h: 8.5 };
+  };
+
+  // 2D 그리드 탐욕 병합(같은 재질·높이끼리 최대 직사각형으로 합침)
+  const used: boolean[][] = Array.from({ length: ROWS }, () => Array<boolean>(COLS).fill(false));
+  const out: MapBox[] = [];
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (open[r]![c] || used[r]![c]) continue;
+      const spec = matAt(c, r);
+      let w = 1;
+      while (c + w < COLS && !open[r]![c + w] && !used[r]![c + w]) {
+        const s = matAt(c + w, r);
+        if (s.mat !== spec.mat || s.h !== spec.h) break;
+        w++;
+      }
+      let h = 1;
+      outer: while (r + h < ROWS) {
+        for (let k = 0; k < w; k++) {
+          if (open[r + h]![c + k] || used[r + h]![c + k]) break outer;
+          const s = matAt(c + k, r + h);
+          if (s.mat !== spec.mat || s.h !== spec.h) break outer;
+        }
+        h++;
+      }
+      for (let dr = 0; dr < h; dr++) {
+        for (let dc = 0; dc < w; dc++) used[r + dr]![c + dc] = true;
+      }
+      out.push(box(
+        MIN_X + c * CELL, 0, MIN_Z + r * CELL,
+        MIN_X + (c + w) * CELL, spec.h, MIN_Z + (r + h) * CELL,
+        spec.mat,
+      ));
+    }
+  }
+  return out;
+}
 
 /** 계단: 낮은 쪽 끝(start)에서 dir 방향으로 count단 올라간다. 단마다 땅부터 채운 박스 */
 function stairs(
@@ -34,17 +157,14 @@ function stairs(
   return out;
 }
 
-/** 1.4m 상자(낮은 엄폐) */
 function crate(x: number, z: number): MapBox {
   return box(x, 0, z, x + 1.4, 1.3, z + 1.4, 'crate');
 }
 
-/** 웨이포인트. area가 있으면 수비가 지키는 자리이고 yaw 방향을 본다 */
 function n(id: string, x: number, y: number, z: number, area?: SiteId | 'mid', yaw = 0): NavNode {
   return area ? { id, pos: [x, y, z], hold: { area, yaw } } : { id, pos: [x, y, z] };
 }
 
-/** (x0, z0)에서 (x1, z1)을 보는 yaw */
 function face(x0: number, z0: number, x1: number, z1: number): number {
   return Math.atan2(-(x1 - x0), -(z1 - z0));
 }
@@ -53,61 +173,39 @@ function row(xs: number[], z: number, yaw: number): Spawn[] {
   return xs.map((x) => ({ pos: [x, 0, z] as const, yaw }));
 }
 
-const ATTACK_SPAWNS = row([-4, -2, 0, 2, 4], 28, 0);
-const DEFEND_SPAWNS = row([-4, -2, 0, 2, 4], -28, Math.PI);
+const ATTACK_SPAWNS = row([-6, -4, -2, 0, 2], 33, 0);
+const DEFEND_SPAWNS = row([-4, -2, 0, 2, -2], -31, Math.PI).map((s, i) => (i === 4 ? { pos: [0, 0, -29] as const, yaw: Math.PI } : s));
 
 export const SHADE_MAP: MapData = {
   id: 'shade',
   name: 'SHADE',
   boxes: [
-    // 바닥과 외벽
-    box(-38, -0.5, -32, 38, 0, 32, 'shadeRoad'),
-    box(-38.5, 0, -32.5, 38.5, WALL_H, -32, 'concrete'),
-    box(-38.5, 0, 32, 38.5, WALL_H, 32.5, 'concrete'),
-    box(-38.5, 0, -32, -38, WALL_H, 32, 'shadeSage'),
-    box(38, 0, -32, 38.5, WALL_H, 32, 'shadeTower'),
+    // 바닥
+    box(MIN_X, -0.5, MIN_Z, MAX_X, 0, MAX_Z, 'shadeRoad'),
 
-    // ── 핵심 구역 분리 건물 블록
-    // 북중앙 코랄 핑크 고층 빌딩(상징 랜드마크)
-    box(-10, 0, -24, 10, 12, -13, 'shadeCoral'),
-    // 서쪽 구도심 세이지 상가 블록(B 차고 ↔ 미드 분리)
-    box(-26, 0, -8, -14, 7.5, 12, 'shadeSage'),
-    // B 차고 남서쪽 돌출 벽(차고 진입로 폭 6m 확보: x -32..-26)
-    box(-38, 0, -10, -32, 7.5, -4, 'shadeSage'),
-    // 동쪽 미래형 화이트 타워 블록(미드 ↔ A 램프 ↔ A 메인 분리)
-    box(6, 0, -4, 12, 8.5, 12, 'shadeTower'),
-    box(20, 0, -4, 26, 8.5, 12, 'shadeTower'),
-    // 남서·남동 외곽 로비 블록(공격 스폰 양옆)
-    box(-38, 0, 22, -20, 7, 32, 'shadeSage'),
-    box(20, 0, 22, 38, 7, 32, 'shadeTower'),
-    // A 하수구 남쪽 벽(A 하수구 통로 z: 12..18 확보)
-    box(10, 0, 18, 22, 6, 22, 'concrete'),
+    // 참고 탑뷰 1:1 외곽·내부 솔리드 건물 벽
+    ...buildSolidWalls(),
 
-    // ── B 타워 · B 래프터 (2층 2.4m) + 계단 3곳(북쪽 B 계단, 동쪽 미드 메일, 서쪽 B 지점)
-    box(-22, 0, -20, -14, TOWER_H, -8, 'roof'),
-    ...stairs('z', -22.8, 1, -18, -14, 8, 0.3, 0.35),
-    ...stairs('x', -11.2, -1, -13, -9, 8, 0.3, 0.35),
-    ...stairs('x', -24.8, 1, -14, -11, 8, 0.3, 0.35),
+    // ── B 타워 · B 래프터 (2층 2.1m) + 3방향 계단(B 계단, 미드 메일, B 지점)
+    box(-16, 0, -12, -10, TOWER_H, 4, 'roof'),           // B 타워
+    box(-20, 0, -12, -16, TOWER_H, -6, 'roof'),          // B 래프터
+    ...stairs('z', -14.1, 1, -14, -10, 7, 0.3, 0.3),     // B 계단 (북 → B 타워)
+    ...stairs('x', -7.9, -1, -4, 0, 7, 0.3, 0.3),        // 미드 메일 계단 (동 → B 타워)
+    ...stairs('x', -22.1, 1, -12, -8, 7, 0.3, 0.3),      // B 지점 → B 래프터 계단
 
-    // ── A 타워 · A 래프터 (2층 2.4m) + 계단 3곳(북쪽 A 스크린, 서쪽 미드 벤트, 남쪽 A 램프)
-    box(12, 0, -20, 22, TOWER_H, -10, 'roof'),
-    ...stairs('z', -22.8, 1, 14, 18, 8, 0.3, 0.35),
-    ...stairs('x', 9.2, 1, -13, -10, 8, 0.3, 0.35),
-    ...stairs('z', -7.2, -1, 14, 18, 8, 0.3, 0.35),
+    // ── A 타워 · A 래프터 (2층 2.1m) + 3방향 계단(수비 북쪽, 미드 벤트, A 램프)
+    box(10, 0, -18, 20, TOWER_H, -12, 'roof'),           // A 타워 본체
+    box(16, 0, -12, 22, TOWER_H, -10, 'roof'),           // A 래프터 발코니
+    ...stairs('z', -20.1, 1, 10, 14, 7, 0.3, 0.3),       // A 타워 북쪽 계단(수비)
+    ...stairs('x', 7.9, 1, -14, -10, 7, 0.3, 0.3),       // 미드 벤트 계단(서 → A 타워)
+    ...stairs('z', -9.9, -1, 12, 16, 7, 0.3, 0.3),       // A 램프 계단(남 → A 타워)
 
-    // ── B 지점 & B 차고 엄폐물
-    box(-32, 0, -19, -28, 2.6, -15, 'shadeSage'),
-    crate(-36, -23),
-    crate(-31, 2),
-
-    // ── A 지점 & A 메인 엄폐물
-    box(29, 0, -18, 33, 2.6, -14, 'shadeTower'),
-    crate(25, -11),
-    crate(31, 2),
-
-    // ── 미드 엄폐물
-    crate(-6, 6),
-    box(-4, 0, -6, -1.5, 1.5, -4, 'concrete'),
+    // ── 지점·교전 엄폐물(주변 벽과 ≥1.5m 여유 확보)
+    crate(-29, -17),     // B 지점 북서 상자
+    crate(-34, 5),       // B 차고 엄폐 상자
+    crate(-4, 14.6),     // 미드 하단 상자(남쪽 벽 밀착)
+    crate(29, -13),      // A 지점 중앙 상자
+    crate(24, 4),        // A 메인 상자
   ],
   ladders: [],
   spawns: ATTACK_SPAWNS,
@@ -116,128 +214,159 @@ export const SHADE_MAP: MapData = {
     spawns: { attack: ATTACK_SPAWNS, defend: DEFEND_SPAWNS },
     barriers: {
       attack: [
-        box(-38, 0, 12, -26, 4, 12.2, 'metal'),
-        box(-14, 0, 12, 6, 4, 12.2, 'metal'),
-        box(12, 0, 12, 38, 4, 12.2, 'metal'),
+        box(-28, 0, 14, -22, 4, 14.2, 'metal'),   // B 로비 → B 차고
+        box(-14, 0, 10, -13.8, 4, 16, 'metal'),   // B 링크 → 미드 하단
+        box(6, 0, 10, 6.2, 4, 14, 'metal'),       // A 하수구 → 미드 하단
+        box(26, 0, 14, 32, 4, 14.2, 'metal'),     // A 로비 → A 메인
       ],
       defend: [
-        box(-32, 0, -10, -26, 4, -9.8, 'metal'),
-        box(-14, 0, -13, -10, 4, -12.8, 'metal'),
-        box(6, 0, -13, 12, 4, -12.8, 'metal'),
-        box(26, 0, -8, 38, 4, -7.8, 'metal'),
+        box(-36, 0, -4, -30, 4, -3.8, 'metal'),   // B 차고 출구
+        box(-10, 0, -4, -9.8, 4, 0, 'metal'),     // 미드 메일 입구
+        box(-4, 0, -4, 2, 4, -3.8, 'metal'),      // 미드 벤트 입구
+        box(10, 0, -8, 16, 4, -7.8, 'metal'),     // A 램프 상단
+        box(20, 0, -6, 26, 4, -5.8, 'metal'),     // A 메인 출구
       ],
     },
     sites: [
-      { id: 'A', zone: { min: [23, -0.5, -23], max: [37, 2.5, -9] }, plant: [27, 0, -16] },
-      { id: 'B', zone: { min: [-37, -0.5, -23], max: [-24, 2.5, -11] }, plant: [-30, 0, -13] },
+      { id: 'A', zone: { min: [22, -0.5, -18], max: [36, 2.5, -6] }, plant: [28, 0, -15] },
+      { id: 'B', zone: { min: [-34, -0.5, -18], max: [-21, 2.5, -12] }, plant: [-26, 0, -15] },
     ],
     lanes: { A: 'a_main', B: 'b_garage' },
     mid: 'mid_top',
     nav: {
       nodes: [
         // 공격 스폰 & 로비
-        n('atk_spawn', 0, 0, 27),
-        n('b_lobby', -28, 0, 17),
-        n('b_link', -14, 0, 17),
-        n('mid_bot', -2, 0, 15),
-        n('a_sewer', 16, 0, 15),
-        n('a_lobby', 30, 0, 17),
+        n('atk_spawn', -2, 0, 31),
+        n('atk_hub', -2, 0, 26),
+        n('b_lobby_s', -20, 0, 26),
+        n('b_lobby_n', -24, 0, 16),
+        n('b_link', -15, 0, 14),
+        n('mid_bot_w', -10, 0, 13),
+        n('mid_bot', -1, 0, 11),
+        n('a_sewer_w', 8, 0, 12),
+        n('a_sewer_mid', 8, 0, 16),
+        n('a_sewer_e', 22, 0, 16),
+        n('a_lobby', 29, 0, 19),
+        n('a_lobby_s', 22, 0, 23),
+        n('a_spawn_link', 10, 0, 25),
 
-        // B 라인 (차고 → B 지점 → B 뒷공간 → B 골목)
-        n('b_garage', -34, 0, 2),
-        n('b_choke', -29, 0, -7),
-        n('b_site_s', -30, 0, -13, 'B', face(-30, -13, -29, -7)),
-        n('b_site_w', -35, 0, -17, 'B', face(-35, -17, -29, -7)),
-        n('b_site_e', -26, 0, -17, 'B', face(-26, -17, -29, -7)),
-        n('b_back', -30, 0, -27),
-        n('b_alley', -16, 0, -27),
+        // B 차고 → B 지점 → B 뒷공간 → B 골목
+        n('b_garage_e', -24, 0, 6),
+        n('b_garage', -32, 0, 3),
+        n('b_choke', -33, 0, -5),
+        n('b_site_s', -26, 0, -6, 'B', face(-26, -6, -33, -5)),
+        n('b_site_w', -33, 0, -15, 'B', face(-33, -15, -33, -5)),
+        n('b_site_n', -26, 0, -15, 'B', face(-26, -15, -33, -5)),
+        n('b_site_e', -23, 0, -10, 'B', face(-23, -10, -33, -5)),
+        n('b_alley_s', -24, 0, -20),
+        n('b_alley_n', -24, 0, -24),
+        n('b_alley_ne', -18, 0, -24),
+        n('b_alley_e', -18, 0, -20),
 
-        // B 타워(2층 2.4m) & 계단 입구
-        n('b_stairs_bot', -16, 0, -24),
-        n('b_tower_n', -16, TOWER_H, -17, 'B', face(-16, -17, -30, -13)),
-        n('b_tower_s', -16, TOWER_H, -11, 'mid', face(-16, -11, -2, -9)),
-        n('b_rafter_w', -20, TOWER_H, -12.5, 'B', face(-20, -12.5, -30, -13)),
-        n('b_site_ramp', -26, 0, -12.5),
+        // B 계단 · B 타워 · B 래프터 (2층 2.1m)
+        n('b_stairs_bot', -12, 0, -16),
+        n('b_tower_n', -13, TOWER_H, -10, 'B', face(-13, -10, -26, -15)),
+        n('b_tower_s', -13, TOWER_H, -2, 'mid', face(-13, -2, -2, -2)),
+        n('b_rafter', -18, TOWER_H, -10, 'B', face(-18, -10, -26, -15)),
 
-        // 미드 (하단 → 상단 → 메일/벤트)
-        n('mid_center', 0, 0, 3),
-        n('mid_top', 0, 0, -9, 'mid', face(0, -9, 0, 3)),
-        n('mid_mail', -9.5, 0, -11),
-        n('mid_vent', 7.5, 0, -11.5),
+        // 미드 (상단 · 메일 · 벤트)
+        n('mid_top', -2, 0, 1, 'mid', face(-2, 1, -1, 11)),
+        n('mid_mail', -6, 0, -2),
+        n('mid_vent_s', 0, 0, -7, 'mid', face(0, -7, -2, 1)),
+        n('mid_vent_n', 6, 0, -12),
 
-        // A 타워(2층 2.4m) & A 램프
-        n('a_ramp_bot', 16, 0, 3),
-        n('a_ramp_mid', 16, 0, -5),
-        n('a_tower_s', 16, TOWER_H, -11.5, 'A', face(16, -11.5, 29, -12)),
-        n('a_tower_n', 16, TOWER_H, -18, 'A', face(16, -18, 29, -12)),
-        n('a_stairs_bot', 16, 0, -24),
+        // A 램프 · A 타워(2층 2.1m) · A 래프터
+        n('a_ramp_s', 14, 0, 2),
+        n('a_ramp_n', 14, 0, -8),
+        n('a_tower_c', 14, TOWER_H, -14, 'A', face(14, -14, 28, -15)),
+        n('a_rafter', 19, TOWER_H, -11, 'A', face(19, -11, 28, -15)),
+        n('a_tower_n_bot', 12, 0, -21),
 
-        // A 라인 (A 메인 → A 지점 → A 뒷공간 → A 스크린)
-        n('a_main', 34, 0, 2),
-        n('a_choke', 32, 0, -6),
-        n('a_site_w', 27, 0, -16, 'A', face(27, -16, 32, -6)),
-        n('a_site_s', 31, 0, -11, 'A', face(31, -11, 32, -6)),
-        n('a_site_e', 35, 0, -16, 'A', face(35, -16, 32, -6)),
-        n('a_back', 31, 0, -27),
-        n('a_screens', 16, 0, -27),
-
-        // 수비 스폰
-        n('def_spawn', 0, 0, -28),
+        // A 메인 → A 지점 → A 뒷공간 → A 스크린
+        n('a_main_s', 29, 0, 11),
+        n('a_main', 28, 0, 5),
+        n('a_main_w', 22, 0, 2),
+        n('a_choke', 23, 0, -5),
+        n('a_site_s', 25, 0, -8, 'A', face(25, -8, 23, -5)),
+        n('a_site_c', 28, 0, -15, 'A', face(28, -15, 23, -5)),
+        n('a_site_e', 33, 0, -12, 'A', face(33, -12, 23, -5)),
+        n('a_back', 29, 0, -20),
+        n('a_ct', 23, 0, -20),
+        n('a_screens', 22, 0, -27),
+        n('a_screens_w', 15, 0, -25),
+        n('def_link_e', 8, 0, -24),
+        n('def_spawn', -1, 0, -24),
       ],
       links: [
-        // 공격 스폰 & 로비 연결
-        ['atk_spawn', 'b_link'],
-        ['atk_spawn', 'mid_bot'],
-        ['b_link', 'b_lobby'],
-        ['b_link', 'mid_bot'],
-        ['mid_bot', 'a_sewer'],
-        ['a_sewer', 'a_lobby'],
+        // 공격 스폰 & 로비
+        ['atk_spawn', 'atk_hub'],
+        ['atk_hub', 'b_lobby_s'],
+        ['atk_hub', 'a_spawn_link'],
+        ['b_lobby_s', 'b_lobby_n'],
+        ['b_lobby_n', 'b_link'],
+        ['b_link', 'mid_bot_w'],
+        ['mid_bot_w', 'mid_bot'],
+        ['mid_bot', 'a_sewer_w'],
+        ['a_sewer_w', 'a_sewer_mid'],
+        ['a_sewer_mid', 'a_sewer_e'],
+        ['a_sewer_e', 'a_lobby'],
+        ['a_lobby', 'a_lobby_s'],
+        ['a_lobby_s', 'a_spawn_link'],
 
-        // B 메인 라인
-        ['b_lobby', 'b_garage'],
+        // B 라인
+        ['b_lobby_n', 'b_garage_e'],
+        ['b_garage_e', 'b_garage'],
         ['b_garage', 'b_choke'],
         ['b_choke', 'b_site_s'],
-        ['b_site_s', 'b_site_w'],
+        ['b_choke', 'b_site_w'],
         ['b_site_s', 'b_site_e'],
-        ['b_site_s', 'b_site_ramp'],
-        ['b_site_w', 'b_back'],
-        ['b_site_e', 'b_back'],
-        ['b_back', 'b_alley'],
-        ['b_alley', 'def_spawn'],
+        ['b_site_w', 'b_site_n'],
+        ['b_site_n', 'b_site_e'],
+        ['b_site_n', 'b_alley_s'],
+        ['b_alley_s', 'b_alley_n'],
+        ['b_alley_n', 'b_alley_ne'],
+        ['b_alley_ne', 'b_alley_e'],
+        ['b_alley_e', 'def_spawn'],
 
-        // B 타워(2층) 계단 연결 3방향
-        ['b_alley', 'b_stairs_bot'],
+        // B 타워(2층) 3방향 계단
+        ['b_alley_e', 'b_stairs_bot'],
         ['b_stairs_bot', 'b_tower_n'],
         ['b_tower_n', 'b_tower_s'],
-        ['b_tower_s', 'b_rafter_w'],
-        ['b_rafter_w', 'b_site_ramp'],
+        ['b_tower_n', 'b_rafter'],
+        ['b_rafter', 'b_site_e'],
         ['b_tower_s', 'mid_mail'],
 
-        // 미드 연결
-        ['mid_bot', 'mid_center'],
-        ['mid_center', 'mid_top'],
+        // 미드
+        ['mid_bot', 'mid_top'],
         ['mid_top', 'mid_mail'],
-        ['mid_top', 'mid_vent'],
+        ['mid_top', 'mid_vent_s'],
+        ['mid_vent_s', 'mid_vent_n'],
+        ['mid_vent_n', 'a_tower_c'],
 
-        // A 램프 & A 타워(2층) 계단 연결 3방향
-        ['a_sewer', 'a_ramp_bot'],
-        ['a_ramp_bot', 'a_ramp_mid'],
-        ['a_ramp_mid', 'a_tower_s'],
-        ['mid_vent', 'a_tower_s'],
-        ['a_tower_s', 'a_tower_n'],
-        ['a_tower_n', 'a_stairs_bot'],
-        ['a_stairs_bot', 'a_screens'],
+        // A 램프 · A 타워(2층)
+        ['a_main_w', 'a_ramp_s'],
+        ['a_ramp_s', 'a_ramp_n'],
+        ['a_ramp_n', 'a_tower_c'],
+        ['a_tower_c', 'a_rafter'],
+        ['a_tower_c', 'a_tower_n_bot'],
+        ['a_tower_n_bot', 'def_link_e'],
 
-        // A 메인 라인
-        ['a_lobby', 'a_main'],
-        ['a_main', 'a_choke'],
+        // A 메인 · A 지점 · A 스크린
+        ['a_lobby', 'a_main_s'],
+        ['a_main_s', 'a_main'],
+        ['a_main', 'a_main_w'],
+        ['a_main_w', 'a_choke'],
         ['a_choke', 'a_site_s'],
-        ['a_site_s', 'a_site_w'],
+        ['a_site_s', 'a_site_c'],
         ['a_site_s', 'a_site_e'],
-        ['a_site_w', 'a_back'],
-        ['a_site_e', 'a_back'],
-        ['a_back', 'a_screens'],
-        ['a_screens', 'def_spawn'],
+        ['a_site_c', 'a_site_e'],
+        ['a_site_c', 'a_ct'],
+        ['a_site_c', 'a_back'],
+        ['a_back', 'a_ct'],
+        ['a_ct', 'a_screens'],
+        ['a_screens', 'a_screens_w'],
+        ['a_screens_w', 'def_link_e'],
+        ['def_link_e', 'def_spawn'],
       ],
     },
   },
