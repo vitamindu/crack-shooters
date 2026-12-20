@@ -8,27 +8,31 @@ async function boot(page: Page): Promise<void> {
   await expect(page.locator('#menu')).toBeVisible();
 }
 
-test('메뉴: 플레이 패널에서 난이도를 고르면 5대5 경기가 그대로 만들어지고, 다시 열어도 기억한다', async ({ page }) => {
+test('메뉴: 플레이 패널에서 인원·난이도를 고르면 그대로 경기가 만들어지고, 다시 열어도 기억한다', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await boot(page);
   await openPlay(page);
   await page.locator('.play-mode-card[data-choice="bomb-defend"]').tap();
+  await page.locator('.play-chip[data-size="3"]').tap();
   await page.locator('.play-chip[data-difficulty="hard"]').tap();
+  await expect(page.locator('.play-chip[data-size="3"]')).toHaveClass(/on/);
   await expect(page.locator('.play-chip[data-difficulty="hard"]')).toHaveClass(/on/);
+  await page.screenshot({ path: 'test-results/play-panel.png' });
   await page.locator('.play-start-btn').tap();
   await expect(page.locator('#menu')).toBeHidden();
   const info = await page.evaluate(() => {
     const m = window.__cs!.match()!;
     return { opts: m.opts, us: m.bots.filter((b) => b.team === 'us').length, them: m.bots.filter((b) => b.team === 'them').length };
   });
-  expect(info).toMatchObject({ opts: { teamSize: 5, difficulty: 'hard' }, us: 4, them: 5 });
-  await expect(page.locator('.sb-pips.us .pip')).toHaveCount(5);
-  await expect(page.locator('.sb-pips.them .pip')).toHaveCount(5);
+  expect(info).toMatchObject({ opts: { teamSize: 3, difficulty: 'hard' }, us: 2, them: 3 });
+  await expect(page.locator('.sb-pips.us .pip')).toHaveCount(3);
+  await expect(page.locator('.sb-pips.them .pip')).toHaveCount(3);
 
   await page.reload();
   await enter(page);
   await openPlay(page);
+  await expect(page.locator('.play-chip[data-size="3"]')).toHaveClass(/on/);
   await expect(page.locator('.play-chip[data-difficulty="hard"]')).toHaveClass(/on/);
   expect(errors).toEqual([]);
 });

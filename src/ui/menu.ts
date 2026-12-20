@@ -2,6 +2,7 @@
 import { GAME_VERSION } from '../config';
 import { BOT_SKILL, DIFFICULTY_ORDER, type BotDifficulty } from '../data/bots';
 import { DEFAULT_MAP_ID, MAP_INFO, isMatchMapId, type MatchMapId } from '../data/maps/index';
+import { TEAM_SIZE } from '../data/match';
 import { EMBLEM_SVG } from './boot-screen';
 import { ICON } from './icons';
 
@@ -24,8 +25,8 @@ interface PlayModeItem {
 }
 
 const PLAY_MODES: readonly PlayModeItem[] = [
-  { id: 'bomb-attack', title: '폭파 — 공격', en: 'ATTACK', sub: '폭탄 설치 · 5대5 13선승', hasMatchOpts: true },
-  { id: 'bomb-defend', title: '폭파 — 수비', en: 'DEFEND', sub: '지점 수비·해체 · 5대5 13선승', hasMatchOpts: true },
+  { id: 'bomb-attack', title: '폭파 — 공격', en: 'ATTACK', sub: '폭탄 설치 · 13선승', hasMatchOpts: true },
+  { id: 'bomb-defend', title: '폭파 — 수비', en: 'DEFEND', sub: '지점 수비·해체 · 13선승', hasMatchOpts: true },
   { id: 'tdm', title: '팀 데스매치', en: 'DEATHMATCH', sub: '리스폰 교전 · 먼저 50킬', hasMatchOpts: true },
   { id: 'practice', title: '연습장', en: 'RANGE', sub: '사격장 · 무기 및 감도 시험', hasMatchOpts: false },
 ];
@@ -38,8 +39,10 @@ function load(): MenuOptions {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return fallback;
     const v = JSON.parse(raw) as Partial<MenuOptions>;
+    const size = Math.round(Number(v.teamSize));
     return {
-      teamSize: 5,
+      // 양 팀 인원만 같으면 된다(1대1~5대5, 명세 A-1)
+      teamSize: size >= 1 && size <= TEAM_SIZE ? size : fallback.teamSize,
       difficulty: DIFFICULTY_ORDER.includes(v.difficulty as BotDifficulty) ? (v.difficulty as BotDifficulty) : fallback.difficulty,
       map: isMatchMapId(v.map) ? v.map : fallback.map,
     };
@@ -252,6 +255,16 @@ export class Menu {
     );
     this.row(
       this.playOptsBox,
+      '인원',
+      'size',
+      Array.from({ length: TEAM_SIZE }, (_, i) => ({ value: String(i + 1), label: `${i + 1}대${i + 1}` })),
+      String(this.options.teamSize),
+      (v) => {
+        this.options.teamSize = Number(v);
+      },
+    );
+    this.row(
+      this.playOptsBox,
       '봇 난이도',
       'difficulty',
       DIFFICULTY_ORDER.map((d) => ({ value: d, label: BOT_SKILL[d].name })),
@@ -275,7 +288,7 @@ export class Menu {
       const chosen = this.selectedPlayMode;
       this.closePlayPanel();
       this.hide();
-      this.onPick(chosen, { ...this.options, teamSize: 5 });
+      this.onPick(chosen, { ...this.options });
     });
     footer.appendChild(startBtn);
 
@@ -325,7 +338,7 @@ export class Menu {
     l.textContent = label;
     row.appendChild(l);
     const group = document.createElement('div');
-    group.className = 'play-chip-group';
+    group.className = `play-chip-group ${key}`;
     const chips: HTMLDivElement[] = [];
     for (const it of items) {
       const c = document.createElement('div');
@@ -342,7 +355,7 @@ export class Menu {
         set(it.value);
         for (const x of chips) x.classList.toggle('on', x === c);
         try {
-          localStorage.setItem(STORE_KEY, JSON.stringify({ ...this.options, teamSize: 5 }));
+          localStorage.setItem(STORE_KEY, JSON.stringify(this.options));
         } catch {
           // 저장이 막힌 브라우저는 이번 실행에서만 기억한다
         }

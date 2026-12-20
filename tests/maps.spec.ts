@@ -11,10 +11,9 @@ test('맵 선택: 메뉴에서 SALTYARD를 고르면 3지점 맵으로 경기가
   await openPlay(page);
   await page.locator('.play-chip[data-map="saltyard"]').tap();
   await expect(page.locator('#menu .lobby-map-tag')).toHaveText('SALTYARD');
+  await page.locator('.play-chip[data-size="1"]').tap();
   await page.locator('.play-start-btn').tap();
   await expect(page.locator('#menu')).toBeHidden();
-  // 메뉴는 5대5: 1대1로 줄여 다시 시작(같은 맵)
-  await page.evaluate(() => window.__cs!.start('bomb-attack', { teamSize: 1, difficulty: 'normal', map: 'saltyard' }));
   await expect.poll(() => page.evaluate(() => window.__cs!.match()?.bots.length)).toBe(1);
   // 공격 스폰(남쪽 z=31)에서 시작
   expect(await page.evaluate(() => window.__cs!.player().z)).toBeGreaterThan(28);
