@@ -2,7 +2,7 @@
  * 6단계 경제(docs/00-spec.md §E-2): 돈, 구매·되팔기, 봇 구매. 폭파 모드 구매 단계에서만 쓴다.
  * 결정적(봇 구매는 경기 시드 난수).
  */
-import { BOT_WEAPONS } from '../data/bots';
+import { BOT_PISTOLS, BOT_WEAPONS } from '../data/bots';
 import {
   ARMOR, ECONOMY, THROW_MAX, WEAPON_PRICE, isArmor, isThrowable, priceOf, type BuyableWeapon, type ShopItem,
 } from '../data/economy';
@@ -154,8 +154,10 @@ export function teamPlan(avgMoney: number, round: number, firstOfHalf: boolean):
   return 'eco';
 }
 
-function pickAffordable(rng: Rng, money: number, pool: readonly BuyableWeapon[]): BuyableWeapon | null {
-  const list = BOT_WEAPONS.filter((w) => pool.includes(w.id as BuyableWeapon) && WEAPON_PRICE[w.id as BuyableWeapon] <= money);
+function pickAffordable(
+  rng: Rng, money: number, pool: readonly BuyableWeapon[], weights: readonly { id: string; weight: number }[] = BOT_WEAPONS,
+): BuyableWeapon | null {
+  const list = weights.filter((w) => pool.includes(w.id as BuyableWeapon) && WEAPON_PRICE[w.id as BuyableWeapon] <= money);
   const total = list.reduce((a, w) => a + w.weight, 0);
   if (total <= 0) return null;
   let r = rng.next() * total;
@@ -168,7 +170,8 @@ function pickAffordable(rng: Rng, money: number, pool: readonly BuyableWeapon[])
 
 // 봇은 스코프를 쓰지 않으므로 저격총은 사지 않는다
 const FULL_GUNS: readonly BuyableWeapon[] = ['lancer', 'viper'];
-const FORCE_GUNS: readonly BuyableWeapon[] = ['buzz', 'breacher'];
+const FORCE_GUNS: readonly BuyableWeapon[] = ['buzz', 'breacher', 'blitz'];
+const PISTOLS: readonly BuyableWeapon[] = ['hornet', 'scatter', 'hammer'];
 
 /** 봇 한 명이 계획대로 산다. 바꿔 산 무기는 돌려준다(바닥에 떨어뜨리도록) */
 export function botBuy(f: Fighter, plan: BuyPlan, rng: Rng): WeaponState[] {
@@ -178,11 +181,27 @@ export function botBuy(f: Fighter, plan: BuyPlan, rng: Rng): WeaponState[] {
     if (r.replaced) dropped.push(r.replaced);
   };
   const cur = f.loadout.primary ? WEAPON_PRICE[f.loadout.primary.id as BuyableWeapon] ?? 0 : 0;
+  /** 기본 권총(스파크)을 들고 있으면 돈 안에서 권총을 바꿔 산다 */
+  const pistol = (money: number): void => {
+    if (f.loadout.secondary && f.loadout.secondary.id !== 'spark') return;
+    const g = pickAffordable(rng, money, PISTOLS, BOT_PISTOLS);
+    if (g) get(g);
+  };
   if (plan === 'pistol') {
-    get('light');
+    // 셋 중 하나: 조끼만 / 조끼 + 싼 권총 / 권총만
+    const r = rng.next();
+    if (r < 1 / 3) get('light');
+    else if (r < 2 / 3) {
+      get('light');
+      pistol(f.wallet.money);
+    } else pistol(f.wallet.money);
     return dropped;
   }
-  if (plan === 'eco') return dropped;
+  if (plan === 'eco') {
+    // 절반은 아끼고, 절반은 권총을 산다
+    if (rng.next() < 0.5) pistol(Math.min(f.wallet.money, ARMOR.heavy.price));
+    return dropped;
+  }
   if (plan === 'full') {
     if (cur < WEAPON_PRICE.lancer) {
       const g = pickAffordable(rng, f.wallet.money - ARMOR.light.price, FULL_GUNS) ?? pickAffordable(rng, f.wallet.money, FORCE_GUNS);

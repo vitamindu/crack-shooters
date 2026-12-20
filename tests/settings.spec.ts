@@ -17,7 +17,7 @@ test('설정: 감도·조준선·소리를 바꾸면 바로 적용되고 다시 
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await enter(page);
-  await page.locator('.menu-settings').tap();
+  await page.locator('.menu-settings:not(.menu-fullscreen)').tap();
   await expect(page.locator('#settings')).toBeVisible();
 
   await setSlider(page, 'sensX', 0.35);
@@ -53,7 +53,7 @@ test('설정: 감도·조준선·소리를 바꾸면 바로 적용되고 다시 
   // 다시 켜도 남는다
   await page.reload();
   await enter(page);
-  await page.locator('.menu-settings').tap();
+  await page.locator('.menu-settings:not(.menu-fullscreen)').tap();
   await expect(page.locator('.set-row[data-key="sensX"] .set-value')).toHaveText('0.35');
   await expect(page.locator('.set-row[data-key="aimAssist"] .set-switch')).not.toHaveClass(/on/);
   // 기본값으로

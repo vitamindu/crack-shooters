@@ -443,7 +443,7 @@ export function thinkBot(ctx: BotContext, bot: Bot, dt: number): MatchInput {
     turn(b, wantYaw, wantPitch, s, dt);
     const offYaw = Math.abs(wrap(b.yaw - wantYaw));
     const offPitch = Math.abs(b.pitch - wantPitch);
-    const range = def.cls === 'shotgun' ? 20 : def.cls === 'knife' ? 0 : def.range;
+    const range = def.cls === 'shotgun' ? (def.slot === 'secondary' ? 9 : 20) : def.cls === 'knife' ? 0 : def.range;
     const wants = b.reactLeft <= 0 && offYaw < BOT.fireCone * DEG && offPitch < BOT.fireCone * DEG && horiz <= range && b.pauseLeft <= 0 && !blind;
     if (wants) {
       if (def.mode === 'auto') out.fire = true;

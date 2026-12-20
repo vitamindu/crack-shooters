@@ -13,8 +13,8 @@ import { setText } from './dom';
 type Tab = 'pistol' | 'primary' | 'gear';
 
 const TABS: readonly { id: Tab; name: string; items: readonly ShopItem[] }[] = [
-  { id: 'pistol', name: '권총', items: ['spark', 'hammer'] },
-  { id: 'primary', name: '주무기', items: ['buzz', 'breacher', 'lancer', 'viper', 'longshot'] },
+  { id: 'pistol', name: '권총', items: ['spark', 'scatter', 'hornet', 'hammer'] },
+  { id: 'primary', name: '주무기', items: ['falcon', 'buzz', 'blitz', 'breacher', 'lancer', 'viper', 'longshot'] },
   { id: 'gear', name: '장비', items: ['light', 'heavy', 'grenade', 'smoke', 'flash'] },
 ];
 

@@ -1,6 +1,8 @@
 /** 무기 수치. 바꾸면 docs/00-spec.md §E-1 표도 같이 고친다. 각도는 도(°) 단위. */
 
-export type WeaponId = 'spark' | 'hammer' | 'lancer' | 'viper' | 'buzz' | 'longshot' | 'breacher' | 'knife';
+export type WeaponId =
+  | 'spark' | 'hammer' | 'lancer' | 'viper' | 'buzz' | 'longshot' | 'breacher' | 'knife'
+  | 'scatter' | 'hornet' | 'falcon' | 'blitz';
 export type WeaponSlot = 'primary' | 'secondary' | 'melee';
 export type WeaponClass = 'pistol' | 'rifle' | 'smg' | 'sniper' | 'shotgun' | 'knife';
 export type FireMode = 'semi' | 'auto' | 'bolt' | 'pump' | 'melee';
@@ -108,6 +110,38 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     recoil: { pitchPerShot: 4.0, climbShots: 1, yawSway: 0, swayPeriod: 1 },
     equipTime: 0.6, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
   },
+  /** 권총 샷건: 두 발짜리 짧은 산탄 권총. 가까이서만 강하다 */
+  scatter: {
+    id: 'scatter', name: '스캐터', slot: 'secondary', cls: 'shotgun', mode: 'semi',
+    damage: 11, pellets: 12, rpm: 200, magSize: 2, reserve: 8, reloadTime: 1.8, reloadPerShell: false,
+    rangeMul: 0.45, range: 40, spread: 5.0, spreadPerShot: 0, spreadMax: 5.0,
+    recoil: { pitchPerShot: 4.5, climbShots: 1, yawSway: 0, swayPeriod: 1 },
+    equipTime: 0.55, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
+  },
+  /** 연사 권총: 가까이서 빠르게 쏟아붓는다. 연사하면 많이 퍼진다 */
+  hornet: {
+    id: 'hornet', name: '호넷', slot: 'secondary', cls: 'pistol', mode: 'auto',
+    damage: 21, pellets: 1, rpm: 600, magSize: 13, reserve: 26, reloadTime: 1.9, reloadPerShell: false,
+    rangeMul: 0.85, range: 100, spread: 0.8, spreadPerShot: 0.35, spreadMax: 3.5,
+    recoil: { pitchPerShot: 0.9, climbShots: 5, yawSway: 1.4, swayPeriod: 6 },
+    equipTime: 0.5, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
+  },
+  /** 소형 저격총: 머리 한 방·몸 두 방, 줌 1단 */
+  falcon: {
+    id: 'falcon', name: '팔콘', slot: 'primary', cls: 'sniper', mode: 'bolt',
+    damage: 85, pellets: 1, rpm: 60, magSize: 5, reserve: 15, reloadTime: 2.6, reloadPerShell: false,
+    rangeMul: 0.98, range: 250, spread: 4.0, spreadPerShot: 0, spreadMax: 4.0,
+    recoil: { pitchPerShot: 3.5, climbShots: 1, yawSway: 0, swayPeriod: 1 },
+    equipTime: 0.7, scopeZoom: [2.5], scopedSpread: 0.05, scopeSize: 0.97, scopeStyle: 'sniper',
+  },
+  /** 기관단총: 버즈보다 느리지만 정확하고 멀리까지, 소총식 1.15배 줌 */
+  blitz: {
+    id: 'blitz', name: '블리츠', slot: 'primary', cls: 'smg', mode: 'auto',
+    damage: 27, pellets: 1, rpm: 720, magSize: 30, reserve: 90, reloadTime: 2.2, reloadPerShell: false,
+    rangeMul: 0.92, range: 170, spread: 0.35, spreadPerShot: 0.05, spreadMax: 1.4,
+    recoil: { pitchPerShot: 0.4, climbShots: 9, yawSway: 1.0, swayPeriod: 11 },
+    equipTime: 0.5, scopeZoom: [1.15], scopedSpread: 0.22, scopeSize: 0.24, scopeStyle: 'full',
+  },
   knife: {
     id: 'knife', name: '칼', slot: 'melee', cls: 'knife', mode: 'melee',
     damage: 50, pellets: 1, rpm: 120, magSize: 0, reserve: 0, reloadTime: 0, reloadPerShell: false,
@@ -117,7 +151,9 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
 };
 
-export const WEAPON_ORDER: readonly WeaponId[] = ['spark', 'hammer', 'lancer', 'viper', 'buzz', 'longshot', 'breacher'];
+export const WEAPON_ORDER: readonly WeaponId[] = [
+  'spark', 'hammer', 'hornet', 'scatter', 'lancer', 'viper', 'buzz', 'blitz', 'longshot', 'falcon', 'breacher',
+];
 
 /** 부위 배율(칼은 적용하지 않는다) */
 export const ZONE_MULTIPLIER = { head: 4, body: 1, leg: 0.75 } as const;

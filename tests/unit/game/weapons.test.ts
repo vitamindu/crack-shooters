@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { WEAPONS, damageAt, recoilOffset } from '../../../src/data/weapons';
+import { WEAPONS, WEAPON_ORDER, damageAt, recoilOffset } from '../../../src/data/weapons';
+import { SHOP_ITEMS, WEAPON_PRICE } from '../../../src/data/economy';
 import { createPlayer } from '../../../src/game/player';
 import {
   createLoadout, currentSpread, currentWeapon, emptyCombatInput, giveWeapon, scopeZoom, stepWeapons,
@@ -248,5 +249,30 @@ describe('투척물 입력 (E1-15)', () => {
     run(l, 1, { fire: true });
     giveWeapon(l, 'viper');
     expect(currentWeapon(l)).toMatchObject({ id: 'viper', mag: 25, reserve: 75 });
+  });
+});
+
+describe('새 무기 4종(§E-1, v0.8.5)', () => {
+  it('팔콘: 30m에서 머리 한 방, 몸 두 방(조끼 없음)', () => {
+    const f = WEAPONS.falcon;
+    expect(damageAt(f, 30, 'head')).toBeGreaterThanOrEqual(100);
+    expect(damageAt(f, 30, 'body')).toBeLessThan(100);
+    expect(damageAt(f, 30, 'body') * 2).toBeGreaterThanOrEqual(100);
+    expect(f.scopeZoom).toEqual([2.5]);
+  });
+  it('스캐터: 3m에서 산탄이 다 맞으면 한 방, 15m면 못 죽인다', () => {
+    const s = WEAPONS.scatter;
+    expect(s.slot).toBe('secondary');
+    expect(damageAt(s, 3, 'body') * s.pellets).toBeGreaterThanOrEqual(100);
+    expect(damageAt(s, 15, 'body') * s.pellets).toBeLessThan(100);
+  });
+  it('호넷은 보조 연사 권총, 블리츠는 줌 있는 주무기 SMG', () => {
+    expect(WEAPONS.hornet).toMatchObject({ slot: 'secondary', cls: 'pistol', mode: 'auto' });
+    expect(WEAPONS.blitz).toMatchObject({ slot: 'primary', cls: 'smg', mode: 'auto', scopeStyle: 'full' });
+    expect(WEAPONS.blitz.scopeZoom.length).toBe(1);
+  });
+  it('가격과 상점 목록', () => {
+    expect([WEAPON_PRICE.scatter, WEAPON_PRICE.hornet, WEAPON_PRICE.falcon, WEAPON_PRICE.blitz]).toEqual([300, 450, 1000, 1700]);
+    for (const id of WEAPON_ORDER) expect(SHOP_ITEMS).toContain(id);
   });
 });

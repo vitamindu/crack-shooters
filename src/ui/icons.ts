@@ -23,6 +23,14 @@ const GUN: Record<WeaponId, string> = {
   longshot: '<path d="M2 18h20l6 3v7l-6 3H6l-4-5z"/><path d="M28 18h40v10H28z"/><path d="M68 21h48v4H68z"/><path d="M36 8h30v7H36z"/><path d="M33 9h4v5h-4zM65 9h4v5h-4z"/><path d="M44 15h3v3h-3zM56 15h3v3h-3z"/><path d="M40 28h9l-2 12h-7z"/><path d="M54 28h8v8h-8z"/>',
   // 샷건: 굵은 총열과 아래 튜브, 펌프 손잡이
   breacher: '<path d="M4 18h20l4 3v6l-4 3H6l-2-4z"/><path d="M28 16h34v12H28z"/><path d="M62 17h48v5H62z"/><path d="M62 23h40v4H62z"/><path d="M70 22h18v9H70z"/><path d="M34 28h9l-2 13h-7z"/>',
+  // 권총 샷건: 짧은 두 줄 총열 + 굵은 손잡이
+  scatter: '<path d="M28 11h50v7H28z"/><path d="M28 19h50v6H28z"/><path d="M78 12h4v12h-4z"/><path d="M22 12h7v10h-7z"/><path d="M30 25h20l-4 4h-4l-6 16H24l4-16z"/><path d="M46 29q4 0 4 6h-3q0-3-3-3z" opacity=".8"/>',
+  // 연사 권총: 슬라이드 + 앞 보정기 + 긴 탄창
+  hornet: '<path d="M30 12h52v10H30z"/><path d="M82 13h10v8H82z"/><path d="M85 11h2v2h-2zM89 11h2v2h-2z"/><path d="M34 22h18l-4 4h-3l-5 12H31l4-12z"/><path d="M31 38h9v8h-9z"/><path d="M50 26q4 0 4 6h-3q0-3-3-3z" opacity=".8"/>',
+  // 소형 저격총: 롱샷보다 짧은 총열, 작은 스코프, 뼈대 개머리판
+  falcon: '<path d="M6 17h4v12H6zM6 17h18v4H6zM6 26h18v3H6z"/><path d="M24 17h40v11H24z"/><path d="M64 20h38v4H64z"/><path d="M98 19h6v6h-6z"/><path d="M34 9h24v6H34z"/><path d="M38 15h3v2h-3zM51 15h3v2h-3z"/><path d="M34 28h9l-2 12h-7z"/><path d="M48 28h8v7h-8z"/>',
+  // 기관단총 2: 굵은 소음기, 레드닷, 곧은 탄창, 짧은 개머리판
+  blitz: '<path d="M6 17h14v9H6z"/><path d="M20 15h46v13H20z"/><path d="M66 17h28v8H66z"/><path d="M36 9h12v6H36z"/><path d="M48 28h8v15h-8z"/><path d="M26 28h10l-2 13h-7z"/>',
   // 칼: 날 + 손잡이
   knife: '<path d="M8 20h30v8H8z"/><path d="M38 17h4v14h-4z"/><path d="M42 20h50l20 4-22 4H42z"/>',
 };

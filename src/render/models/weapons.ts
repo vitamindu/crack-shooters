@@ -544,6 +544,142 @@ function buildPistol(g: THREE.Group, heavy: boolean): Built {
   return { muzzleZ: -0.04 - slideLen / 2 - 0.025, muzzleY: 0.026, cycle: 'slide', travel: heavy ? 0.035 : 0.028 };
 }
 
+/** 스캐터: 권총 샷건(짧은 두 줄 총열 + 꺾는 걸쇠 + 굵은 손잡이). 쏘면 걸쇠가 튀고 빨간 껍데기가 나온다 */
+function buildScatter(g: THREE.Group): Built {
+  const wood = woodMat();
+  // 두 줄 총열(위아래) + 사이 리브 + 총구 테
+  cylZ(g, DARK_METAL, 0.016, 0.016, 0.2, 10, 0, 0.042, -0.12);
+  cylZ(g, DARK_METAL, 0.016, 0.016, 0.2, 10, 0, 0.012, -0.12);
+  box(g, GUNMETAL, 0.01, 0.012, 0.19, 0, 0.027, -0.12);
+  cylZ(g, STEEL, 0.018, 0.018, 0.012, 10, 0, 0.042, -0.222);
+  cylZ(g, STEEL, 0.018, 0.018, 0.012, 10, 0, 0.012, -0.222);
+  // 짧은 나무 포엔드(총열 아래)
+  box(g, wood, 0.034, 0.022, 0.09, 0, -0.008, -0.1);
+  // 몸통(약실) + 경첩 + 위 걸쇠(쏘면 뒤로 튐)
+  box(g, GUNMETAL, 0.044, 0.062, 0.06, 0, 0.022, 0.0);
+  cylZ(g, STEEL, 0.008, 0.008, 0.05, 6, 0, -0.008, -0.03).rotation.set(0, 0, Math.PI / 2);
+  const latch = part(g, 'bolt');
+  box(latch, STEEL, 0.02, 0.01, 0.034, 0, 0.058, 0.012);
+  box(latch, DARK_METAL, 0.012, 0.014, 0.01, 0, 0.064, 0.03);
+  ejectPoint(latch, 0.03, 0.04, 0.0);
+  // 가늠쇠 구슬
+  box(g, STEEL, 0.006, 0.008, 0.006, 0, 0.062, -0.21);
+  // 재장전 때 갈아 끼우는 두 발(약실 뒤)
+  const mag = part(g, 'mag');
+  cylZ(mag, SHELL_RED, 0.013, 0.013, 0.03, 8, 0, 0.042, 0.035);
+  cylZ(mag, SHELL_RED, 0.013, 0.013, 0.03, 8, 0, 0.012, 0.035);
+  cylZ(mag, BRASS, 0.0135, 0.0135, 0.008, 8, 0, 0.042, 0.052);
+  cylZ(mag, BRASS, 0.0135, 0.0135, 0.008, 8, 0, 0.012, 0.052);
+  // 방아쇠 울 + 방아쇠 + 굵은 나무 손잡이
+  box(g, DARK_METAL, 0.014, 0.007, 0.05, 0, -0.02, 0.01);
+  box(g, DARK_METAL, 0.014, 0.022, 0.007, 0, -0.008, -0.013);
+  box(g, STEEL, 0.006, 0.02, 0.007, 0, -0.006, 0.006, 0.3);
+  box(g, wood, 0.042, 0.11, 0.054, 0, -0.05, 0.058, 0.3);
+  box(g, DARK_METAL, 0.044, 0.012, 0.056, 0, -0.104, 0.075, 0.3);
+  rightHandAndArm(g, 0.05, -0.014);
+  const left = part(g, 'leftArm');
+  box(left, GLOVE, 0.042, 0.062, 0.068, -0.032, -0.056, 0.06, 0.26);
+  box(left, SKIN, 0.034, 0.038, 0.026, -0.008, -0.07, 0.028, 0.26);
+  limbSegment(left, SKIN, -0.038, -0.073, 0.09, -0.088, -0.108, 0.155, 0.056, 0.05);
+  limbSegment(left, CUFF, -0.084, -0.106, 0.15, -0.115, -0.128, 0.2, 0.07, 0.064);
+  limbSegment(left, SLEEVE, -0.112, -0.126, 0.195, -0.34, -0.28, 0.56, 0.09, 0.084);
+  return { muzzleZ: -0.235, muzzleY: 0.027, cycle: 'slide', travel: 0.016, shell: true };
+}
+
+/** 호넷: 연사 권총(스파크 몸통 + 앞 보정기 + 길게 나온 탄창 + 연사 선택 레버) */
+function buildHornet(g: THREE.Group): Built {
+  const base = buildPistol(g, false);
+  // 보정기(위로 구멍) — 총구 앞에 붙는다
+  const fz = base.muzzleZ - 0.012;
+  box(g, DARK_METAL, 0.036, 0.034, 0.04, 0, 0.026, fz);
+  for (const dz of [-0.008, 0.008]) box(g, POLYMER, 0.02, 0.006, 0.006, 0, 0.044, fz + dz);
+  // 연사 선택 레버(왼쪽, 주황)
+  box(g, SHELL_RED, 0.006, 0.01, 0.016, -0.022, 0.006, -0.0);
+  // 길게 나온 탄창(손잡이 아래로)
+  const magPivot = g.getObjectByName('mag');
+  const mag = magPivot?.children[0] as THREE.Group | undefined;
+  if (mag) {
+    box(mag, DARK_METAL, 0.026, 0.07, 0.04, 0, -0.16, 0.058, 0.24);
+    box(mag, POLYMER, 0.034, 0.014, 0.05, 0, -0.196, 0.068, 0.24);
+  }
+  return { ...base, muzzleZ: fz - 0.022, travel: 0.022 };
+}
+
+/** 팔콘: 소형 볼트액션 저격총(짧은 총열 + 소음 브레이크 + 작은 스코프 + 뼈대 개머리판) */
+function buildFalcon(g: THREE.Group): Built {
+  // 섀시 + 리시버 + 배출구
+  box(g, TACTICAL_SLATE, 0.052, 0.06, 0.28, 0, -0.008, -0.04);
+  box(g, GUNMETAL, 0.042, 0.034, 0.19, 0, 0.024, -0.02);
+  ejectionPort(g, 0.022, 0.028, -0.03, 0.045);
+  // 볼트 손잡이(우측)
+  const bolt = part(g, 'bolt', 0, 0.022, 0.03);
+  box(bolt, STEEL, 0.032, 0.009, 0.009, 0.032, 0.022, 0.03);
+  cylZ(bolt, DARK_METAL, 0.01, 0.01, 0.016, 8, 0.05, 0.019, 0.03);
+  cylZ(bolt, STEEL, 0.011, 0.011, 0.044, 8, 0, 0.024, 0.04);
+  // 짧은 총열 + 굵은 브레이크
+  cylZ(g, DARK_METAL, 0.013, 0.015, 0.3, 10, 0, 0.016, -0.32);
+  cylZ(g, GUNMETAL, 0.019, 0.019, 0.06, 10, 0, 0.016, -0.49);
+  for (const dz of [-0.48, -0.5]) box(g, POLYMER, 0.04, 0.008, 0.006, 0, 0.016, dz);
+  // 작은 스코프: 링 2개 + 경통 + 대물부 + 렌즈
+  box(g, DARK_METAL, 0.024, 0.028, 0.014, 0, 0.05, -0.08);
+  box(g, DARK_METAL, 0.024, 0.028, 0.014, 0, 0.05, 0.0);
+  cylZ(g, DARK_METAL, 0.015, 0.015, 0.18, 10, 0, 0.07, -0.04);
+  cylZ(g, GUNMETAL, 0.021, 0.016, 0.05, 10, 0, 0.07, -0.15);
+  cylZ(g, GUNMETAL, 0.019, 0.015, 0.04, 10, 0, 0.07, 0.065);
+  cylZ(g, LENS, 0.019, 0.019, 0.006, 10, 0, 0.07, -0.176);
+  box(g, GUNMETAL, 0.014, 0.014, 0.014, 0, 0.088, -0.04);
+  // 탄창
+  const mag = part(g, 'mag');
+  box(mag, DARK_METAL, 0.032, 0.07, 0.054, 0, -0.06, -0.05);
+  box(mag, POLYMER, 0.036, 0.01, 0.058, 0, -0.096, -0.05);
+  // 뼈대 개머리판(위·아래 막대 + 받침) + 칙패드
+  box(g, TACTICAL_SLATE, 0.04, 0.018, 0.2, 0, 0.018, 0.2);
+  box(g, TACTICAL_SLATE, 0.04, 0.016, 0.2, 0, -0.052, 0.2, 0.05);
+  box(g, POLYMER, 0.044, 0.09, 0.022, 0, -0.016, 0.31);
+  box(g, POLYMER, 0.04, 0.016, 0.08, 0, 0.032, 0.2);
+  slingLoop(g, 0, -0.06, 0.12);
+
+  gripAndTrigger(g, POLYMER, 0.07, -0.045);
+  leftSupportArm(part(g, 'leftArm'), -0.012, -0.05, -0.17);
+  return { muzzleZ: -0.525, muzzleY: 0.016, cycle: 'bolt', travel: 0.06 };
+}
+
+/** 블리츠: 기관단총(굵은 일체형 소음기 + 레드닷 + 곧은 탄창 + 신축 개머리판) */
+function buildBlitz(g: THREE.Group): Built {
+  // 위·아래 리시버 + 레일
+  box(g, POLYMER, 0.052, 0.062, 0.25, 0, 0.0, -0.04);
+  box(g, DARK_METAL, 0.05, 0.03, 0.22, 0, 0.044, -0.05);
+  for (let i = 0; i < 7; i++) box(g, GUNMETAL, 0.052, 0.006, 0.008, 0, 0.062, -0.14 + i * 0.026);
+  ejectionPort(g, 0.027, 0.02, -0.02, 0.04);
+  // 장전 손잡이(뒤 위, 쏠 때 튄다)
+  const bolt = part(g, 'bolt');
+  box(bolt, STEEL, 0.03, 0.01, 0.014, 0, 0.05, 0.08);
+  box(bolt, DARK_METAL, 0.04, 0.008, 0.01, 0, 0.05, 0.088);
+  // 레드닷(사각 창 + 렌즈)
+  box(g, DARK_METAL, 0.034, 0.008, 0.05, 0, 0.068, -0.03);
+  box(g, DARK_METAL, 0.006, 0.032, 0.04, -0.016, 0.088, -0.03);
+  box(g, DARK_METAL, 0.006, 0.032, 0.04, 0.016, 0.088, -0.03);
+  box(g, DARK_METAL, 0.038, 0.006, 0.04, 0, 0.105, -0.03);
+  box(g, LENS, 0.026, 0.026, 0.004, 0, 0.088, -0.048);
+  // 굵은 소음기 + 앞 손잡이 멈치
+  cylZ(g, DARK_METAL, 0.024, 0.024, 0.2, 12, 0, 0.012, -0.27);
+  cylZ(g, GUNMETAL, 0.025, 0.025, 0.01, 12, 0, 0.012, -0.18);
+  cylZ(g, GUNMETAL, 0.025, 0.025, 0.01, 12, 0, 0.012, -0.36);
+  box(g, POLYMER, 0.024, 0.03, 0.03, 0, -0.042, -0.15);
+  // 곧은 탄창
+  const mag = part(g, 'mag');
+  box(mag, DARK_METAL, 0.026, 0.15, 0.036, 0, -0.1, -0.06, 0.04);
+  box(mag, POLYMER, 0.03, 0.012, 0.042, 0, -0.178, -0.064, 0.04);
+  // 신축 개머리판(막대 2 + 끝 받침)
+  cylZ(g, GUNMETAL, 0.007, 0.007, 0.16, 6, -0.014, 0.022, 0.16);
+  cylZ(g, GUNMETAL, 0.007, 0.007, 0.16, 6, 0.014, 0.022, 0.16);
+  box(g, POLYMER, 0.044, 0.084, 0.026, 0, -0.002, 0.245);
+
+  gripAndTrigger(g, POLYMER, 0.04, -0.045);
+  leftSupportArm(part(g, 'leftArm'), -0.016, -0.066, -0.15);
+  return { muzzleZ: -0.375, muzzleY: 0.012, cycle: 'auto', travel: 0.02 };
+}
+
 /** 칼: 택티컬 컴뱃 나이프(테이퍼드 블레이드 + 크로스가드 + 랩핑 핸들 + 오른손/팔). 꺼낼 때 손잡이 축으로 돈다 */
 function buildKnife(g: THREE.Group): Built {
   const blade = part(g, 'blade', 0, 0.012, 0.032);
@@ -601,6 +737,10 @@ export function buildViewModel(id: WeaponId, cls: WeaponClass, skin: SkinId = 'd
   else if (id === 'breacher') res = buildBreacher(g);
   else if (id === 'hammer') res = buildPistol(g, true);
   else if (id === 'spark') res = buildPistol(g, false);
+  else if (id === 'scatter') res = buildScatter(g);
+  else if (id === 'hornet') res = buildHornet(g);
+  else if (id === 'falcon') res = buildFalcon(g);
+  else if (id === 'blitz') res = buildBlitz(g);
   else if (cls === 'knife') res = buildKnife(g);
   else res = buildLancer(g);
 

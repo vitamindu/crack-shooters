@@ -73,6 +73,14 @@ export const BOT_WEAPONS: readonly { id: WeaponId; weight: number }[] = [
   { id: 'viper', weight: 3 },
   { id: 'buzz', weight: 2 },
   { id: 'breacher', weight: 1 },
+  { id: 'blitz', weight: 2 },
+];
+
+/** 봇이 피스톨 라운드·절약 라운드에 사는 보조 권총과 비율(§E-2 E2-13) */
+export const BOT_PISTOLS: readonly { id: WeaponId; weight: number }[] = [
+  { id: 'hornet', weight: 2 },
+  { id: 'scatter', weight: 1 },
+  { id: 'hammer', weight: 1 },
 ];
 
 /** 봇 이름(팀마다 앞에서부터 쓴다) */

@@ -23,8 +23,12 @@ export type ShopItem = BuyableWeapon | ArmorId | ThrowableId;
 
 export const WEAPON_PRICE: Record<BuyableWeapon, number> = {
   spark: 0,
+  scatter: 300,
+  hornet: 450,
   hammer: 700,
+  falcon: 1000,
   buzz: 1500,
+  blitz: 1700,
   breacher: 1800,
   lancer: 2900,
   viper: 3100,
@@ -41,7 +45,8 @@ export const THROW_MAX: Record<ThrowableId, number> = { grenade: 1, smoke: 1, fl
 
 /** 상점 순서(네트워크 번호로도 쓴다: 바꾸면 PROTOCOL_VERSION을 올린다) */
 export const SHOP_ITEMS: readonly ShopItem[] = [
-  'spark', 'hammer', 'buzz', 'breacher', 'lancer', 'viper', 'longshot', 'light', 'heavy', 'grenade', 'smoke', 'flash',
+  'spark', 'scatter', 'hornet', 'hammer', 'buzz', 'blitz', 'breacher', 'falcon', 'lancer', 'viper', 'longshot',
+  'light', 'heavy', 'grenade', 'smoke', 'flash',
 ];
 
 export function isArmor(item: ShopItem): item is ArmorId {

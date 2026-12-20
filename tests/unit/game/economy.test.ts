@@ -181,13 +181,19 @@ describe('봇 구매(E2-13)', () => {
     expect(teamPlan(1200, 4, false)).toBe('eco');
   });
 
-  it('첫 라운드는 가벼운 조끼, 돈이 많으면 소총 + 무거운 조끼', () => {
-    const st = createMatch(MAP, 'bomb', 'attack', 3, { teamSize: 3, ai: false });
+  it('첫 라운드는 가벼운 조끼나 권총(호넷·스캐터·해머), 돈이 많으면 소총 + 무거운 조끼', () => {
+    const st = createMatch(MAP, 'bomb', 'attack', 3, { teamSize: 5, ai: false });
     const enemies = st.bots.filter((b) => b.team === 'them');
+    let pistols = 0;
     for (const b of enemies) {
-      expect(b.p.armor).toBe(25);
       expect(b.loadout.primary).toBeNull();
+      expect(b.wallet.money).toBeGreaterThanOrEqual(0);
+      const sec = b.loadout.secondary!.id;
+      expect(['spark', 'hornet', 'scatter', 'hammer']).toContain(sec);
+      if (sec !== 'spark') pistols++;
+      else expect(b.p.armor).toBe(25);
     }
+    expect(pistols).toBeGreaterThan(0);
     for (const b of st.bots) b.wallet.money = 6000;
     startRound(MAP, st, 2);
     for (const b of st.bots) {
