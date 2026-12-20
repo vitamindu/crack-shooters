@@ -51,7 +51,7 @@ for (const s of map.match?.sites ?? []) {
 // 박스(낮은 것부터)
 const sorted = [...map.boxes].filter((b) => b.max[1] > 0).sort((a, b) => a.max[1] - b.max[1]);
 for (const b of sorted) {
-  const isRoof = b.min[1] >= 4;
+  const isRoof = b.min[1] >= 4 && b.mat !== 'crate' && (b.max[0] - b.min[0]) >= 2 && (b.max[2] - b.min[2]) >= 2;
   if (isRoof) {
     parts.push(`<rect x="${px(b.min[0])}" y="${pz(b.min[2])}" width="${(b.max[0] - b.min[0]) * S}" height="${(b.max[2] - b.min[2]) * S}" fill="${color(b)}" fill-opacity="0.22" stroke="#1c2328" stroke-width="2" stroke-dasharray="6 4"/>`);
     parts.push(`<text x="${px((b.min[0] + b.max[0]) / 2)}" y="${pz(b.min[2]) + 16}" font-size="11" font-weight="700" fill="#1c2328" text-anchor="middle" font-family="sans-serif">지붕</text>`);
@@ -69,9 +69,16 @@ for (const [side, list] of Object.entries(map.match?.barriers ?? {})) {
     parts.push(`<rect x="${px(b.min[0])}" y="${pz(b.min[2]) - 1}" width="${Math.max(3, (b.max[0] - b.min[0]) * S)}" height="${Math.max(3, (b.max[2] - b.min[2]) * S)}" fill="${side === 'attack' ? '#3d8bff' : '#ff5a4a'}" opacity="0.7"/>`);
   }
 }
-// 사다리
+// 사다리·로프
 for (const l of map.ladders) {
-  parts.push(`<rect x="${px(l.min[0]) - 2}" y="${pz(l.min[2]) - 2}" width="${(l.max[0] - l.min[0]) * S + 4}" height="${(l.max[2] - l.min[2]) * S + 4}" fill="#ffffff" stroke="#000" stroke-width="2"/>`);
+  if (l.style === 'rope') {
+    const cx = px((l.min[0] + l.max[0]) / 2);
+    const cz = pz((l.min[2] + l.max[2]) / 2);
+    parts.push(`<circle cx="${cx}" cy="${cz}" r="7" fill="#f0c050" stroke="#1c2328" stroke-width="2"/>`);
+    parts.push(`<text x="${cx}" y="${cz + 3.5}" font-size="9" font-weight="900" fill="#1c2328" text-anchor="middle" font-family="sans-serif">R</text>`);
+  } else {
+    parts.push(`<rect x="${px(l.min[0]) - 2}" y="${pz(l.min[2]) - 2}" width="${(l.max[0] - l.min[0]) * S + 4}" height="${(l.max[2] - l.min[2]) * S + 4}" fill="#ffffff" stroke="#000" stroke-width="2"/>`);
+  }
 }
 // 스폰과 적 자리
 const dot = (x, z, fill, r = 6) => parts.push(`<circle cx="${px(x)}" cy="${pz(z)}" r="${r}" fill="${fill}" stroke="#000" stroke-width="1.5"/>`);
@@ -87,8 +94,8 @@ for (const s of map.match?.sites ?? []) parts.push(`<text x="${px(s.plant[0])}" 
 // 범례
 const ly = H - 34;
 const legend = [
-  ['#3d8bff', '공격 스폰/장벽'], ['#ff5a4a', '수비 스폰/장벽'], ['#6f8f9e', '높은 곳 2~3m'], ['#4f7182', '탑 4m'],
-  ['#2e3a44', '건물'], ['#c58a46', '상자'], ['#5f8a6a', '컨테이너 2.6m'], ['#b98a52', '얇은 벽(관통)'], ['#ffffff', '사다리'],
+  ['#3d8bff', '공격 스폰/장벽'], ['#ff5a4a', '수비 스폰/장벽'], ['#6f8f9e', '높은 곳 2~3m'], ['#4f7182', '탑 4m+'],
+  ['#2e3a44', '건물'], ['#c58a46', '상자'], ['#5f8a6a', '컨테이너 2.6m'], ['#f0c050', '로프'], ['#ffffff', '사다리'],
 ];
 legend.forEach(([c, t], i) => {
   const x = PAD + i * ((W - PAD * 2) / legend.length);

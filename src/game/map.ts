@@ -21,9 +21,11 @@ export interface MapBox extends Aabb {
   readonly mat: MaterialKey;
 }
 
-/** 사다리: 이 부피 안에서 사다리를 탄다. normal은 벽에서 바깥(타는 사람 쪽) 방향(x, z) */
+/** 사다리·로프: 이 부피 안에서 오르내린다. normal은 벽에서 바깥(타는 사람 쪽) 방향(x, z) */
 export interface Ladder extends Aabb {
   readonly normal: readonly [number, number];
+  /** 외형 구분(생략 시 'ladder'). 물리 판정은 동일하다 */
+  readonly style?: 'ladder' | 'rope';
 }
 
 export interface Spawn {

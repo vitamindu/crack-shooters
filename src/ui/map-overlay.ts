@@ -140,9 +140,21 @@ export class MapOverlay {
       g.lineWidth = 1;
       g.strokeRect(x, z, w, h);
     }
-    g.fillStyle = '#ffffff';
     for (const l of map.ladders) {
-      g.fillRect(this.px(l.min[0]) - 2, this.pz(l.min[2]) - 2, (l.max[0] - l.min[0]) * s + 4, (l.max[2] - l.min[2]) * s + 4);
+      if (l.style === 'rope') {
+        const cx = this.px((l.min[0] + l.max[0]) / 2);
+        const cz = this.pz((l.min[2] + l.max[2]) / 2);
+        g.fillStyle = '#e6b85c';
+        g.strokeStyle = '#1c2328';
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.arc(cx, cz, 4.5, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      } else {
+        g.fillStyle = '#ffffff';
+        g.fillRect(this.px(l.min[0]) - 2, this.pz(l.min[2]) - 2, (l.max[0] - l.min[0]) * s + 4, (l.max[2] - l.min[2]) * s + 4);
+      }
     }
   }
 
