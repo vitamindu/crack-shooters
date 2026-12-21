@@ -1,121 +1,134 @@
 /**
- * 큰 경기 맵 SUNSHRINE(선슈라인), 약 100×80m. 고대 사원 컨셉: 정글 속 계단식 사원과 기둥 회랑.
- * 폭파 지점 3개(A 서쪽 제단 마당, B 가운데 계단 사원 앞뜰, C 동쪽 연못 정원) + 팀 데스매치.
- * 공격 스폰은 남쪽(+Z), 수비 스폰은 북쪽(-Z, 큰 사원 뒤).
+ * 큰 경기 맵 SUNSHRINE(선슈라인), 약 88×66m(외벽 100×66m). 고대 사원 컨셉(사용자가 준 탑뷰 그림을 모티브로).
+ * 폭파 지점 2개(A 서쪽 구덩이 마당, B 동쪽 원형 문양 마당) + 팀 데스매치.
+ * 공격 스폰은 남쪽 입구 통로(+Z), 수비 스폰은 북쪽 높은 전당(1.5m, -Z).
  *
- *   북(-Z) ─────────────────── [수비 스폰] ───────────────────
- *          [A 제단 마당]     [  계단 사원(3단)  ]     [C 연못 정원]
- *          ── 북쪽 회랑(지점 사이 회전 길) ── B 앞뜰(기둥) ── 북쪽 회랑 ──
- *          A 긴길 │ 서쪽 신전(지붕) │  가운데 참배길  │ 동쪽 신전 │ C 긴길
- *   남(+Z)              [무너진 문]   [공격 스폰]   [무너진 문]
+ *   북(-Z)        [북서 방들]   [높은 전당·수비 스폰]   [북동 방들]
+ *          ─── 북쪽 회랑 ───── 옆 계단 ┘ 계단 └ 옆 계단 ───── 북쪽 회랑 ───
+ *     [A 구덩이 마당]  서쪽 통로 │  [가운데 광장 + 제단]  │ 동쪽 통로  [B 원형 문양 마당]
+ *          [남서 정원]   [남서 건물]   └ 문턱 계단 ┘   [남동 건물]   [남동 정원]
+ *   남(+Z)                      [남쪽 마당 → 입구 통로·공격 스폰]
  *
  * 좌표: 미터, y 위. 박스는 땅부터 쌓은 덩어리만 쓴다(낮은 천장이 생기지 않게).
  */
 import { box, type MapBox, type MapData, type NavNode, type SiteId, type Spawn } from '../../game/map';
 
 const WALL_H = 10;
-const HALL_H = 8;
-const TIER = 2.1;
+const BLOCK_H = 8;
+/** 북쪽 전당 높이(계단 5단 × 0.3m) */
+const HALL_H = 1.5;
 
-/** 계단: 낮은 쪽 끝(start)에서 dir 방향으로 count단 올라간다. base는 첫 단 아래 높이 */
+/** 계단: 낮은 쪽 끝(start)에서 dir 방향으로 count단 올라간다. 단마다 땅부터 채운 박스 */
 function stairs(
-  axis: 'x' | 'z', start: number, dir: 1 | -1, across0: number, across1: number, count: number, rise: number, depth: number, base = 0,
+  axis: 'x' | 'z', start: number, dir: 1 | -1, across0: number, across1: number, count: number, rise: number, depth: number,
 ): MapBox[] {
   const out: MapBox[] = [];
   for (let k = 1; k <= count; k++) {
     const a = start + dir * (k - 1) * depth;
     const b = start + dir * k * depth;
     out.push(axis === 'x'
-      ? box(a, 0, across0, b, base + k * rise, across1, 'templeStone')
-      : box(across0, 0, a, across1, base + k * rise, b, 'templeStone'));
+      ? box(a, 0, across0, b, k * rise, across1, 'templeStone')
+      : box(across0, 0, a, across1, k * rise, b, 'templeStone'));
   }
   return out;
-}
-
-/** 기둥(1.2m 각, 5m) */
-function pillar(x: number, z: number, h = 5): MapBox {
-  return box(x - 0.6, 0, z - 0.6, x + 0.6, h, z + 0.6, 'templeStone');
 }
 
 function n(id: string, x: number, y: number, z: number, area?: SiteId | 'mid', yaw = 0): NavNode {
   return area ? { id, pos: [x, y, z], hold: { area, yaw } } : { id, pos: [x, y, z] };
 }
 
-function row(xs: number[], z: number, yaw: number): Spawn[] {
-  return xs.map((x) => ({ pos: [x, 0, z] as const, yaw }));
+function row(xs: number[], y: number, z: number, yaw: number): Spawn[] {
+  return xs.map((x) => ({ pos: [x, y, z] as const, yaw }));
 }
 
-const ATTACK_SPAWNS = row([-4, -2, 0, 2, 4], 34, 0);
-const DEFEND_SPAWNS = row([-4, -2, 0, 2, 4], -35, Math.PI);
+const ATTACK_SPAWNS = row([-3, -1.5, 0, 1.5, 3], 0, 29, 0);
+const DEFEND_SPAWNS = row([-4, -2, 0, 2, 4], HALL_H, -27, Math.PI);
 
 export const SUNSHRINE_MAP: MapData = {
   id: 'sunshrine',
   name: 'SUNSHRINE',
   boxes: [
     // 바닥, 외벽
-    box(-50, -0.5, -40, 50, 0, 40, 'templeGround'),
-    box(-50.5, 0, -40.5, 50.5, WALL_H, -40, 'templeMoss'),
-    box(-50.5, 0, 40, 50.5, WALL_H, 40.5, 'templeMoss'),
-    box(-50.5, 0, -40, -50, WALL_H, 40, 'templeMoss'),
-    box(50, 0, -40, 50.5, WALL_H, 40, 'templeMoss'),
+    box(-50, -0.5, -33, 50, 0, 33, 'templeGround'),
+    box(-50.5, 0, -33.5, 50.5, WALL_H, -33, 'templeMoss'),
+    box(-50.5, 0, 33, 50.5, WALL_H, 33.5, 'templeMoss'),
+    box(-50.5, 0, -33, -50, WALL_H, 33, 'templeMoss'),
+    box(50, 0, -33, 50.5, WALL_H, 33, 'templeMoss'),
 
-    // ── 가운데 계단 사원(3단: 2.1 / 4.2 / 6.3m), 남쪽 계단
-    box(-12, 0, -24, 12, TIER, -12, 'templeStone'),
-    box(-8, 0, -22, 8, TIER * 2, -14, 'templeStone'),
-    box(-4, 0, -20, 4, TIER * 3, -16, 'gold'),
-    ...stairs('z', -9.9, -1, -2, 2, 7, 0.3, 0.3),
-    ...stairs('z', -12, -1, -2, 2, 7, 0.3, 0.285, TIER),
+    // ── 바깥 덩어리(맵 모양): 북쪽 띠, 서·동 띠, 남쪽 띠(가운데 입구 통로만 비움), 남서·남동 덩어리
+    box(-50, 0, -33, -19, BLOCK_H, -20, 'templeMoss'),
+    box(19, 0, -33, 50, BLOCK_H, -20, 'templeMoss'),
+    box(-19, 0, -33, -7, 6, -19, 'templeStone'),
+    box(7, 0, -33, 19, 6, -19, 'templeStone'),
+    box(-50, 0, -20, -44, BLOCK_H, 22, 'templeMoss'),
+    box(44, 0, -20, 50, BLOCK_H, 22, 'templeMoss'),
+    box(-50, 0, 22, -5, BLOCK_H, 33, 'templeMoss'),
+    box(5, 0, 22, 50, BLOCK_H, 33, 'templeMoss'),
+    box(-44, 0, 16, -21, BLOCK_H, 22, 'templeMoss'),
+    box(21, 0, 16, 44, BLOCK_H, 22, 'templeMoss'),
 
-    // ── B 앞뜰: 기둥 두 줄과 쓰러진 석상
-    pillar(-9, -6), pillar(-9, 2), pillar(9, -6), pillar(9, 2),
-    box(-3, 0, -2, 3, 1.2, 0, 'templeMoss'),
+    // ── 북쪽 높은 전당(수비 스폰) + 남쪽 큰 계단 + 회랑으로 내려가는 옆 계단
+    box(-7, 0, -33, 7, HALL_H, -16.7, 'templeStone'),
+    ...stairs('z', -11.2, -1, -3, 3, 5, 0.3, 1.1),
+    ...stairs('x', -10.5, 1, -19, -16.7, 5, 0.3, 0.7),
+    ...stairs('x', 10.5, -1, -19, -16.7, 5, 0.3, 0.7),
 
-    // ── 남쪽 신전 두 채(지붕 없는 덩어리) + 가운데 참배길 무너진 문
-    // 신전마다 가운데에 3m 통로(옆길 ↔ 참배길)
-    box(-28, 0, -6, -18, HALL_H, 5, 'templeStone'),
-    box(-28, 0, 8, -18, HALL_H, 20, 'templeStone'),
-    box(18, 0, -6, 28, HALL_H, 5, 'templeStone'),
-    box(18, 0, 8, 28, HALL_H, 20, 'templeStone'),
-    // 옆길을 좁히는 바깥 사당(6m)과 무너진 담(3m)
-    box(-50, 0, -4, -42, 6, 4, 'templeMoss'),
-    box(42, 0, -4, 50, 6, 4, 'templeMoss'),
-    box(-40, 0, 16, -34, 3, 17.2, 'templeStone'),
-    box(34, 0, 16, 40, 3, 17.2, 'templeStone'),
-    box(-10, 0, 14, -4, 6, 16, 'templeMoss'),
-    box(4, 0, 14, 10, 6, 16, 'templeMoss'),
+    // ── 가운데 광장: 북·서·동·남 벽(서·동은 남쪽 절반이 열려 있다), 가운데 제단
+    box(-13, 0, -13, -3, 5, -11.5, 'templeStone'),
+    box(3, 0, -13, 13, 5, -11.5, 'templeStone'),
+    box(-13, 0, -11.5, -11, 5, -1, 'templeStone'),
+    box(11, 0, -11.5, 13, 5, -1, 'templeStone'),
+    box(-13, 0, 8.5, -3, 5, 10, 'templeStone'),
+    box(3, 0, 8.5, 13, 5, 10, 'templeStone'),
+    // 남쪽 문턱 계단(0.3 → 0.6 → 0.3)
+    box(-3, 0, 8.5, 3, 0.3, 12, 'templeStone'),
+    box(-3, 0, 9.4, 3, 0.6, 11.1, 'templeStone'),
+    // 제단: 0.3m 테두리 → 0.6m 단 → 2.5m 사당, 양옆 1.4m 석대
+    box(-5.6, 0, -6.6, 5.6, 0.3, 3.1, 'templeStone'),
+    box(-5, 0, -6, 5, 0.6, 2.5, 'templeStone'),
+    box(-1.5, 0, -3.5, 1.5, 2.5, -0.5, 'gold'),
+    box(-4.4, 0, -4.4, -3, 1.4, 0.2, 'templeMoss'),
+    box(3, 0, -4.4, 4.4, 1.4, 0.2, 'templeMoss'),
+    // 광장 엄폐(1.6m 석대)
+    box(-7.3, 0, -10.3, -4.3, 1.6, -8.6, 'templeMoss'),
+    box(4.3, 0, -10.3, 7.3, 1.6, -8.6, 'templeMoss'),
+    box(-7, 0, 5.5, -4, 1.6, 7, 'templeMoss'),
+    box(4, 0, 5.5, 7, 1.6, 7, 'templeMoss'),
 
-    // 남쪽 귀퉁이 벽
-    box(-50, 0, 26, -34, HALL_H, 40, 'templeMoss'),
-    box(34, 0, 26, 50, HALL_H, 40, 'templeMoss'),
+    // ── 남쪽 마당 벽(입구 통로 양옆)
+    box(-9, 0, 16, -5, 6, 22, 'templeStone'),
+    box(5, 0, 16, 9, 6, 22, 'templeStone'),
 
-    // ── A 제단 마당(서북): 2.4m 제단 + 동쪽 계단, 석상
-    box(-46, 0, -34, -40, 2.4, -28, 'templeStone'),
-    ...stairs('x', -37.6, -1, -33, -29, 8, 0.3, 0.3),
-    box(-36, 0, -20, -33, 6, -17, 'gold'),
-    pillar(-44, -14), pillar(-38, -12),
-    box(-30, 0, -26, -28.6, 1.3, -24.6, 'crate'),
-    // A 긴길 엄폐
-    box(-44, 0, 8, -42, 2, 10, 'templeMoss'),
-    box(-36, 0, -4, -34.6, 1.3, -2.6, 'crate'),
+    // ── 서쪽: 통로 건물, 남서 건물, 남서 정원(2m 화단)
+    box(-20, 0, -2.7, -16, 4, 5.7, 'templeStone'),
+    box(-25, 0, 6, -21.5, 5, 13, 'templeStone'),
+    box(-39, 0, 7, -31, 2, 13.5, 'templeMoss'),
 
-    // ── C 연못 정원(동북): 얕은 연못(장식), 가장자리 턱, 탑
-    box(34, -0.5, -32, 44, 0.01, -22, 'water'),
-    box(46, 0, -36, 50, 5, -30, 'templeStone'),
-    box(33, 0, -20, 36, 6, -17, 'gold'),
-    pillar(44, -14), pillar(38, -12),
-    box(28.6, 0, -26, 30, 1.3, -24.6, 'crate'),
-    // C 긴길 엄폐
-    box(42, 0, 8, 44, 2, 10, 'templeMoss'),
-    box(34.6, 0, -4, 36, 1.3, -2.6, 'crate'),
+    // ── A 구덩이 마당: 2.4m 담으로 둘러싼 방(동·서 3m 입구), 긴 회랑 건물, 상자
+    box(-33, 0, -12.5, -24.5, 2.4, -11.5, 'templeStone'),
+    box(-33, 0, -0.5, -24.5, 2.4, 0.5, 'templeStone'),
+    box(-33, 0, -11.5, -32, 2.4, -7.5, 'templeStone'),
+    box(-33, 0, -4.5, -32, 2.4, -0.5, 'templeStone'),
+    box(-25.5, 0, -11.5, -24.5, 2.4, -7.5, 'templeStone'),
+    box(-25.5, 0, -4.5, -24.5, 2.4, -0.5, 'templeStone'),
+    box(-30, 0, -9.5, -28.6, 1.3, -8.1, 'crate'),
+    box(-40, 0, -16, -36.5, 4, -2, 'templeStone'),
+    box(-23, 0, -17, -21.6, 1.3, -15.6, 'crate'),
+    box(-42, 0, 2, -40.6, 1.3, 3.4, 'crate'),
 
-    // ── 북쪽 수비 스폰 뒤 담
-    box(-20, 0, -40, -14, 4, -30, 'templeMoss'),
-    box(14, 0, -40, 20, 4, -30, 'templeMoss'),
+    // ── 동쪽: 통로 건물, 남동 건물, 남동 정원, 상자 더미
+    box(16, 0, -1, 20, 4, 4.5, 'templeStone'),
+    box(21.5, 0, 6, 25, 5, 13, 'templeStone'),
+    box(31, 0, 7, 39, 2, 13.5, 'templeMoss'),
+    box(17, 0, 11, 19, 2, 13, 'crate'),
 
-    // 가운데 참배길 엄폐
-    box(-1, 0, 22, 1, 1.2, 23.4, 'crate'),
-    box(-13, 0, 6, -11, 2, 8, 'templeMoss'),
-    box(11, 0, 6, 13, 2, 8, 'templeMoss'),
+    // ── B 원형 문양 마당: 바닥 문양(장식), 긴 회랑 건물, 북쪽 건물, 상자
+    box(27, -0.5, -5.5, 31, 0.01, -1.5, 'gold'),
+    box(35.5, 0, -10.5, 41, 4, 1.2, 'templeStone'),
+    box(20, 0, -20, 27, 5, -15.5, 'templeStone'),
+    box(21, 0, -6, 22.4, 1.3, -4.6, 'crate'),
+    box(32, 0, 4, 33.4, 1.3, 5.4, 'crate'),
+    box(38, 0, -17, 39.4, 1.3, -15.6, 'crate'),
   ],
   ladders: [],
   spawns: ATTACK_SPAWNS,
@@ -123,18 +136,21 @@ export const SUNSHRINE_MAP: MapData = {
   match: {
     spawns: { attack: ATTACK_SPAWNS, defend: DEFEND_SPAWNS },
     barriers: {
-      attack: [box(-34, 0, 28, 34, 4, 28.2, 'metal')],
-      defend: [box(-14, 0, -30.2, 14, 4, -30, 'metal')],
+      attack: [box(-5, 0, 24, 5, 4, 24.2, 'metal')],
+      defend: [
+        box(-7, 0, -16.9, 7, 4, -16.7, 'metal'),
+        box(-7.2, 0, -19, -7, 4, -16.7, 'metal'),
+        box(7, 0, -19, 7.2, 4, -16.7, 'metal'),
+      ],
     },
     sites: [
-      { id: 'A', zone: { min: [-48, -0.5, -36], max: [-32, 3, -22] }, plant: [-38, 0, -26] },
-      { id: 'B', zone: { min: [-8, -0.5, -9], max: [8, 2, 4] }, plant: [0, 0, -4] },
-      { id: 'C', zone: { min: [32, -0.5, -36], max: [48, 2, -20] }, plant: [40, 0, -34] },
+      { id: 'A', zone: { min: [-44, -0.5, -19], max: [-20, 3, 5] }, plant: [-28.75, 0, -6] },
+      { id: 'B', zone: { min: [20, -0.5, -15], max: [44, 2, 6] }, plant: [29, 0.01, -3.5] },
     ],
     lanes: {},
     mid: 'M',
     nav: {
-      nodes: [n('M', 0, 0, 9)],
+      nodes: [n('M', 0, 0, 14)],
       links: [],
     },
   },
