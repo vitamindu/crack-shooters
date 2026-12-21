@@ -3,16 +3,15 @@ import type { MapData } from '../../game/map';
 import type { MatchMode } from '../../game/match';
 import { CINDERFORGE_MAP } from './cinderforge';
 import { DUNEGATE_MAP } from './dunegate';
-import { SALTYARD_MAP } from './saltyard';
 import { SHADE_MAP } from './shade';
 import { SUNSHRINE_MAP } from './sunshrine';
 import { TIDEWORKS_MAP } from './tideworks';
 import { TWINROOF_MAP } from './twinroof';
 
 export const MATCH_MAPS: readonly MapData[] = [
-  TWINROOF_MAP, SALTYARD_MAP, SHADE_MAP, DUNEGATE_MAP, SUNSHRINE_MAP, TIDEWORKS_MAP, CINDERFORGE_MAP,
+  TWINROOF_MAP, SHADE_MAP, DUNEGATE_MAP, SUNSHRINE_MAP, TIDEWORKS_MAP, CINDERFORGE_MAP,
 ];
-export type MatchMapId = 'twinroof' | 'saltyard' | 'shade' | 'dunegate' | 'sunshrine' | 'tideworks' | 'cinderforge';
+export type MatchMapId = 'twinroof' | 'shade' | 'dunegate' | 'sunshrine' | 'tideworks' | 'cinderforge';
 export const DEFAULT_MAP_ID: MatchMapId = 'twinroof';
 
 export function isMatchMapId(v: unknown): v is MatchMapId {
@@ -30,7 +29,6 @@ const TDM_ONLY: readonly MatchMode[] = ['tdm'];
 /** 메뉴·로비에 보일 이름과 설명, 할 수 있는 모드(데스매치 전용 맵은 폭파 지점이 없다) */
 export const MAP_INFO: Readonly<Record<MatchMapId, { name: string; sub: string; modes: readonly MatchMode[] }>> = {
   twinroof: { name: 'TWINROOF', sub: '지점 2개 · 옥상·골목', modes: BOTH },
-  saltyard: { name: 'SALTYARD', sub: '지점 3개 · 컨테이너 야드', modes: BOTH },
   shade: { name: 'SHADE', sub: '지점 2개 · 도심·수직 타워', modes: BOTH },
   dunegate: { name: 'DUNEGATE', sub: '지점 2개 · 사막·더블 도어', modes: BOTH },
   sunshrine: { name: 'SUNSHRINE', sub: '지점 2개 · 고대 사원·큰 맵', modes: BOTH },

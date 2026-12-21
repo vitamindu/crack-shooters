@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MOVEMENT } from '../../../src/data/movement';
 import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
-import { SALTYARD_MAP } from '../../../src/data/maps/saltyard';
 import { SHADE_MAP } from '../../../src/data/maps/shade';
 import { DUNEGATE_MAP } from '../../../src/data/maps/dunegate';
 import { TIDEWORKS_MAP } from '../../../src/data/maps/tideworks';
@@ -12,7 +11,7 @@ import { buildNav, findPath, nearestNode, nodeIndex } from '../../../src/game/na
 import { createPlayer, emptyInput, stepPlayer } from '../../../src/game/player';
 import { DT } from '../game/helpers';
 
-const MAPS: MapData[] = [TWINROOF_MAP, SALTYARD_MAP, SHADE_MAP, DUNEGATE_MAP, TIDEWORKS_MAP, CINDERFORGE_MAP, SUNSHRINE_MAP];
+const MAPS: MapData[] = [TWINROOF_MAP, SHADE_MAP, DUNEGATE_MAP, TIDEWORKS_MAP, CINDERFORGE_MAP, SUNSHRINE_MAP];
 
 describe.each(MAPS)('$id 웨이포인트', (map) => {
   const layout = map.match!;
