@@ -11,10 +11,34 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(ellipse at 50% 45%, rgb(11 18 32 / 38%) 0%, rgb(6 10 18 / 78%) 72%, rgb(4 7 13 / 92%) 100%);
+  background: #0a0e16;
   z-index: 10;
   overflow: hidden;
   cursor: pointer;
+}
+
+#boot::before {
+  content: '';
+  position: absolute;
+  inset: -3%;
+  background: url('../assets/lobby-bg.jpg') center / cover no-repeat;
+  animation: lobbyArtDrift 18s ease-in-out infinite alternate;
+  pointer-events: none;
+  z-index: 0;
+}
+
+#boot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 48%, rgb(8 14 24 / 26%) 0%, rgb(6 10 18 / 62%) 68%, rgb(4 7 13 / 86%) 100%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+@keyframes lobbyArtDrift {
+  0% { transform: scale(1.03) translate3d(0%, 0%, 0); }
+  100% { transform: scale(1.075) translate3d(-1.2%, -0.8%, 0); }
 }
 
 #boot.hidden { display: none; }
@@ -22,6 +46,7 @@
 .boot-grid {
   position: absolute;
   inset: 0;
+  z-index: 1;
   pointer-events: none;
   background-image:
     linear-gradient(rgb(148 163 184 / 6%) 1px, transparent 1px),
@@ -164,24 +189,46 @@
   50% { border-color: rgb(147 197 253 / 88%); box-shadow: 0 8px 26px rgb(0 0 0 / 55%), 0 0 22px rgb(59 130 246 / 35%); }
 }
 
-/* ---- 컴팩트 로비 (#menu, 발로란트 스타일 좌측 수직 메뉴 + 열린 3D 배경) ---- */
+/* ---- 컴팩트 로비 (#menu, 발로란트 스타일 좌측 수직 메뉴 + G-2 아트워크 배경) ---- */
 #menu {
   position: fixed;
   inset: 0;
   display: block;
   padding: 0;
   gap: 0;
-  /* 왼쪽만 어둡게 페이드하고 중앙·우측은 3D 전장을 시원하게 열어 둔다 */
-  background: linear-gradient(
-    90deg,
-    rgb(10 14 22 / 90%) 0%,
-    rgb(10 14 22 / 78%) 30%,
-    rgb(10 14 22 / 24%) 56%,
-    rgb(10 14 22 / 6%) 100%
-  );
+  background: #0a0e16;
   color: #ece8e1;
   z-index: 20;
+  overflow: hidden;
 }
+
+#menu::before {
+  content: '';
+  position: absolute;
+  inset: -3%;
+  background: url('../assets/lobby-bg.jpg') center / cover no-repeat;
+  animation: lobbyArtDrift 18s ease-in-out infinite alternate;
+  pointer-events: none;
+  z-index: 0;
+}
+
+#menu::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  /* 왼쪽 메뉴 레일 뒤는 어둡게 눌러 가독성을 확보하고, 우측 크리스탈 아트워크는 선명하게 열어 둔다 */
+  background: linear-gradient(
+    90deg,
+    rgb(8 12 20 / 88%) 0%,
+    rgb(8 12 20 / 68%) 28%,
+    rgb(8 12 20 / 16%) 54%,
+    rgb(8 12 20 / 4%) 100%
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+#menu > * { z-index: 1; }
 
 #menu.hidden { display: none; }
 
@@ -190,6 +237,7 @@
   left: 0;
   top: 0;
   bottom: 0;
+  z-index: 2;
   width: clamp(340px, 34vw, 450px);
   padding: clamp(28px, 4.2vh, 44px) clamp(24px, 3vw, 40px);
   display: flex;
