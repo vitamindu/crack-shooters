@@ -198,6 +198,14 @@ export class SoundEngine {
     this.tone(this.master!, t, 0.04, gain, freq, freq * 0.7, 'square');
   }
 
+  /** 힐팩 먹음: 밝게 오르는 두 음 */
+  heal(): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    this.tone(this.master!, t, 0.1, 0.25, 660, 880, 'triangle');
+    this.tone(this.master!, t + 0.09, 0.18, 0.25, 990, 1320, 'triangle');
+  }
+
   empty(): void {
     this.click(900, 0.2);
   }

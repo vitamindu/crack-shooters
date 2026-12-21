@@ -289,7 +289,7 @@ describe('라운드 사이 (D2-10, D2-11)', () => {
 });
 
 describe('팀 데스매치 (D2-13)', () => {
-  it('상대 봇이 죽으면 우리 +1, 3초 뒤 부활하고 2초 무적', () => {
+  it('상대 봇이 죽으면 우리 +1, 3초 뒤 부활하고 무적·방어구 50', () => {
     const st = createMatch(MAP, 'tdm', 'attack', 1, STILL);
     expect(st.phase).toBe('live');
     killTeam(st, 'them');
@@ -299,10 +299,11 @@ describe('팀 데스매치 (D2-13)', () => {
     expect(has(ev, 'botRespawn')).toBe(true);
     const b = st.bots[0]!;
     expect(b.p.alive).toBe(true);
-    expect(b.p.invulnerable).toBeGreaterThan(1.5);
+    expect(b.p.invulnerable).toBeGreaterThan(2.5);
+    expect(b.p.armor).toBe(TDM.armor);
   });
 
-  it('내가 죽으면 상대 +1, 3초 뒤 부활하고 2초 무적', () => {
+  it('내가 죽으면 상대 +1, 3초 뒤 부활하고 3초 무적', () => {
     const st = createMatch(MAP, 'tdm', 'attack', 1, STILL);
     damagePlayer(st.player, 1000, 'fall');
     run(st, 0.05);
@@ -314,6 +315,56 @@ describe('팀 데스매치 (D2-13)', () => {
     expect(st.player.health).toBe(100);
     run(st, TDM.invulnerable + 0.1);
     expect(st.player.invulnerable).toBe(0);
+  });
+
+  it('시작부터 방어구 50(시작은 무적 없음)', () => {
+    const st = createMatch(MAP, 'tdm', 'attack', 1, STILL);
+    expect(st.player.armor).toBe(TDM.armor);
+    expect(st.player.invulnerable).toBe(0);
+    expect(st.bots.every((b) => b.p.armor === TDM.armor)).toBe(true);
+  });
+
+  it('부활 무적은 먼저 쏘면 바로 풀린다', () => {
+    const st = createMatch(MAP, 'tdm', 'attack', 1, STILL);
+    damagePlayer(st.player, 1000, 'fall');
+    run(st, 0.05);
+    run(st, TDM.respawnDelay);
+    expect(st.player.invulnerable).toBeGreaterThan(2.5);
+    run(st, 0.05, { fire: true });
+    expect(st.player.invulnerable).toBe(0);
+  });
+
+  it('킬하면 내 총이 재장전되고 죽은 자리에 힐팩, 다친 사람이 밟으면 체력 가득', () => {
+    const st = createMatch(MAP, 'tdm', 'attack', 1, STILL);
+    const w = st.loadout.secondary!;
+    w.mag = 1;
+    const b = st.bots[0]!;
+    damagePlayer(b.p, 999, 'shot');
+    b.killedBy = { by: 0, weapon: 'spark', head: false };
+    run(st, 0.05);
+    expect(w.mag).toBe(WEAPONS.spark.magSize);
+    expect(st.heals).toHaveLength(1);
+    const h = st.heals[0]!;
+    // 체력이 가득이면 안 먹는다
+    Object.assign(st.player, { x: h.pos[0], y: h.pos[1], z: h.pos[2], vx: 0, vy: 0, vz: 0, peakY: h.pos[1], grounded: true });
+    run(st, 0.05);
+    expect(st.heals).toHaveLength(1);
+    st.player.health = 30;
+    const ev = run(st, 0.05);
+    expect(ev.some((e) => e.type === 'heal' && e.id === 0)).toBe(true);
+    expect(st.player.health).toBe(100);
+    expect(st.heals).toHaveLength(0);
+  });
+
+  it('힐팩은 시간이 지나면 사라진다', () => {
+    const st = createMatch(MAP, 'tdm', 'attack', 1, STILL);
+    const b = st.bots[0]!;
+    damagePlayer(b.p, 999, 'shot');
+    b.killedBy = { by: 0, weapon: 'spark', head: false };
+    run(st, 0.05);
+    expect(st.heals).toHaveLength(1);
+    run(st, TDM.healLife);
+    expect(st.heals).toHaveLength(0);
   });
 
   it('목표 킬에 닿으면 경기 끝', () => {

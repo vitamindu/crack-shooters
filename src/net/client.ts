@@ -3,7 +3,7 @@
  * 서버 주소: VITE_SERVER_URL → 로컬 개발이면 ws://localhost:8787 → 배포 서버.
  */
 import {
-  PROTOCOL_VERSION, type AccountState, type ChatMsg, type ClientMsg, type ClientRequest, type ErrorCode, type MatchStartInfo, type ProfileInfo,
+  PROTOCOL_VERSION, type AccountState, type ChatMsg, type ClientMsg, type ClientRequest, type ErrorCode, type MatchStartInfo, type ProfileInfo, type AvatarInfo,
   type ServerMsg, type Snapshot, type WireInput,
 } from './protocol';
 import type { FighterStats } from '../game/stats';
@@ -29,6 +29,7 @@ export interface ReqResult {
   token?: string;
   profile?: ProfileInfo;
   chat?: ChatMsg[];
+  avatar?: AvatarInfo;
 }
 
 export type NetStatus = 'idle' | 'connecting' | 'open' | 'closed';

@@ -63,49 +63,49 @@ const NO_RECOIL: RecoilPattern = { pitchPerShot: 0, climbShots: 0, yawSway: 0, s
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   spark: {
     id: 'spark', name: '스파크', slot: 'secondary', cls: 'pistol', mode: 'semi',
-    damage: 26, pellets: 1, rpm: 400, magSize: 12, reserve: 36, reloadTime: 2.0, reloadPerShell: false,
+    damage: 26, pellets: 1, rpm: 400, magSize: 12, reserve: 36, reloadTime: 1.4, reloadPerShell: false,
     rangeMul: 0.92, range: 120, spread: 0.6, spreadPerShot: 0.25, spreadMax: 2.0,
     recoil: { pitchPerShot: 1.2, climbShots: 4, yawSway: 0.6, swayPeriod: 6 },
     equipTime: 0.5, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
   },
   hammer: {
     id: 'hammer', name: '해머', slot: 'secondary', cls: 'pistol', mode: 'semi',
-    damage: 50, pellets: 1, rpm: 150, magSize: 7, reserve: 21, reloadTime: 2.2, reloadPerShell: false,
+    damage: 50, pellets: 1, rpm: 150, magSize: 7, reserve: 21, reloadTime: 1.55, reloadPerShell: false,
     rangeMul: 0.92, range: 120, spread: 0.5, spreadPerShot: 0.6, spreadMax: 2.5,
     recoil: { pitchPerShot: 3.0, climbShots: 3, yawSway: 1.0, swayPeriod: 4 },
     equipTime: 0.6, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
   },
   lancer: {
     id: 'lancer', name: '랜서', slot: 'primary', cls: 'rifle', mode: 'auto',
-    damage: 33, pellets: 1, rpm: 600, magSize: 30, reserve: 90, reloadTime: 2.5, reloadPerShell: false,
+    damage: 33, pellets: 1, rpm: 600, magSize: 30, reserve: 90, reloadTime: 1.75, reloadPerShell: false,
     rangeMul: 0.98, range: 200, spread: 0.25, spreadPerShot: 0.08, spreadMax: 1.5,
     recoil: { pitchPerShot: 0.55, climbShots: 8, yawSway: 1.2, swayPeriod: 10 },
     equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.18, scopeSize: 0.24, scopeStyle: 'full',
   },
   viper: {
     id: 'viper', name: '바이퍼', slot: 'primary', cls: 'rifle', mode: 'auto',
-    damage: 38, pellets: 1, rpm: 550, magSize: 25, reserve: 75, reloadTime: 2.4, reloadPerShell: false,
+    damage: 38, pellets: 1, rpm: 550, magSize: 25, reserve: 75, reloadTime: 1.7, reloadPerShell: false,
     rangeMul: 0.98, range: 200, spread: 0.2, spreadPerShot: 0.1, spreadMax: 1.8,
     recoil: { pitchPerShot: 0.7, climbShots: 7, yawSway: 1.6, swayPeriod: 8 },
     equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.14, scopeSize: 0.24, scopeStyle: 'full',
   },
   buzz: {
     id: 'buzz', name: '버즈', slot: 'primary', cls: 'smg', mode: 'auto',
-    damage: 24, pellets: 1, rpm: 850, magSize: 25, reserve: 100, reloadTime: 2.1, reloadPerShell: false,
+    damage: 24, pellets: 1, rpm: 850, magSize: 25, reserve: 100, reloadTime: 1.45, reloadPerShell: false,
     rangeMul: 0.88, range: 150, spread: 0.5, spreadPerShot: 0.06, spreadMax: 1.6,
     recoil: { pitchPerShot: 0.35, climbShots: 10, yawSway: 1.0, swayPeriod: 12 },
     equipTime: 0.5, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
   },
   longshot: {
     id: 'longshot', name: '롱샷', slot: 'primary', cls: 'sniper', mode: 'bolt',
-    damage: 115, pellets: 1, rpm: 40, magSize: 5, reserve: 20, reloadTime: 3.3, reloadPerShell: false,
+    damage: 115, pellets: 1, rpm: 40, magSize: 5, reserve: 20, reloadTime: 2.3, reloadPerShell: false,
     rangeMul: 0.99, range: 300, spread: 6.0, spreadPerShot: 0, spreadMax: 6.0,
     recoil: { pitchPerShot: 5.0, climbShots: 1, yawSway: 0, swayPeriod: 1 },
     equipTime: 0.8, scopeZoom: [2.5, 6], scopedSpread: 0.03, scopeSize: 0.97, scopeStyle: 'sniper',
   },
   breacher: {
     id: 'breacher', name: '브리처', slot: 'primary', cls: 'shotgun', mode: 'pump',
-    damage: 20, pellets: 9, rpm: 70, magSize: 8, reserve: 32, reloadTime: 0.5, reloadPerShell: true,
+    damage: 20, pellets: 9, rpm: 70, magSize: 8, reserve: 32, reloadTime: 0.35, reloadPerShell: true,
     rangeMul: 0.6, range: 60, spread: 3.5, spreadPerShot: 0, spreadMax: 3.5,
     recoil: { pitchPerShot: 4.0, climbShots: 1, yawSway: 0, swayPeriod: 1 },
     equipTime: 0.6, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
@@ -113,7 +113,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   /** 권총 샷건: 두 발짜리 짧은 산탄 권총. 가까이서만 강하다 */
   scatter: {
     id: 'scatter', name: '스캐터', slot: 'secondary', cls: 'shotgun', mode: 'semi',
-    damage: 11, pellets: 12, rpm: 200, magSize: 2, reserve: 8, reloadTime: 1.8, reloadPerShell: false,
+    damage: 11, pellets: 12, rpm: 200, magSize: 2, reserve: 8, reloadTime: 1.25, reloadPerShell: false,
     rangeMul: 0.45, range: 40, spread: 5.0, spreadPerShot: 0, spreadMax: 5.0,
     recoil: { pitchPerShot: 4.5, climbShots: 1, yawSway: 0, swayPeriod: 1 },
     equipTime: 0.55, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
@@ -121,7 +121,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   /** 연사 권총: 가까이서 빠르게 쏟아붓는다. 연사하면 많이 퍼진다 */
   hornet: {
     id: 'hornet', name: '호넷', slot: 'secondary', cls: 'pistol', mode: 'auto',
-    damage: 21, pellets: 1, rpm: 600, magSize: 13, reserve: 26, reloadTime: 1.9, reloadPerShell: false,
+    damage: 21, pellets: 1, rpm: 600, magSize: 13, reserve: 26, reloadTime: 1.35, reloadPerShell: false,
     rangeMul: 0.85, range: 100, spread: 0.8, spreadPerShot: 0.35, spreadMax: 3.5,
     recoil: { pitchPerShot: 0.9, climbShots: 5, yawSway: 1.4, swayPeriod: 6 },
     equipTime: 0.5, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
@@ -129,7 +129,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   /** 소형 저격총: 머리 한 방·몸 두 방, 줌 1단 */
   falcon: {
     id: 'falcon', name: '팔콘', slot: 'primary', cls: 'sniper', mode: 'bolt',
-    damage: 85, pellets: 1, rpm: 60, magSize: 5, reserve: 15, reloadTime: 2.6, reloadPerShell: false,
+    damage: 85, pellets: 1, rpm: 60, magSize: 5, reserve: 15, reloadTime: 1.8, reloadPerShell: false,
     rangeMul: 0.98, range: 250, spread: 4.0, spreadPerShot: 0, spreadMax: 4.0,
     recoil: { pitchPerShot: 3.5, climbShots: 1, yawSway: 0, swayPeriod: 1 },
     equipTime: 0.7, scopeZoom: [2.5], scopedSpread: 0.05, scopeSize: 0.97, scopeStyle: 'sniper',
@@ -137,7 +137,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   /** 기관단총: 버즈보다 느리지만 정확하고 멀리까지, 소총식 1.15배 줌 */
   blitz: {
     id: 'blitz', name: '블리츠', slot: 'primary', cls: 'smg', mode: 'auto',
-    damage: 27, pellets: 1, rpm: 720, magSize: 30, reserve: 90, reloadTime: 2.2, reloadPerShell: false,
+    damage: 27, pellets: 1, rpm: 720, magSize: 30, reserve: 90, reloadTime: 1.55, reloadPerShell: false,
     rangeMul: 0.92, range: 170, spread: 0.35, spreadPerShot: 0.05, spreadMax: 1.4,
     recoil: { pitchPerShot: 0.4, climbShots: 9, yawSway: 1.0, swayPeriod: 11 },
     equipTime: 0.5, scopeZoom: [1.15], scopedSpread: 0.22, scopeSize: 0.24, scopeStyle: 'full',

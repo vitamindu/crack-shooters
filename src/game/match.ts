@@ -6,6 +6,7 @@
 import { BOT, BOT_NAMES, BOT_WEAPONS, type BotDifficulty } from '../data/bots';
 import { DROPS, ECONOMY, type ShopItem } from '../data/economy';
 import { BOMB_MODE, TDM, TEAM_SIZE } from '../data/match';
+import { PLAYER_STATS } from '../data/movement';
 import { HITBOX } from '../data/hitbox';
 import { SHOOTING, WEAPONS, damageAt, type WeaponId } from '../data/weapons';
 import { botFired, botMuzzle, createBrain, hearSound, resetBrain, thinkBot, type Bot, type BotContext, type Fighter } from './bots';
@@ -98,6 +99,8 @@ export interface MatchState extends PracticeState {
   lossStreak: Record<Team, number>;
   /** 바닥에 떨어진 무기(§E-2-1) */
   drops: Drop[];
+  /** 데스매치 힐팩(킬하면 죽은 자리에 떨어진다) */
+  heals: HealPack[];
   /** 데스매치 부활까지 남은 시간(살아 있으면 0) */
   respawnLeft: number;
   /** 지난 틱에 플레이어가 살아 있었는가(죽음 감지용) */
@@ -109,6 +112,13 @@ export interface MatchState extends PracticeState {
   targetSite: BombSite['id'];
   /** 점수판 기록(§J-5) */
   stats: StatsBook;
+}
+
+/** 데스매치 힐팩: 밟으면 체력이 가득 찬다. left초 뒤 사라진다 */
+export interface HealPack {
+  id: number;
+  pos: Vec3;
+  left: number;
 }
 
 export interface MatchInput extends PracticeInput {
@@ -141,6 +151,8 @@ export type MatchEvent =
   | { type: 'bombDrop'; pos: Vec3 }
   | { type: 'bombPickup'; id: number }
   | { type: 'respawn' }
+  /** id가 힐팩을 먹었다 */
+  | { type: 'heal'; id: number; pack: number }
   /** 봇이 쐈다(화면: 총구 화염·예광·소리) */
   | { type: 'botShot'; id: number; weapon: WeaponId; origin: Vec3; pellets: Pellet[]; tracer: boolean }
   | { type: 'botRespawn'; id: number }
@@ -287,6 +299,12 @@ export function fighterName(st: MatchState, id: number): string {
   return st.bots.find((b) => b.id === id)?.name ?? '?';
 }
 
+/** 데스매치에서 태어날 때: 방어구 50. 부활이면 첫 공격 전까지 무적(경기 시작은 스폰끼리 멀어서 무적 없음) */
+function tdmSpawn(p: PlayerState, respawn: boolean): void {
+  p.armor = TDM.armor;
+  if (respawn) p.invulnerable = TDM.invulnerable;
+}
+
 function placeBot(st: MatchState, bot: Bot, spawn: Spawn, keepWeapon: boolean): void {
   // 폭파: 살아남았으면 무기·방어구 유지, 아니면 기본(D2-11, §E-2). 데스매치 부활은 무기를 그대로 가진다
   const keep = keepWeapon && (st.mode === 'tdm' || bot.p.alive);
@@ -311,6 +329,7 @@ function placeBot(st: MatchState, bot: Bot, spawn: Spawn, keepWeapon: boolean): 
   }
   refill(bot.loadout, st.mode);
   resetBrain(bot.brain, spawn.yaw);
+  if (st.mode === 'tdm') tdmSpawn(bot.p, keepWeapon);
 }
 
 function createBots(st: MatchState): void {
@@ -364,6 +383,7 @@ export function createMatch(map: MapData, mode: MatchMode, startSide: Side, seed
     wallet: createWallet(),
     lossStreak: { us: 0, them: 0 },
     drops: [],
+    heals: [],
     respawnLeft: 0,
     seenAlive: true,
     playerKilledBy: null,
@@ -382,6 +402,7 @@ export function createMatch(map: MapData, mode: MatchMode, startSide: Side, seed
     st.phase = 'live';
     st.phaseLeft = TDM.timeLimit;
     placeTeams(layout, st, false);
+    if (hasLocal(st)) tdmSpawn(st.player, false);
   }
   return st;
 }
@@ -733,7 +754,12 @@ export function stepMatch(
       if (e.type === 'death') f.killedBy = { by: null, weapon: e.cause, head: false };
     }
     if (f.id === PLAYER_ID) out.push(...pe);
-    if (f.p.alive) acted.push({ f, actions: stepWeapons(f.loadout, f.p, inp, dt) });
+    if (f.p.alive) {
+      const actions = stepWeapons(f.loadout, f.p, inp, dt);
+      // 먼저 공격하면 태어난 무적이 풀린다
+      if (actions.some((a) => a.type === 'fire' || a.type === 'melee' || a.type === 'throwRelease')) f.p.invulnerable = 0;
+      acted.push({ f, actions });
+    }
   }
 
   // 랙 보상 기록(온라인 서버): 이 틱 이동이 끝난 몸 = 이 시각 스냅샷에 보이는 몸
@@ -859,8 +885,13 @@ export function stepMatch(
     });
     // 킬 보상(E2-3)과 무기 떨어뜨리기(§E-2-1): 주무기, 없으면 기본이 아닌 권총
     if (st.mode === 'bomb' && killer && killer.team !== f.team) earn(killer.wallet, ECONOMY.killReward);
-    deathDrop(worlds.world, st, f);
+    if (st.mode === 'bomb') deathDrop(worlds.world, st, f);
     if (st.mode === 'tdm') {
+      // 킬 보상: 킬한 사람 총알 재장전, 죽은 자리에 힐팩
+      if (killer && killer.team !== f.team) {
+        reloadNow(killer.loadout);
+        st.heals.push({ id: st.nextId++, pos: [f.p.x, floorBelow(worlds.world, f.p.x, f.p.y, f.p.z), f.p.z], left: TDM.healLife });
+      }
       if (st.phase === 'live' && k.weapon !== 'left') st.score[otherTeam(f.team)] += 1;
       if (f.id === PLAYER_ID) st.respawnLeft = TDM.respawnDelay;
       else if (!(f as Bot).gone) (f as Bot).respawnLeft = TDM.respawnDelay;
@@ -873,7 +904,7 @@ export function stepMatch(
   }
 
   if (st.mode === 'tdm') {
-    stepTdm(layout, st, dt, out);
+    stepTdm(layout, st, all, dt, out);
     return out;
   }
 
@@ -968,7 +999,7 @@ function items(world: World, st: MatchState, f: Fighter, inp: MatchInput, out: M
       if (r.replaced) addDrop(st, r.replaced, [f.p.x, floorBelow(world, f.p.x, f.p.y, f.p.z), f.p.z], f.id, dropLife(st));
     }
   }
-  if (inp.drop && !f.loadout.throwReady && (f.loadout.current === 'primary' || f.loadout.current === 'secondary')) {
+  if (inp.drop && st.mode === 'bomb' && !f.loadout.throwReady && (f.loadout.current === 'primary' || f.loadout.current === 'secondary')) {
     const w = takeWeapon(f.loadout, f.loadout.current);
     if (w) {
       addDrop(st, w, aheadPos(world, f.p), f.id, dropLife(st));
@@ -990,8 +1021,8 @@ function dropLife(st: MatchState): number {
 }
 
 /**
- * 죽으면 주무기(없으면 해머 같은 기본이 아닌 권총)를 발밑에 떨어뜨린다.
- * 폭파: 실제로 손에서 빠진다. 데스매치: 부활하면 같은 무기를 다시 가지므로 복사본을 떨어뜨린다.
+ * 폭파: 죽으면 주무기(없으면 해머 같은 기본이 아닌 권총)를 발밑에 떨어뜨린다(손에서 빠진다).
+ * 데스매치는 아무것도 떨어뜨리지 않는다(0.9.0).
  */
 function deathDrop(world: World, st: MatchState, f: Fighter): void {
   if ((f as Bot).gone && f.killedBy?.weapon === 'left') return;
@@ -999,18 +1030,40 @@ function deathDrop(world: World, st: MatchState, f: Fighter): void {
   const slot = l.primary ? 'primary' : l.secondary && l.secondary.id !== 'spark' ? 'secondary' : null;
   if (!slot) return;
   const pos: Vec3 = [f.p.x, floorBelow(world, f.p.x, f.p.y, f.p.z), f.p.z];
-  if (st.mode === 'tdm') {
-    const w = l[slot]!;
-    addDrop(st, { ...w, reloading: false, reloadLeft: 0 }, pos, null, DROPS.tdmLife);
-  } else {
-    const w = takeWeapon(l, slot);
-    if (w) addDrop(st, w, pos, null);
+  const w = takeWeapon(l, slot);
+  if (w) addDrop(st, w, pos, null);
+}
+
+/** 총(주·보조)의 탄창을 예비탄에서 바로 채운다(재장전 중이면 끝낸다) */
+function reloadNow(l: Loadout): void {
+  for (const w of [l.primary, l.secondary]) {
+    if (!w) continue;
+    const need = Math.min(WEAPONS[w.id].magSize - w.mag, w.reserve);
+    w.mag += need;
+    w.reserve -= need;
+    w.reloading = false;
+    w.reloadLeft = 0;
   }
 }
 
-function stepTdm(layout: MatchLayout, st: MatchState, dt: number, out: MatchEvent[]): void {
+/** 힐팩: 시간이 지나면 사라지고, 다친 사람이 밟으면 체력이 가득 찬다 */
+function stepHeals(st: MatchState, all: Fighter[], dt: number, out: MatchEvent[]): void {
+  st.heals = st.heals.filter((h) => {
+    h.left -= dt;
+    if (h.left <= 0) return false;
+    const f = all.find((o) => o.p.alive && o.p.health < PLAYER_STATS.maxHealth
+      && Math.hypot(o.p.x - h.pos[0], o.p.z - h.pos[2]) <= TDM.healRange && Math.abs(o.p.y - h.pos[1]) <= TDM.healRangeY);
+    if (!f) return true;
+    f.p.health = PLAYER_STATS.maxHealth;
+    out.push({ type: 'heal', id: f.id, pack: h.id });
+    return false;
+  });
+}
+
+function stepTdm(layout: MatchLayout, st: MatchState, all: Fighter[], dt: number, out: MatchEvent[]): void {
   st.phaseLeft -= dt;
   st.liveTime += dt;
+  stepHeals(st, all, dt, out);
   const spawnFor = (team: Team): Spawn | undefined => {
     const list = layout.spawns[sideOfTeam(st, team)];
     return list[st.rng.int(list.length)] ?? list[0];
@@ -1022,7 +1075,7 @@ function stepTdm(layout: MatchLayout, st: MatchState, dt: number, out: MatchEven
       const sp = spawnFor('us');
       if (sp) {
         st.player = createPlayer(sp);
-        st.player.invulnerable = TDM.invulnerable;
+        tdmSpawn(st.player, true);
         st.seenAlive = true;
         st.playerKilledBy = null;
         refill(st.loadout);
@@ -1038,7 +1091,6 @@ function stepTdm(layout: MatchLayout, st: MatchState, dt: number, out: MatchEven
       const sp = spawnFor(b.team);
       if (sp) {
         placeBot(st, b, sp, true);
-        b.p.invulnerable = TDM.invulnerable;
         out.push({ type: 'botRespawn', id: b.id });
       }
     }

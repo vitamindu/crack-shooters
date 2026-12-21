@@ -6,7 +6,7 @@ import type { DeathCause } from '../game/player';
 import { renderWeaponPhoto } from '../render/weapon-thumbnail';
 import { setText } from './dom';
 import type { FighterStats } from '../game/stats';
-import { mvpLine, renderScoreTable } from './score-table';
+import { mvpLine, renderScoreTable, type AvatarFor } from './score-table';
 
 const FEED_LIFE = 5.5;
 const FEED_MAX = 5;
@@ -153,6 +153,8 @@ export class MatchHud {
   private tableSource: (() => { list: readonly FighterStats[]; myId: number }) | null = null;
   private retryBtn: HTMLDivElement;
   private menuBtn: HTMLDivElement;
+  /** 데스매치 태어난 무적 남은 시간 */
+  private shield: HTMLDivElement;
 
   constructor(hud: HTMLElement, onRetry: () => void, onMenu: () => void) {
     this.root = div(hud, 'match-hud hidden');
@@ -169,6 +171,7 @@ export class MatchHud {
     this.themPips = div(row, 'sb-pips them');
     this.roundLine = div(board, 'sb-round');
     this.feed = div(this.root, 'killfeed');
+    this.shield = div(this.root, 'spawn-shield hidden');
     this.banner = div(this.root, 'round-banner hidden');
     this.bannerTitle = div(this.banner, 'rb-title');
     this.bannerSub = div(this.banner, 'rb-sub');
@@ -231,6 +234,13 @@ export class MatchHud {
     });
   }
 
+  private avatarFor: AvatarFor | null = null;
+
+  /** 결과 화면 점수판에 프로필 사진(온라인만, 경기 중 점수판에는 안 넣는다) */
+  setAvatars(fn: AvatarFor | null): void {
+    this.avatarFor = fn;
+  }
+
   /** 경기 중 점수판이 읽을 기록 */
   setTableSource(src: () => { list: readonly FighterStats[]; myId: number }): void {
     this.tableSource = src;
@@ -286,6 +296,9 @@ export class MatchHud {
     const planted = st.phase === 'planted';
     this.timer.classList.toggle('planted', planted);
     this.timer.classList.toggle('buy', st.phase === 'buy');
+    const inv = st.mode === 'tdm' && st.player.alive ? st.player.invulnerable : 0;
+    this.shield.classList.toggle('hidden', inv <= 0);
+    if (inv > 0) setText(this.shield, `무적 ${inv.toFixed(1)}초 · 공격하면 풀립니다`);
     if (st.mode === 'tdm') {
       setText(this.timer, clock(st.phaseLeft));
       setText(this.roundLine, `팀 데스매치 · 먼저 ${TDM.killTarget}킬`);
@@ -433,7 +446,7 @@ export class MatchHud {
     this.resultTitle.textContent = title;
     this.resultSub.textContent = sub;
     if (stats) {
-      renderScoreTable(this.resultTable, stats.list, stats.myId, stats.mvp);
+      renderScoreTable(this.resultTable, stats.list, stats.myId, stats.mvp, this.avatarFor ?? undefined);
       this.resultMvp.textContent = mvpLine(stats.list, stats.mvp, stats.myId);
     } else {
       this.resultTable.replaceChildren();

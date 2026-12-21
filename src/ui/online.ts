@@ -11,6 +11,7 @@ import {
 } from '../net/protocol';
 import { ChatBook } from '../net/chat-book';
 import { ChatBox } from './chat-box';
+import { AvatarBook, avatarEl, bindAvatar, makeAvatar, pickImage } from './avatars';
 
 function el<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -172,6 +173,10 @@ export class OnlineScreen {
   private readonly tabSignup: HTMLDivElement;
   private readonly submit: HTMLDivElement;
   private readonly me: HTMLDivElement;
+  private readonly meAvatar: HTMLDivElement;
+  private readonly dmAvatar: HTMLDivElement;
+  /** 프로필 사진 캐시(§J-7). 메뉴·점수판도 같이 쓴다 */
+  readonly avatars: AvatarBook;
   /** 전적 창(§J-5 J5-6) */
   private readonly profileBox: HTMLDivElement;
   private readonly friendsCol: HTMLDivElement;
@@ -212,6 +217,10 @@ export class OnlineScreen {
 
   constructor(private readonly net: NetClient, cb: OnlineCallbacks | (() => void)) {
     this.cb = typeof cb === 'function' ? { onBack: cb } : cb;
+    this.avatars = new AvatarBook(async (nickname) => {
+      const r = await this.net.request({ t: 'avatarGet', nickname });
+      return r.ok && r.avatar ? r.avatar : null;
+    });
     this.root = el(document.body, 'div', 'hidden');
     this.root.id = 'online';
 
@@ -361,6 +370,9 @@ export class OnlineScreen {
     });
 
     const meRow = el(this.friendsCol, 'div', 'on-me-row');
+    this.meAvatar = avatarEl(null, '?', 'on-me-av', meRow);
+    this.meAvatar.title = '눌러서 프로필 사진 바꾸기';
+    tap(this.meAvatar, () => void this.changeAvatar());
     this.me = el(meRow, 'div', 'on-me');
     const recBtn = el(meRow, 'div', 'on-btn on-record-btn', '전적');
     tap(recBtn, () => void this.openProfile());
@@ -382,6 +394,7 @@ export class OnlineScreen {
     const dmHead = el(this.dmPanel, 'div', 'on-dm-head');
     const dmBack = el(dmHead, 'div', 'on-btn on-dm-back', '← 친구');
     tap(dmBack, () => this.closeDm());
+    this.dmAvatar = avatarEl(null, '?', 'on-dm-av', dmHead);
     const dmNames = el(dmHead, 'div', 'on-dm-names');
     this.dmTitle = el(dmNames, 'div', 'on-dm-title');
     this.dmStatus = el(dmNames, 'div', 'on-dm-status');
@@ -394,6 +407,32 @@ export class OnlineScreen {
     this.profileBox = el(this.root, 'div', 'on-profile hidden');
     tap(this.profileBox, () => this.profileBox.classList.add('hidden'));
     this.setSession(false);
+  }
+
+  /** 프로필 사진 바꾸기(§J-7): 사진첩에서 골라 가운데를 잘라 올린다 */
+  private async changeAvatar(): Promise<void> {
+    const me = this.state?.nickname;
+    if (!me || this.busy) return;
+    const file = await pickImage();
+    if (!file) return;
+    const data = await makeAvatar(file);
+    if (!data) {
+      this.error('사진을 읽지 못했습니다(다른 사진을 골라 주세요)');
+      return;
+    }
+    if (await this.req({ t: 'avatarSet', data })) {
+      this.avatars.setLocal(me, data);
+      if (!this.profileBox.classList.contains('hidden')) void this.openProfile();
+    }
+  }
+
+  private async removeAvatar(): Promise<void> {
+    const me = this.state?.nickname;
+    if (!me) return;
+    if (await this.req({ t: 'avatarSet', data: null })) {
+      this.avatars.setLocal(me, null);
+      void this.openProfile();
+    }
   }
 
   /** 전적 창 열기: 닉네임이 없으면 나 */
@@ -415,7 +454,16 @@ export class OnlineScreen {
     const box = this.profileBox;
     box.replaceChildren();
     const card = el(box, 'div', 'pf-card');
-    el(card, 'div', 'pf-name', `${p.nickname}의 전적`);
+    this.avatars.note(p.nickname, p.av ?? 0);
+    const head = el(card, 'div', 'pf-head');
+    avatarEl(this.avatars, p.nickname, 'pf-av', head);
+    const headText = el(head, 'div', 'pf-head-text');
+    el(headText, 'div', 'pf-name', `${p.nickname}의 전적`);
+    if (p.nickname === this.state?.nickname) {
+      const acts = el(headText, 'div', 'pf-av-actions');
+      tap(el(acts, 'div', 'on-btn pf-av-change', '사진 바꾸기'), () => void this.changeAvatar());
+      if (p.av) tap(el(acts, 'div', 'on-btn pf-av-remove', '사진 지우기'), () => void this.removeAvatar());
+    }
     const rate = r.matches > 0 ? Math.round((r.wins / r.matches) * 100) : 0;
     const kd = r.deaths > 0 ? (r.kills / r.deaths).toFixed(2) : r.kills.toFixed(2);
     const hs = r.kills > 0 ? Math.round((r.headKills / r.kills) * 100) : 0;
@@ -505,6 +553,7 @@ export class OnlineScreen {
     this.dmWith = nickname;
     this.dmPanel.classList.remove('hidden');
     this.dmTitle.textContent = nickname;
+    bindAvatar(this.dmAvatar, this.avatars, nickname);
     this.renderDm();
     const r = await this.net.request({ t: 'dmHistory', nickname });
     if (this.dmWith !== nickname) return;
@@ -640,6 +689,11 @@ export class OnlineScreen {
     this.state = s;
     if (!s) return;
     this.me.textContent = `나: ${s.nickname}`;
+    this.avatars.note(s.nickname, s.av);
+    for (const f of s.friends) this.avatars.note(f.nickname, f.av ?? 0);
+    for (const m of s.lobby.members) this.avatars.note(m.nickname, m.av ?? 0);
+    bindAvatar(this.meAvatar, this.avatars, s.nickname);
+    if (this.dmWith) bindAvatar(this.dmAvatar, this.avatars, this.dmWith);
     const lobby = s.lobby;
     const host = lobby.host === s.nickname;
     const inLobby = new Set(lobby.members.map((m) => m.nickname));
@@ -682,6 +736,8 @@ export class OnlineScreen {
       const row = el(this.friendsBox, 'div', `on-friend ${f.status}`);
       row.dataset.nick = f.nickname;
       el(row, 'div', `on-dot ${f.status}`);
+      const fav = avatarEl(this.avatars, f.nickname, 'on-friend-av', row);
+      tap(fav, () => void this.openProfile(f.nickname));
       const info = el(row, 'div', 'on-finfo');
       const fname = el(info, 'div', 'on-fname', f.nickname);
       tap(fname, () => void this.openProfile(f.nickname));
@@ -746,7 +802,7 @@ export class OnlineScreen {
       for (const m of list) {
         const chip = el(box, 'div', `on-member ${team === 'A' ? 'a' : 'b'}${m.nickname === s.nickname ? ' me' : ''}`);
         chip.dataset.nick = m.nickname;
-        const avatar = el(chip, 'div', 'on-avatar', m.nickname.slice(0, 1).toUpperCase());
+        const avatar = avatarEl(this.avatars, m.nickname, 'on-avatar', chip);
         avatar.setAttribute('aria-hidden', 'true');
         const body = el(chip, 'div', 'on-member-body');
         const nameRow = el(body, 'div', 'on-member-name', m.nickname + (m.nickname === lobby.host ? ' ★' : ''));

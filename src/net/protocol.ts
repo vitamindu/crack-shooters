@@ -15,7 +15,19 @@ import type { MatchInput } from '../game/match';
 import type { FighterStats } from '../game/stats';
 import { SHOP_ITEMS, type ShopItem } from '../data/economy';
 
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
+
+/**
+ * 프로필 사진(§J-7): 가운데를 정사각형으로 잘라 size px JPEG data URL로 보낸다.
+ * maxChars는 웹소켓 한 메시지(16KB) 안에 들어가게 정한 상한
+ */
+export const AVATAR = { size: 128, maxChars: 12_000, prefix: 'data:image/jpeg;base64,' } as const;
+
+/** 올바른 모양의 프로필 사진 data URL인가(내용 검사는 서버가 한 번 더) */
+export function isAvatarData(s: unknown): s is string {
+  return typeof s === 'string' && s.length <= AVATAR.maxChars && s.startsWith(AVATAR.prefix)
+    && /^[A-Za-z0-9+/]+={0,2}$/.test(s.slice(AVATAR.prefix.length));
+}
 
 // ── 계정 규칙(§J-2) ─────────────────────────────────────
 /** 아이디: 3~12자, 영문·숫자·한글·밑줄 */
@@ -72,11 +84,15 @@ export interface FriendInfo {
   status: Presence;
   /** 이 친구가 보냈는데 아직 안 읽은 개인 채팅 수(§J-6) */
   unread: number;
+  /** 프로필 사진 버전(0 = 없음, §J-7). 바뀌면 다시 받는다 */
+  av: number;
 }
 
 export interface LobbyMember {
   nickname: string;
   team: LobbyTeam;
+  /** 프로필 사진 버전(0 = 없음) */
+  av: number;
 }
 
 export interface LobbyInfo {
@@ -92,6 +108,8 @@ export interface LobbyInfo {
 export interface AccountState {
   username: string;
   nickname: string;
+  /** 내 프로필 사진 버전(0 = 없음) */
+  av: number;
   friends: FriendInfo[];
   /** 받은 초대(보낸 사람 닉네임, 남은 초) */
   invites: { from: string; left: number }[];
@@ -246,6 +264,11 @@ export interface SnapDrop {
   lockLeft: number;
 }
 
+export interface SnapHeal {
+  id: number;
+  pos: Vec3;
+}
+
 export interface Snapshot {
   /** 서버 시간(초) */
   time: number;
@@ -258,6 +281,8 @@ export interface Snapshot {
   smokes: Smoke[];
   /** 바닥에 떨어진 무기(모두에게, §E-2-1) */
   drops: SnapDrop[];
+  /** 데스매치 힐팩(모두에게) */
+  heals: SnapHeal[];
   /** 지난 스냅샷 뒤에 생긴 일(나에게 해당하는 것만) */
   events: MatchEvent[];
 }
@@ -279,6 +304,10 @@ export type ClientMsg =
   /** 전적 보기: 닉네임이 없으면 나, 있으면 친구(§J-5 J5-6) */
   | { t: 'profile'; rid: number; nickname?: string }
   | { t: 'lobbyStart'; rid: number }
+  /** 내 프로필 사진 올리기(data null이면 지우기, §J-7) */
+  | { t: 'avatarSet'; rid: number; data: string | null }
+  /** 닉네임의 프로필 사진 받기(로그인한 사람 누구나) */
+  | { t: 'avatarGet'; rid: number; nickname: string }
   /** 채팅 보내기(§J-6). dm이면 to에 친구 닉네임 */
   | { t: 'chat'; rid: number; ch: ChatChannel; to?: string; text: string }
   /** 친구와 나눈 개인 채팅 기록(최근 CHAT_HISTORY개). 받는 순간 읽은 것으로 친다 */
@@ -346,6 +375,15 @@ export function addRecord(r: PlayerRecord, m: MatchRecord): PlayerRecord {
 export interface ProfileInfo {
   nickname: string;
   record: PlayerRecord;
+  /** 프로필 사진 버전(0 = 없음) */
+  av: number;
+}
+
+/** avatarGet 응답: 버전과 사진(없으면 null) */
+export interface AvatarInfo {
+  nickname: string;
+  av: number;
+  data: string | null;
 }
 
 // ── 채팅(§J-6) ─────────────────────────────────────────
@@ -388,7 +426,7 @@ export const isChatChannel = (c: unknown): c is ChatChannel => typeof c === 'str
 export type ServerMsg =
   | { t: 'welcome'; v: number }
   | { t: 'session'; token: string | null }
-  | { t: 'res'; rid: number; ok: boolean; err?: ErrorCode; token?: string; profile?: ProfileInfo; chat?: ChatMsg[] }
+  | { t: 'res'; rid: number; ok: boolean; err?: ErrorCode; token?: string; profile?: ProfileInfo; chat?: ChatMsg[]; avatar?: AvatarInfo }
   /** 채팅 한 줄(§J-6). 보낸 사람에게도 돌아온다 */
   | { t: 'chat'; m: ChatMsg }
   | { t: 'state'; s: AccountState | null }

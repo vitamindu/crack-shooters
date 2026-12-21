@@ -7,12 +7,22 @@ import { WebSocket, WebSocketServer } from 'ws';
 import type { MatchMode } from '../../src/game/match';
 import { isMatchMapId, matchMapById } from '../../src/data/maps/index';
 import {
-  PROTOCOL_VERSION, cleanChat, isChatChannel, type AccountState, type ChatMsg, type ClientMsg, type ErrorCode, type LobbyTeam, type Presence, type ProfileInfo, type ServerMsg,
+  AVATAR, PROTOCOL_VERSION, cleanChat, isAvatarData, isChatChannel, type AccountState, type ChatMsg, type ClientMsg, type ErrorCode, type LobbyTeam, type Presence, type ProfileInfo, type AvatarInfo, type ServerMsg,
 } from '../../src/net/protocol';
 import { AccountError, AccountStore, RateLimiter } from './accounts';
 import { ChatStore } from './chat';
 import { LobbyError, LobbyStore, type Lobby } from './lobby';
 import { MatchRoom, NET } from './room';
+
+
+/** 프로필 사진을 다시 바꿀 수 있기까지(ms) */
+const AVATAR_COOLDOWN_MS = 3000;
+
+/** data URL의 내용이 정말 JPEG인가(첫 바이트 FF D8 FF) */
+function isJpeg(data: string): boolean {
+  const b = Buffer.from(data.slice(AVATAR.prefix.length, AVATAR.prefix.length + 8), 'base64');
+  return b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+}
 
 export interface ServerOptions {
   port: number;
@@ -79,6 +89,9 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     return r && !r.closed && r.has(key) ? r : null;
   };
 
+  /** 프로필 사진을 마지막으로 바꾼 시각(계정 키 → ms) */
+  const avatarAt = new Map<string, number>();
+
   const presence = (key: string): Presence => {
     if (!connOf.has(key)) return 'offline';
     if (roomOf(key)) return 'match';
@@ -92,8 +105,9 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     return {
       username: accounts.username(key) ?? '',
       nickname: accounts.nickname(key) ?? '',
+      av: accounts.avatarVersion(key),
       friends: accounts.friends(key)
-        .map((f) => ({ nickname: accounts.nickname(f) ?? '?', status: presence(f), unread: chat.unread(key, f) }))
+        .map((f) => ({ nickname: accounts.nickname(f) ?? '?', status: presence(f), unread: chat.unread(key, f), av: accounts.avatarVersion(f) }))
         .sort((a, b) => Number(b.status !== 'offline') - Number(a.status !== 'offline') || a.nickname.localeCompare(b.nickname)),
       invites: lobbies.invitesFor(key).map((i) => ({
         from: accounts.nickname(i.from) ?? '?',
@@ -104,7 +118,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
         host: accounts.nickname(lobby.host) ?? '?',
         mode: lobby.mode,
         map: lobby.map,
-        members: lobby.members.map((m) => ({ nickname: accounts.nickname(m.key) ?? '?', team: m.team })),
+        members: lobby.members.map((m) => ({ nickname: accounts.nickname(m.key) ?? '?', team: m.team, av: accounts.avatarVersion(m.key) })),
         inMatch: lobby.inMatch,
       },
     };
@@ -171,7 +185,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     }
     if (!c.hello) return;
     const rid = 'rid' in msg && typeof msg.rid === 'number' ? msg.rid : 0;
-    const ok = (extra: { token?: string; profile?: ProfileInfo } = {}) => send(c, { t: 'res', rid, ok: true, ...extra });
+    const ok = (extra: { token?: string; profile?: ProfileInfo; avatar?: AvatarInfo } = {}) => send(c, { t: 'res', rid, ok: true, ...extra });
     const fail = (err: ErrorCode) => send(c, { t: 'res', rid, ok: false, err });
 
     try {
@@ -284,7 +298,25 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
           const target = msg.nickname === undefined ? key : accounts.findByNickname(msg.nickname);
           if (!target) return fail('not_found');
           if (target !== key && !accounts.areFriends(key, target)) return fail('not_friends');
-          ok({ profile: { nickname: accounts.nickname(target) ?? '?', record: accounts.recordOf(target) } });
+          ok({ profile: { nickname: accounts.nickname(target) ?? '?', record: accounts.recordOf(target), av: accounts.avatarVersion(target) } });
+          return;
+        }
+        case 'avatarSet': {
+          // 프로필 사진(§J-7): JPEG data URL만, 크기 제한, 너무 자주 바꾸지 못하게
+          if (msg.data !== null && !(isAvatarData(msg.data) && isJpeg(msg.data))) return fail('bad_request');
+          const nowMs = Date.now();
+          if (nowMs - (avatarAt.get(key) ?? 0) < AVATAR_COOLDOWN_MS) return fail('rate_limited');
+          avatarAt.set(key, nowMs);
+          accounts.setAvatar(key, msg.data);
+          ok();
+          // 친구·로비 사람에게 새 버전을 알린다
+          touch(key, ...accounts.friends(key));
+          return;
+        }
+        case 'avatarGet': {
+          const target = typeof msg.nickname === 'string' ? accounts.findByNickname(msg.nickname) : null;
+          if (!target) return fail('not_found');
+          ok({ avatar: { nickname: accounts.nickname(target) ?? '?', av: accounts.avatarVersion(target), data: accounts.avatar(target) } });
           return;
         }
         case 'lobbyMap': {

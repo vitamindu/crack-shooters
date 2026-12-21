@@ -87,3 +87,23 @@ describe('계정(§J-2)', () => {
     expect(r.loginBlocked('1.2.3.4')).toBe(false);
   });
 });
+
+describe('프로필 사진 저장(§J-7)', () => {
+  it('파일로 저장하고 다시 읽는다. 지우면 버전 0', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cs-av-'));
+    let t = 1000;
+    const a = new AccountStore(dir, () => t, () => {});
+    await a.signup('avatar_user', 'secret1', '사진맨');
+    const key = 'avatar_user';
+    expect(a.avatarVersion(key)).toBe(0);
+    expect(a.avatar(key)).toBeNull();
+    const v = a.setAvatar(key, 'data:image/jpeg;base64,/9j/4AAQ');
+    expect(v).toBeGreaterThan(0);
+    t = 2000;
+    const b = new AccountStore(dir, () => t, () => {});
+    expect(b.avatarVersion(key)).toBe(v);
+    expect(b.avatar(key)).toBe('data:image/jpeg;base64,/9j/4AAQ');
+    expect(b.setAvatar(key, null)).toBe(0);
+    expect(b.avatar(key)).toBeNull();
+  });
+});

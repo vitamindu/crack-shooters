@@ -64,6 +64,8 @@ export class Menu {
   private readonly friendsBadge: HTMLSpanElement;
   private onPick: (c: MenuChoice, o: MenuOptions) => void = () => undefined;
   private readonly accountName: HTMLSpanElement;
+  /** 내 프로필 사진(§J-7, main이 칠한다) */
+  readonly accountAvatar: HTMLDivElement;
   /** 로그아웃을 누르면 */
   onLogout: () => void = () => undefined;
   readonly options: MenuOptions = load();
@@ -198,7 +200,9 @@ export class Menu {
       e.stopPropagation();
       this.onLogout();
     });
-    account.append(this.accountName, out);
+    this.accountAvatar = document.createElement('div');
+    this.accountAvatar.className = 'avatar lobby-account-av';
+    account.append(this.accountAvatar, this.accountName, out);
     this.headerRightSlot.prepend(this.friendsButton, account);
 
     // ── 플레이 모드 선택 오버레이 패널 (가로 4모드 + 내부 맵·난이도 선택)

@@ -256,17 +256,18 @@ describe('떨어진 무기 줍기·버리기(§E-2-1)', () => {
     expect(enemy.loadout.primary?.id).toBe('viper');
   });
 
-  it('데스매치: 죽으면 무기 복사본이 떨어지고 20초 뒤 사라진다. 부활하면 같은 무기', () => {
+  it('데스매치: 죽어도 무기를 떨어뜨리지 않고 버리기도 안 된다. 부활하면 같은 무기', () => {
     const st = createMatch(MAP, 'tdm', 'attack', 1, STILL);
     giveWeapon(st.loadout, 'lancer');
+    once(st, { drop: true });
+    expect(st.drops).toHaveLength(0);
+    expect(st.loadout.primary?.id).toBe('lancer');
     damagePlayer(st.player, 999, 'shot');
     run(st, 0.05);
-    expect(st.drops.map((d) => d.weapon.id)).toEqual(['lancer']);
+    expect(st.drops).toHaveLength(0);
     run(st, 5);
     expect(st.player.alive).toBe(true);
     expect(st.loadout.primary?.id).toBe('lancer');
-    run(st, DROPS.tdmLife);
-    expect(st.drops).toHaveLength(0);
   });
 
   it('폭탄 버리기: 앞에 떨어뜨리고 1초 동안은 다시 줍지 않는다', () => {

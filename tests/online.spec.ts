@@ -33,6 +33,25 @@ test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 �
   const friend = a.locator(`#online .on-friend[data-nick="${nickB}"]`);
   await expect(friend.locator('.on-fstatus')).toHaveText('온라인');
 
+  // 프로필 사진(§J-7): a가 내 사진 칸을 눌러 그림을 고르면, b의 친구 줄에도 사진이 뜬다
+  const pngB64 = await a.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 320;
+    c.height = 200;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#e8553f';
+    g.fillRect(0, 0, 320, 200);
+    g.fillStyle = '#ffd36a';
+    g.beginPath();
+    g.arc(160, 100, 70, 0, Math.PI * 2);
+    g.fill();
+    return c.toDataURL('image/png').split(',')[1]!;
+  });
+  const chooser = a.waitForEvent('filechooser');
+  await a.locator('#online .on-me-av').tap();
+  await (await chooser).setFiles({ name: 'me.png', mimeType: 'image/png', buffer: Buffer.from(pngB64, 'base64') });
+  await expect(a.locator('#online .on-me-av')).toHaveClass(/has-img/);
+
   // 친구 개인 채팅(§J-6): a가 보내면 b의 친구 줄에 안 읽은 수가 뜨고, 열면 읽힌다
   const nickA = await a.evaluate(() => document.querySelector('#online .on-me')!.textContent!.slice(3));
   await friend.locator('.on-chat-btn').tap();
@@ -41,6 +60,7 @@ test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 �
   await a.locator('#online .on-dm .chat-send').tap();
   await expect(a.locator('#online .on-dm .chat-line.me')).toContainText('안녕! 한 판 할래?');
   const fromA = b.locator(`#online .on-friend[data-nick="${nickA}"]`);
+  await expect(fromA.locator('.on-friend-av')).toHaveClass(/has-img/);
   await expect(fromA.locator('.on-unread')).toHaveText('1');
   await fromA.locator('.on-chat-btn').tap();
   await expect(b.locator('#online .on-dm .chat-line')).toContainText('안녕! 한 판 할래?');
@@ -58,6 +78,7 @@ test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 �
   await b.locator('#online .on-invite .on-primary').tap();
 
   await expect(a.locator('#online .on-team-list .on-member')).toHaveCount(2);
+  await expect(b.locator(`#online .on-member[data-nick="${nickA}"] .on-avatar`)).toHaveClass(/has-img/);
   await expect(b.locator('#online .on-start')).toHaveClass(/off/);
   await a.locator('#online .on-mode[data-mode="tdm"]').tap();
   await expect(a.locator('#online .on-mode[data-mode="tdm"]')).toHaveClass(/on/);

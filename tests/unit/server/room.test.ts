@@ -72,16 +72,8 @@ describe('서버 경기 방(§J-3)', () => {
     expect(last('a0').ack).toBeGreaterThanOrEqual(25 - NET.maxQueue);
   });
 
-  it('보이지 않는 상대는 스냅샷에 없다(시작 스폰끼리는 벽에 가린다)', () => {
+  it('벽에 가린 상대도 스냅샷에 있다(0.9.0: 적이 깜빡이지 않게 모두 보낸다)', () => {
     const { r, last } = room(1);
-    r.step();
-    r.step();
-    expect(last('a0').fighters.map((f) => f.id)).toEqual([]);
-    // 바로 앞에 세우면 보인다
-    const [a, b] = r.st.bots;
-    b!.p.x = a!.p.x;
-    b!.p.z = a!.p.z - 3;
-    b!.p.y = a!.p.y;
     r.step();
     r.step();
     expect(last('a0').fighters.map((f) => f.id)).toEqual([2]);

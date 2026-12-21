@@ -54,6 +54,8 @@ import { SlotBar } from './ui/slot-bar';
 import { Shop } from './ui/shop';
 import { ItemButtons } from './ui/item-buttons';
 import { DropsView } from './render/drops-view';
+import { HealsView } from './render/heals-view';
+import { avatarEl, bindAvatar } from './ui/avatars';
 import { canBuy, sellableItems } from './game/economy';
 import { swapCandidate } from './game/drops';
 import { isThrowable } from './data/economy';
@@ -127,7 +129,8 @@ const dummiesView = new DummiesView();
 const bombView = new BombView();
 const botsView = new BotsView();
 const dropsView = new DropsView();
-view.scene.add(effects.group, dummiesView.group, bombView.group, botsView.group, dropsView.group);
+const healsView = new HealsView();
+view.scene.add(effects.group, dummiesView.group, bombView.group, botsView.group, dropsView.group, healsView.group);
 const controls = new TouchControls(input, hudRoot, () => fit);
 const slotBar = new SlotBar(hudRoot);
 const itemButtons = new ItemButtons(hudRoot);
@@ -250,6 +253,8 @@ const netClient = new NetClient({
     onlineScreen.setState(s);
     if (!s) return;
     menu.setAccount(s.nickname);
+    onlineScreen.avatars.note(s.nickname, s.av);
+    bindAvatar(menu.accountAvatar, onlineScreen.avatars, s.nickname);
     const onlineCnt = s.friends.filter((f) => f.status !== 'offline').length;
     menu.setFriendBadge(onlineCnt, s.invites.length + s.friends.reduce((n, f) => n + f.unread, 0));
     if (gate && !pendingLogout && netClient.loggedIn) finishGate();
@@ -270,11 +275,9 @@ const netClient = new NetClient({
 const onlineScreen = new OnlineScreen(netClient, {
   onBack: () => {
     onlineScreen.hide();
-    netClient.disconnect();
+    // 연결은 그대로 둔다(친구에게 온라인으로 보이게, §J-2). 남이 있는 로비에서는 나온다
+    if ((netClient.account?.lobby.members.length ?? 0) > 1) void netClient.request({ t: 'lobbyLeave' });
     openMenu();
-  },
-  onCloseFriends: () => {
-    netClient.disconnect();
   },
   onEnterLobby: () => {
     menu.hide();
@@ -435,6 +438,7 @@ function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void
   mapOverlay.close();
   matchHud.setVisible(mode !== 'practice');
   matchHud.setOnline(false);
+  matchHud.setAvatars(null);
   gameChat.setEnabled(false);
   matchHud.hideResult();
   queued = [];
@@ -466,14 +470,35 @@ function openGate(): void {
   netClient.connect();
 }
 
-/** 로그인됐다: 메뉴로. 서버 연결은 온라인을 누를 때 다시 연다(서버가 쉴 수 있게) */
+/** 로그인됐다: 메뉴로. 연결은 유지한다(게임을 켜 두면 친구에게 온라인으로 보인다) */
 function finishGate(): void {
   gate = false;
   onlineScreen.setGate(false);
   onlineScreen.hide();
-  netClient.disconnect();
   openMenu();
 }
+
+/**
+ * 화면을 안 보고 있으면(다른 앱·화면 꺼짐) 2분 뒤 연결을 끊어 서버가 쉴 수 있게 한다.
+ * 온라인 경기 중이거나 남이 있는 로비에 있으면 끊지 않는다. 돌아오면 바로 다시 잇는다.
+ */
+const IDLE_DISCONNECT_MS = 120_000;
+let idleTimer = 0;
+let idleDropped = false;
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(idleTimer);
+  if (document.hidden) {
+    idleTimer = window.setTimeout(() => {
+      if (net || gate || (netClient.account?.lobby.members.length ?? 0) > 1) return;
+      if (netClient.status === 'idle') return;
+      idleDropped = true;
+      netClient.disconnect();
+    }, IDLE_DISCONNECT_MS);
+  } else if (idleDropped) {
+    idleDropped = false;
+    netClient.connect();
+  }
+});
 
 menu.onLogout = () => {
   sound.click();
@@ -483,6 +508,11 @@ menu.onLogout = () => {
   }
   pendingLogout = true;
   openGate();
+  // 이미 로그인된 채로 연결돼 있으면(v0.9.0부터 연결 유지) 바로 로그아웃한다
+  if (netClient.loggedIn) {
+    netClient.logout();
+    pendingLogout = false;
+  }
 };
 
 function openOnline(): void {
@@ -510,6 +540,7 @@ function startOnline(info: MatchStartInfo): void {
   mapOverlay.close();
   matchHud.setVisible(true);
   matchHud.setOnline(true);
+  matchHud.setAvatars((name) => avatarEl(onlineScreen.avatars, name, 'st-av'));
   matchHud.hideResult();
   gameChat.setEnabled(true, netClient.account?.nickname ?? '');
   queued = [];
@@ -877,6 +908,9 @@ function handle(e: MatchEvent): void {
     case 'pickup':
       if (e.id === PLAYER_ID) sound.click(1400, 0.3);
       break;
+    case 'heal':
+      if (e.id === PLAYER_ID) sound.heal();
+      break;
     case 'buy':
     case 'sell':
     case 'weaponDrop':
@@ -1160,17 +1194,19 @@ function frame(now: number): void {
     } : null, m.mode === 'bomb' ? m.wallet.money : null);
     const cand = swapCandidate(m, me);
     itemButtons.update(
-      p.alive && !l.throwReady && (l.current === 'primary' || l.current === 'secondary'),
+      p.alive && m.mode === 'bomb' && !l.throwReady && (l.current === 'primary' || l.current === 'secondary'),
       p.alive && m.mode === 'bomb' && m.bomb.status === 'carried' && m.bomb.carrier === PLAYER_ID,
       cand ? cand.weapon.id : null,
     );
     dropsView.update(m.drops, elapsed);
+    healsView.update(m.heals, elapsed);
   } else {
     controls.setButtonVisible('bomb', false);
     hud.setWeaponMenu(true, '연습용 무기 선택');
     shop.update(null, null);
     itemButtons.update(false, false, null);
     dropsView.update([], elapsed);
+    healsView.update([], elapsed);
   }
 
   const bombShown = m && (m.bomb.status === 'dropped' || m.bomb.status === 'planted') ? m.bomb.pos : null;

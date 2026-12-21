@@ -740,6 +740,20 @@ html, body {
 .round-banner.lose .rb-title { color: #ff8a7a; }
 .rb-sub { font-size: 20px; margin-top: 4px; opacity: 0.9; }
 
+.spawn-shield {
+  position: absolute;
+  left: 440px;
+  top: 500px;
+  width: 400px;
+  text-align: center;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  color: #bfe9ff;
+  text-shadow: 0 0 8px rgba(80, 180, 255, 0.8), 0 1px 2px #000;
+  pointer-events: none;
+}
+
 .bomb-progress {
   position: absolute;
   left: 440px;
@@ -1895,3 +1909,36 @@ html, body {
 }
 .game-chat-panel.all .chat-send { background: rgb(230 160 30 / 60%); }
 .gc-box .chat-send.off { opacity: 0.45; }
+
+/* ── 프로필 사진(§J-7) ── */
+.avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(236 232 225 / 14%) center / cover no-repeat;
+  border: 1px solid rgb(236 232 225 / 30%);
+  color: #f8fafc;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-weight: 900;
+  font-size: 15px;
+  line-height: 1;
+  overflow: hidden;
+  user-select: none;
+}
+.avatar.has-img { background-color: #1b2230; }
+#online .on-avatar.has-img { background: #1b2230 center / cover no-repeat; }
+#online .on-me-av { width: 40px; height: 40px; font-size: 18px; cursor: pointer; border: 2px solid #8fbaff; }
+#online .on-friend-av { width: 34px; height: 34px; cursor: pointer; }
+#online .on-dm-av { width: 36px; height: 36px; }
+#online .pf-head { display: flex; align-items: center; gap: 16px; }
+#online .pf-av { width: 88px; height: 88px; font-size: 38px; border: 2px solid rgb(236 232 225 / 45%); }
+#online .pf-head-text { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+#online .pf-av-actions { display: flex; gap: 8px; }
+#online .pf-av-actions .on-btn { padding: 6px 12px; font-size: 13px; }
+.lobby-account-av { width: 30px; height: 30px; font-size: 14px; }
+.st-name { display: flex; align-items: center; gap: 8px; }
+.st-av { width: 26px; height: 26px; font-size: 12px; }

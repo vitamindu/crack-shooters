@@ -61,8 +61,8 @@ describe('서버 랙 보상 판정 (§J-4)', () => {
     r.step();
     r.step();
     expect(hits().some((e) => e.type === 'hit' && e.targetId === 2)).toBe(true);
-    // 피해는 지금 몸에
-    expect(b.p.health).toBeLessThan(100);
+    // 피해는 지금 몸에(데스매치 방어구 50이 먼저 받는다)
+    expect(b.p.health + b.p.armor).toBeLessThan(150);
   });
 
   it('본 시각을 안 보내면 지금 위치로 판정한다(빗나감)', () => {

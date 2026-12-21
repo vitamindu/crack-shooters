@@ -12,7 +12,10 @@ function cell(row: HTMLElement, cls: string, text: string): void {
   row.appendChild(d);
 }
 
-function teamTable(list: FighterStats[], team: Team, myId: number, mvp: number | null): HTMLDivElement {
+/** 이름 → 프로필 사진 칸(온라인 결과 화면만, §J-7) */
+export type AvatarFor = (name: string) => HTMLElement;
+
+function teamTable(list: FighterStats[], team: Team, myId: number, mvp: number | null, avatar?: AvatarFor): HTMLDivElement {
   const box = document.createElement('div');
   box.className = `st-team ${team}`;
   const head = document.createElement('div');
@@ -25,6 +28,7 @@ function teamTable(list: FighterStats[], team: Team, myId: number, mvp: number |
     row.className = `st-row${s.id === myId ? ' me' : ''}${s.left ? ' left' : ''}`;
     row.dataset.id = String(s.id);
     cell(row, 'st-name', `${s.id === mvp ? '★ ' : ''}${s.name}${s.left ? ' (나감)' : ''}`);
+    if (avatar) row.lastElementChild!.prepend(avatar(s.name));
     cell(row, 'st-num', String(s.kills));
     cell(row, 'st-num', String(s.deaths));
     cell(row, 'st-num', String(s.assists));
@@ -36,8 +40,8 @@ function teamTable(list: FighterStats[], team: Team, myId: number, mvp: number |
 }
 
 /** container를 비우고 두 팀 표를 그린다. mvp가 있으면 MVP 줄에 별 */
-export function renderScoreTable(container: HTMLElement, list: readonly FighterStats[], myId: number, mvp: number | null): void {
-  container.replaceChildren(teamTable([...list], 'us', myId, mvp), teamTable([...list], 'them', myId, mvp));
+export function renderScoreTable(container: HTMLElement, list: readonly FighterStats[], myId: number, mvp: number | null, avatar?: AvatarFor): void {
+  container.replaceChildren(teamTable([...list], 'us', myId, mvp, avatar), teamTable([...list], 'them', myId, mvp, avatar));
 }
 
 /** MVP 한 줄 문구 */

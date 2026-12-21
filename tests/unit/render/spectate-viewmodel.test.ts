@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { WEAPONS } from '../../../src/data/weapons';
 import { createLoadout } from '../../../src/game/weapons';
 import { resolveViewModelPose } from '../../../src/render/viewmodel';
 
@@ -49,7 +50,7 @@ describe('재장전 동작용 포즈(§H1-6)', () => {
     const w = lo.primary!;
     w.reloading = true;
     w.mag = 0;
-    w.reloadLeft = 2.5 * 0.25;
+    w.reloadLeft = WEAPONS.lancer.reloadTime * 0.25;
     const pose = resolveViewModelPose({ p: { alive: true, vx: 0, vz: 0, grounded: true }, loadout: lo, plantingProgress: null }, null);
     expect(pose.reloadProgress).toBeCloseTo(0.75, 5);
     expect(pose.reloadEmpty).toBe(true);

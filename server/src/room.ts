@@ -1,6 +1,6 @@
 /**
  * 서버 경기 방(§J-3): 공유 엔진(src/game/match.ts)을 60Hz로 돌리고, 사람마다 입력 큐를 하나씩 둔다.
- * 스냅샷은 2틱마다(30Hz) 보낸다. 상대 팀 선수는 보이거나 가까울 때만 보낸다(visibility, 월핵 방지).
+ * 스냅샷은 2틱마다(30Hz) 보낸다. 모든 선수를 보낸다(0.9.0부터 visibility 거르기 없음: 적이 깜빡이지 않게).
  */
 import { SIM } from '../../src/data/movement';
 import { TWINROOF_MAP } from '../../src/data/maps/twinroof';
@@ -10,8 +10,6 @@ import {
   type MatchEvent, type MatchInput, type MatchMode, type MatchState, type MatchWorlds,
 } from '../../src/game/match';
 import type { MapData } from '../../src/game/map';
-import { eyeHeight } from '../../src/game/player';
-import { firstBlock } from '../../src/game/ray';
 import type { Team } from '../../src/game/score';
 import { currentWeapon, giveWeapon } from '../../src/game/weapons';
 import { sellableItems } from '../../src/game/economy';
@@ -27,8 +25,6 @@ export const NET = {
   snapEvery: 2,
   /** 입력 큐가 이보다 길면 오래된 것을 버린다(지연이 쌓이지 않게) */
   maxQueue: 8,
-  /** 상대가 이 거리 안이면 벽 너머라도 보낸다(발소리·총소리 거리, m) */
-  hearRange: 12,
   /** 경기가 끝나고 방을 닫기까지(초) */
   closeAfter: 8,
 } as const;
@@ -248,10 +244,8 @@ export class MatchRoom {
     const st = this.st;
     const me = this.bot(p.id)!;
     const fighters: SnapFighter[] = [];
-    const watchers = st.bots.filter((b) => b.team === p.team && b.p.alive);
     for (const b of st.bots) {
       if (b.id === p.id || b.gone) continue;
-      if (b.team !== p.team && b.p.alive && watchers.length > 0 && !watchers.some((w) => this.sees(w, b))) continue;
       fighters.push({
         id: b.id, x: b.p.x, y: b.p.y, z: b.p.z, yaw: b.p.yaw, pitch: b.p.pitch, vx: b.p.vx, vz: b.p.vz,
         crouched: b.p.crouched, alive: b.p.alive, grounded: b.p.grounded, weapon: currentWeapon(b.loadout).id, gait: b.p.gait,
@@ -273,26 +267,10 @@ export class MatchRoom {
       fighters,
       projectiles: st.projectiles,
       smokes: st.smokes,
+      heals: st.heals.map((h) => ({ id: h.id, pos: h.pos })),
       drops: st.drops.map((d) => ({ id: d.id, weapon: d.weapon.id, pos: d.pos, owner: d.owner, lockLeft: d.lockLeft })),
       events: p.events.filter((e) => this.forPlayer(p, me, e)).map((e) => (e.type === 'flash' ? { ...e, duration: me.flashLeft } : e)),
     };
-  }
-
-  /** w가 b를 볼 수 있나(가까우면 소리로 안다고 본다). 시야각은 따지지 않는다 */
-  private sees(w: Bot, b: Bot): boolean {
-    const dx = b.p.x - w.p.x;
-    const dz = b.p.z - w.p.z;
-    if (Math.hypot(dx, dz) < NET.hearRange) return true;
-    const ex = w.p.x;
-    const ey = w.p.y + eyeHeight(w.p);
-    const ez = w.p.z;
-    for (const h of [1.0, 1.6]) {
-      const ty = b.p.y + h - ey;
-      const len = Math.hypot(dx, ty, dz);
-      if (len < 1e-6) return true;
-      if (firstBlock(this.worlds.world.boxes, ex, ey, ez, dx / len, ty / len, dz / len, len, true) >= len - 0.05) return true;
-    }
-    return false;
   }
 
   /** 이 이벤트를 p에게 보내나(맞힘·피해는 당사자에게만, 내 총소리는 내가 이미 예측했다) */

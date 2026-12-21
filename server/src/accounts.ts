@@ -6,9 +6,10 @@
  * - 토큰: 무작위 32바이트(base64url). 파일에는 SHA-256 해시만 저장, 30일 만료, 계정당 최대 10개.
  * - 닉네임: 화면에 보이는 이름, 대소문자 구분 없이 하나만.
  * - 친구: 계정 키 목록. 추가·삭제는 항상 양쪽에.
+ * - 프로필 사진(§J-7): dataDir/avatars/<계정 키 해시>.txt 에 data URL로. accounts.json에는 버전 번호만.
  */
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   addRecord, emptyRecord, isValidNickname, isValidPassword, isValidUsername, type ErrorCode, type MatchRecord, type PlayerRecord,
@@ -40,6 +41,8 @@ interface StoredUser {
   tokens: StoredToken[];
   /** 온라인 전적(§J-5). 예전 계정에는 없다 */
   record?: PlayerRecord;
+  /** 프로필 사진 버전(없거나 0이면 사진 없음, §J-7) */
+  av?: number;
 }
 
 interface StoreFile {
@@ -77,6 +80,9 @@ export class AccountStore {
   /** 같은 아이디·닉네임으로 동시에 가입하는 것을 막는다 */
   private readonly pending = new Set<string>();
   private readonly file: string | null;
+  private readonly avatarDir: string | null;
+  /** 읽어 둔 프로필 사진(계정 키 → data URL). 파일 없이 돌 때는 여기에만 */
+  private readonly avatars = new Map<string, string>();
 
   /** dir이 null이면 파일 없이 메모리에만(테스트) */
   constructor(
@@ -87,8 +93,13 @@ export class AccountStore {
     if (dir) {
       mkdirSync(dir, { recursive: true });
       this.file = join(dir, 'accounts.json');
+      this.avatarDir = join(dir, 'avatars');
+      mkdirSync(this.avatarDir, { recursive: true });
       this.load();
-    } else this.file = null;
+    } else {
+      this.file = null;
+      this.avatarDir = null;
+    }
   }
 
   get size(): number {
@@ -252,6 +263,53 @@ export class AccountStore {
   /** 전적(없으면 빈 전적) */
   recordOf(key: string): PlayerRecord {
     return this.data.users[key]?.record ?? emptyRecord();
+  }
+
+  /** 프로필 사진 버전(0 = 없음) */
+  avatarVersion(key: string): number {
+    return this.data.users[key]?.av ?? 0;
+  }
+
+  private avatarFile(key: string): string | null {
+    return this.avatarDir ? join(this.avatarDir, `${sha256(key).slice(0, 32)}.txt`) : null;
+  }
+
+  /** 프로필 사진(data URL), 없으면 null */
+  avatar(key: string): string | null {
+    if (!this.avatarVersion(key)) return null;
+    const cached = this.avatars.get(key);
+    if (cached) return cached;
+    const f = this.avatarFile(key);
+    if (!f || !existsSync(f)) return null;
+    try {
+      const d = readFileSync(f, 'utf8');
+      this.avatars.set(key, d);
+      return d;
+    } catch {
+      return null;
+    }
+  }
+
+  /** 프로필 사진을 바꾼다(null이면 지운다). 새 버전을 돌려준다. 모양 검사는 부르는 쪽(app)이 한다 */
+  setAvatar(key: string, data: string | null): number {
+    const u = this.data.users[key];
+    if (!u) return 0;
+    const f = this.avatarFile(key);
+    if (data) {
+      if (f) {
+        const tmp = `${f}.tmp`;
+        writeFileSync(tmp, data);
+        renameSync(tmp, f);
+      }
+      this.avatars.set(key, data);
+      u.av = Math.max((u.av ?? 0) + 1, this.now());
+    } else {
+      if (f) rmSync(f, { force: true });
+      this.avatars.delete(key);
+      u.av = 0;
+    }
+    this.save();
+    return u.av;
   }
 
   /** 온라인 경기 한 판을 기록한다 */

@@ -1,5 +1,5 @@
 /** 연습용 허수아비: 히트박스 판정, 움직임, 부활 */
-import { HITBOX } from '../data/hitbox';
+import { HIT_SHAPE } from '../data/hitbox';
 import { PLAYER_SHAPE } from '../data/movement';
 import { DUMMY } from '../data/practice';
 import type { HitZone } from '../data/weapons';
@@ -109,11 +109,11 @@ export function rayHitbox(
   const ldz = dx * s + dz * c;
   const ldy = dy / sy;
   let best: { t: number; zone: HitZone } | null = null;
-  const hc = HITBOX.head.center;
-  const th = raySphere(lox, loy, loz, ldx, ldy, ldz, hc[0], hc[1], hc[2], HITBOX.head.radius, maxT);
+  const hc = HIT_SHAPE.head.center;
+  const th = raySphere(lox, loy, loz, ldx, ldy, ldz, hc[0], hc[1], hc[2], HIT_SHAPE.head.radius, maxT);
   if (th !== null) best = { t: th, zone: 'head' };
   for (const zone of ['body', 'leg'] as const) {
-    const h = rayAabb(lox, loy, loz, ldx, ldy, ldz, HITBOX[zone], best ? best.t : maxT);
+    const h = rayAabb(lox, loy, loz, ldx, ldy, ldz, HIT_SHAPE[zone], best ? best.t : maxT);
     if (h && (!best || h.tIn < best.t)) best = { t: h.tIn, zone };
   }
   return best;

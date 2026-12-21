@@ -206,6 +206,7 @@ export class NetMatch {
     st.drops = s.drops.map((d) => ({
       id: d.id, weapon: createWeapon(d.weapon), pos: d.pos, owner: this.id(d.owner), lockLeft: d.lockLeft, life: Infinity,
     }));
+    st.heals = s.heals.map((h) => ({ id: h.id, pos: h.pos, left: Infinity }));
     st.projectiles = s.projectiles;
     st.smokes = s.smokes;
     st.time = s.time;
@@ -289,6 +290,7 @@ export class NetMatch {
       case 'weaponDrop':
       case 'buy':
       case 'sell':
+      case 'heal':
         return [{ ...e, id: this.id(e.id)! }];
       case 'botShot':
         return [{ ...e, id: this.id(e.id)! }];

@@ -33,7 +33,14 @@ export const TDM = {
   killTarget: 50,
   timeLimit: 480,
   respawnDelay: 3,
-  invulnerable: 2,
+  /** 태어난 뒤 무적(초). 내가 먼저 쏘거나 칼질·투척을 하면 바로 풀린다(스폰킬 방지) */
+  invulnerable: 3,
+  /** 태어날 때 자동으로 입는 방어구 */
+  armor: 50,
+  /** 킬하면 죽은 자리에 떨어지는 힐팩: 사라지기까지(초), 줍는 거리(수평 m·높이 차 m). 먹으면 체력이 가득 찬다 */
+  healLife: 15,
+  healRange: 1.2,
+  healRangeY: 1.5,
 } as const;
 
 /** 한 팀 최대 인원(B2). 메뉴에서 1·3·5대로 고른다 */

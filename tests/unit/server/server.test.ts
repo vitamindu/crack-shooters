@@ -232,4 +232,30 @@ describe('서버 통합(WebSocket)', () => {
     d.close();
     e2.close();
   }, 20_000);
+
+  it('프로필 사진(§J-7): JPEG만 올리고, 친구 상태에 버전이 보이고, 닉네임으로 받는다', async () => {
+    const f = new Client();
+    const g = new Client();
+    await f.open();
+    await g.open();
+    expect((await f.req({ t: 'signup', username: 'player_f', password: 'secret1', nickname: '에프' })).ok).toBe(true);
+    expect((await g.req({ t: 'signup', username: 'player_g', password: 'secret1', nickname: '지이' })).ok).toBe(true);
+    expect((await f.req({ t: 'friendAdd', nickname: '지이' })).ok).toBe(true);
+    // JPEG가 아니면 거절(PNG 머리)
+    const png = `data:image/jpeg;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]).toString('base64')}`;
+    expect((await f.req({ t: 'avatarSet', data: png })).err).toBe('bad_request');
+    expect((await f.req({ t: 'avatarSet', data: 'data:image/jpeg;base64,' + 'A'.repeat(13_000) })).err).toBe('bad_request');
+    const jpg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70]).toString('base64')}`;
+    expect((await f.req({ t: 'avatarSet', data: jpg })).ok).toBe(true);
+    // 너무 자주 바꾸면 거절
+    expect((await f.req({ t: 'avatarSet', data: jpg })).err).toBe('rate_limited');
+    const gs = await g.stateWhere((s) => (s.friends.find((x) => x.nickname === '에프')?.av ?? 0) > 0);
+    const av = gs.friends.find((x) => x.nickname === '에프')!.av;
+    const got = await g.req({ t: 'avatarGet', nickname: '에프' });
+    expect(got.avatar).toEqual({ nickname: '에프', av, data: jpg });
+    expect((await g.req({ t: 'avatarGet', nickname: '없는사람' })).err).toBe('not_found');
+    expect((await f.req({ t: 'profile' })).profile?.av).toBe(av);
+    f.close();
+    g.close();
+  });
 });
