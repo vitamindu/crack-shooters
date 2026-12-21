@@ -55,18 +55,62 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
 
+  interface Atmosphere {
+    sky: number;
+    fog: number;
+    fogNear: number;
+    fogFar: number;
+    hemiSky: number;
+    hemiGround: number;
+    hemiInt: number;
+    sunColor: number;
+    sunInt: number;
+    fillColor: number;
+    fillInt: number;
+  }
+  const DEFAULT_ATMO: Atmosphere = {
+    sky: 0x9fc5e2, fog: 0xd8ccb8, fogNear: 48, fogFar: 138,
+    hemiSky: 0xd7ebff, hemiGround: 0x9b7956, hemiInt: 0.95,
+    sunColor: 0xfff0d4, sunInt: 2.35, fillColor: 0x9bc4ec, fillInt: 0.45,
+  };
+  const MAP_ATMO: Partial<Record<string, Atmosphere>> = {
+    dunegate: {
+      sky: 0xa4cae6, fog: 0xe2cfa6, fogNear: 52, fogFar: 165,
+      hemiSky: 0xdfeeff, hemiGround: 0xb68a58, hemiInt: 1.0,
+      sunColor: 0xfff0c8, sunInt: 2.45, fillColor: 0xa8c8e8, fillInt: 0.42,
+    },
+    sunshrine: {
+      sky: 0x8fc4c8, fog: 0xc4d6be, fogNear: 46, fogFar: 160,
+      hemiSky: 0xd6f4ea, hemiGround: 0x6f7c54, hemiInt: 1.0,
+      sunColor: 0xffecc0, sunInt: 2.35, fillColor: 0x8ec9c2, fillInt: 0.48,
+    },
+    tideworks: {
+      sky: 0x88bce2, fog: 0xc2d8e8, fogNear: 44, fogFar: 140,
+      hemiSky: 0xdaf0ff, hemiGround: 0x5c7a8c, hemiInt: 1.02,
+      sunColor: 0xf4f9ff, sunInt: 2.25, fillColor: 0x8ec4eb, fillInt: 0.52,
+    },
+    cinderforge: {
+      sky: 0x4e322c, fog: 0x734434, fogNear: 40, fogFar: 138,
+      hemiSky: 0xc2907e, hemiGround: 0xa44b24, hemiInt: 1.25,
+      sunColor: 0xffd0a6, sunInt: 2.55, fillColor: 0xff925c, fillInt: 0.72,
+    },
+  };
+
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x9fc5e2);
-  scene.fog = new THREE.Fog(0xd8ccb8, 48, 138);
+  const bgColor = new THREE.Color(DEFAULT_ATMO.sky);
+  const fog = new THREE.Fog(DEFAULT_ATMO.fog, DEFAULT_ATMO.fogNear, DEFAULT_ATMO.fogFar);
+  scene.background = bgColor;
+  scene.fog = fog;
 
   const camera = new THREE.PerspectiveCamera(VIEW.fovY, 16 / 10, 0.05, 300);
   camera.rotation.order = 'YXZ';
 
-  // 시원한 하늘빛 + 따뜻한 사암 지면 반사광
-  scene.add(new THREE.HemisphereLight(0xd7ebff, 0x9b7956, 0.95));
+  // 시원한 하늘빛 + 지면 반사광
+  const hemi = new THREE.HemisphereLight(DEFAULT_ATMO.hemiSky, DEFAULT_ATMO.hemiGround, DEFAULT_ATMO.hemiInt);
+  scene.add(hemi);
 
-  // 따뜻한 오후 태양광 + 고해상도 정적 그림자(맵 변경 시 1회만 굽는다)
-  const sun = new THREE.DirectionalLight(0xfff0d4, 2.35);
+  // 태양광 + 고해상도 정적 그림자(맵 변경 시 1회만 굽는다)
+  const sun = new THREE.DirectionalLight(DEFAULT_ATMO.sunColor, DEFAULT_ATMO.sunInt);
   sun.position.set(28, 42, 22);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -96,9 +140,25 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
   scene.add(sun);
 
   // 그림자 면이 너무 어둡지 않도록 부드러운 반대편 채움광
-  const fill = new THREE.DirectionalLight(0x9bc4ec, 0.45);
+  const fill = new THREE.DirectionalLight(DEFAULT_ATMO.fillColor, DEFAULT_ATMO.fillInt);
   fill.position.set(-24, 16, -20);
   scene.add(fill);
+
+  const applyAtmosphere = (id: string): void => {
+    const a = MAP_ATMO[id] ?? DEFAULT_ATMO;
+    bgColor.setHex(a.sky);
+    fog.color.setHex(a.fog);
+    fog.near = a.fogNear;
+    fog.far = a.fogFar;
+    hemi.color.setHex(a.hemiSky);
+    hemi.groundColor.setHex(a.hemiGround);
+    hemi.intensity = a.hemiInt;
+    sun.color.setHex(a.sunColor);
+    sun.intensity = a.sunInt;
+    fill.color.setHex(a.fillColor);
+    fill.intensity = a.fillInt;
+  };
+  applyAtmosphere(map.id);
 
   let mapGroup = buildMapView(map);
   scene.add(mapGroup);
@@ -134,6 +194,7 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
       });
       mapGroup = buildMapView(next);
       scene.add(mapGroup);
+      applyAtmosphere(next.id);
       fitShadow(next);
       renderer.shadowMap.needsUpdate = true;
     },
