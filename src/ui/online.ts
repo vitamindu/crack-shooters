@@ -3,7 +3,7 @@
  * 그리고 독립 친구 창(사용자 설정 방 우측 사이드바 + 메인 메뉴에서 단독 드로어 열기).
  */
 import type { MatchMode } from '../game/match';
-import { MAP_INFO, matchMapById, type MatchMapId } from '../data/maps/index';
+import { MAP_INFO, mapAllowsMode, matchMapById, type MatchMapId } from '../data/maps/index';
 import type { NetClient, NetStatus } from '../net/client';
 import {
   ERROR_TEXT, LOBBY_MAX, PRESENCE_TEXT, isValidNickname, isValidPassword, isValidUsername,
@@ -98,6 +98,9 @@ function drawMapPreview(canvas: HTMLCanvasElement, mapId: MatchMapId): void {
     else if (b.mat === 'shadeCoral') ctx.fillStyle = 'rgba(184, 109, 104, 0.78)';
     else if (b.mat === 'shadeSage') ctx.fillStyle = 'rgba(84, 122, 107, 0.8)';
     else if (b.mat === 'shadeTower') ctx.fillStyle = 'rgba(130, 149, 168, 0.82)';
+    else if (b.mat === 'water') ctx.fillStyle = 'rgba(47, 143, 176, 0.55)';
+    else if (b.mat === 'lava') ctx.fillStyle = 'rgba(255, 106, 26, 0.8)';
+    else if (b.mat === 'gold') ctx.fillStyle = 'rgba(224, 178, 58, 0.85)';
     else if (b.max[1] <= 3.5) ctx.fillStyle = 'rgba(98, 148, 174, 0.75)';
     else ctx.fillStyle = 'rgba(46, 62, 82, 0.92)';
     ctx.fillRect(x, z, bw, bh);
@@ -793,6 +796,8 @@ export class OnlineScreen {
     for (const c of this.mapRow.querySelectorAll<HTMLDivElement>('.on-map')) {
       c.classList.toggle('on', c.dataset.map === lobby.map);
       c.classList.toggle('off', !host || lobby.inMatch);
+      // 데스매치 전용 맵은 폭파 모드에서 숨긴다(서버도 거절한다)
+      c.classList.toggle('hidden', !mapAllowsMode(c.dataset.map ?? '', lobby.mode));
     }
 
     // 5대5 발로란트 스타일 팀 슬롯

@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { randomInt } from 'node:crypto';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { MatchMode } from '../../src/game/match';
-import { isMatchMapId, matchMapById } from '../../src/data/maps/index';
+import { isMatchMapId, mapAllowsMode, matchMapById } from '../../src/data/maps/index';
 import {
   AVATAR, PROTOCOL_VERSION, cleanChat, isAvatarData, isChatChannel, type AccountState, type ChatMsg, type ClientMsg, type ErrorCode, type LobbyTeam, type Presence, type ProfileInfo, type AvatarInfo, type ServerMsg,
 } from '../../src/net/protocol';
@@ -321,6 +321,8 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
         }
         case 'lobbyMap': {
           if (!isMatchMapId(msg.map)) return fail('bad_request');
+          // 데스매치 전용 맵은 폭파 모드 로비에서 고를 수 없다
+          if (!mapAllowsMode(msg.map, lobbies.get(key)?.mode ?? 'bomb')) return fail('bad_request');
           lobbies.setMap(key, msg.map);
           ok();
           touch(key);

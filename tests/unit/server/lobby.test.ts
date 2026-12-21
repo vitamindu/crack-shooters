@@ -51,6 +51,11 @@ describe('로비(§J-2)', () => {
     expect(() => s.setMode('b', 'tdm')).toThrow('not_host');
     s.setMode('a', 'tdm');
     expect(s.get('a')!.mode).toBe('tdm');
+    // 데스매치 전용 맵을 고른 채 폭파로 바꾸면 기본 맵으로 돌아간다
+    s.setMap('a', 'tideworks');
+    s.setMode('a', 'bomb');
+    expect(s.get('a')!.map).toBe('twinroof');
+    s.setMode('a', 'tdm');
     s.setTeam('a', 'b', 'A');
     expect(() => s.startable('a')).toThrow('teams_uneven');
     s.shuffle('a', () => 0.5);

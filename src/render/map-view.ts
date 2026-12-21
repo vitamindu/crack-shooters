@@ -30,6 +30,9 @@ function boxGeometry(b: Aabb, tile: number): THREE.BufferGeometry {
   return g;
 }
 
+/** 바닥·물·용암처럼 납작해서 그림자를 드리울 필요가 없는 재질 */
+const FLAT: ReadonlySet<MaterialKey> = new Set<MaterialKey>(['asphalt', 'floor', 'tideFloor', 'forgeFloor', 'templeGround', 'water', 'lava']);
+
 /** 맵 데이터 → 메시(재질별로 합쳐 드로우콜을 줄인다) */
 export function buildMapView(map: MapData): THREE.Group {
   const group = new THREE.Group();
@@ -44,7 +47,7 @@ export function buildMapView(map: MapData): THREE.Group {
     const merged = mergeGeometries(geos);
     if (merged) {
       const mesh = new THREE.Mesh(merged, materialFor(mat));
-      mesh.castShadow = mat !== 'asphalt' && mat !== 'floor';
+      mesh.castShadow = !FLAT.has(mat);
       mesh.receiveShadow = true;
       group.add(mesh);
     }

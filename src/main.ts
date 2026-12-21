@@ -15,7 +15,7 @@ import { CAMERA_FX, DAMAGE_FX, RECOIL_FX, damageFlashOpacity } from './data/effe
 import { BOMB_MODE, TDM } from './data/match';
 import { TEST_BOX_MAP } from './data/maps/test-box';
 import { TWINROOF_MAP } from './data/maps/twinroof';
-import { matchMapById } from './data/maps/index';
+import { mapForMode, matchMapById } from './data/maps/index';
 import { SIM } from './data/movement';
 import { PRACTICE } from './data/practice';
 import { WEAPONS, type WeaponId } from './data/weapons';
@@ -418,7 +418,7 @@ function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void
   lastChoice = choice;
   lastOptions = opts;
   mode = choice === 'practice' ? 'practice' : choice === 'tdm' ? 'tdm' : 'bomb';
-  map = mode === 'practice' ? TEST_BOX_MAP : matchMapById(opts.map);
+  map = mode === 'practice' ? TEST_BOX_MAP : matchMapById(mapForMode(opts.map, mode));
   world = worldFromMap(map);
   view.setMap(map);
   seed += 1;
@@ -1242,6 +1242,8 @@ declare global {
     __cs?: {
       state: () => PracticeState;
       match: () => MatchState | null;
+      /** 지금 맵 id */
+      mapId: () => string;
       player: () => PracticeState['player'];
       controls: TouchControls;
       start: (choice: MenuChoice, opts?: MenuOptions) => void;
@@ -1263,6 +1265,7 @@ declare global {
 window.__cs = {
   state: () => st,
   match,
+  mapId: () => map.id,
   player: () => st.player,
   controls,
   start: startSession,

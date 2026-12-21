@@ -11,7 +11,8 @@
  *
  * 좌표: 미터, y 위. 박스는 땅부터 쌓은 덩어리만 쓴다(낮은 천장이 생기지 않게).
  */
-import { box, type MapBox, type MapData, type NavNode, type Spawn } from '../../game/map';
+import { box, type MapBox, type MapData, type Spawn } from '../../game/map';
+import { pointMirrorNav } from './nav-mirror';
 
 const WALL_H = 8;
 const BLOCK_H = 6;
@@ -31,10 +32,6 @@ function stairs(
       : box(across0, 0, a, across1, k * rise, b, 'metal'));
   }
   return out;
-}
-
-function n(id: string, x: number, y: number, z: number): NavNode {
-  return { id, pos: [x, y, z] };
 }
 
 function row(xs: number[], z: number, yaw: number): Spawn[] {
@@ -119,10 +116,23 @@ export const TIDEWORKS_MAP: MapData = {
     barriers: { attack: [], defend: [] },
     sites: [],
     lanes: {},
-    mid: 'M',
-    nav: {
-      nodes: [n('M', 0, 0, 9)],
-      links: [],
-    },
+    mid: 'S_M',
+    // 맵이 점대칭이라 남쪽 반(+ 서쪽 물길·서쪽 다리)만 적고 돌려서 북쪽 반을 만든다(nav-mirror)
+    nav: pointMirrorNav(
+      [
+        ['C', 0, 0, 20], ['M', 0, 0, 10], ['L', -8, 0, 6], ['R', 8, 0, 6],
+        ['LB', -10, 0, 18], ['RB', 11, 0, 22],
+        ['LW', -23, 0, 12], ['LWS', -23.5, 0, 22], ['RW', 23.5, 0, 12.5], ['RWS', 23.5, 0, 22],
+        ['BL', -26, 0, 9.5], ['BR', 26, 0, 9.5], ['BW', -26, BRIDGE_H, 0],
+        ['W1', -20, 0.01, 0], ['WL', -9, 0.01, 0], ['GL', -16, 0, 5.5], ['GR', 16, 0, 5.5],
+      ],
+      [
+        ['C', 'M'], ['C', 'LB'], ['C', 'RB'], ['M', 'L'], ['M', 'R'],
+        ['LB', 'LWS'], ['LWS', 'LW'], ['LW', 'BL'], ['LW', 'W1'], ['BL', 'BW'], ['BW', '~BR'],
+        ['RB', 'RWS'], ['RWS', 'RW'], ['RW', 'BR'],
+        ['W1', 'GL'], ['GL', 'WL'], ['GL', 'L'], ['L', 'WL'], ['WL', '~R'], ['WL', '~GR'], ['W1', '~GR'],
+        ['R', 'GR'], ['RB', 'R'],
+      ],
+    ),
   },
 };

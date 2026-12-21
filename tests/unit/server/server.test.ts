@@ -119,7 +119,10 @@ describe('서버 통합(WebSocket)', () => {
 
     // 방장만 시작할 수 있다
     expect((await b.req({ t: 'lobbyStart' })).err).toBe('not_host');
+    // 폭파 로비에서는 데스매치 전용 맵을 못 고른다
+    expect((await a.req({ t: 'lobbyMap', map: 'cinderforge' })).err).toBe('bad_request');
     expect((await a.req({ t: 'lobbyMode', mode: 'tdm' })).ok).toBe(true);
+    expect((await a.req({ t: 'lobbyMap', map: 'cinderforge' })).ok).toBe(true);
     const mark = b.got.length;
     expect((await a.req({ t: 'lobbyStart' })).ok).toBe(true);
     const start = await b.until<Extract<ServerMsg, { t: 'start' }>>((m) => m.t === 'start', mark);

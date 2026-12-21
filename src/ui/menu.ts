@@ -1,7 +1,7 @@
 /** 시작 메뉴 / 로비(D2-4, K-1, J-2): 발로란트 스타일 좌측 메뉴(플레이·사용자 설정·컬렉션) + 플레이 가로 모드 선택 패널 */
 import { GAME_VERSION } from '../config';
 import { BOT_SKILL, DIFFICULTY_ORDER, type BotDifficulty } from '../data/bots';
-import { DEFAULT_MAP_ID, MAP_INFO, isMatchMapId, type MatchMapId } from '../data/maps/index';
+import { DEFAULT_MAP_ID, MAP_INFO, isMatchMapId, mapAllowsMode, mapForMode, type MatchMapId } from '../data/maps/index';
 import { TEAM_SIZE } from '../data/match';
 import { EMBLEM_SVG } from './boot-screen';
 import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } from './fullscreen';
@@ -342,6 +342,15 @@ export class Menu {
     this.playModeSub.textContent = info.sub;
     this.playOptsBox.classList.toggle('hidden', !info.hasMatchOpts);
     this.playPracticeNote.classList.toggle('hidden', info.hasMatchOpts);
+    // 데스매치 전용 맵은 폭파 모드에서 숨기고, 골라져 있었으면 기본 맵으로 돌린다
+    const mode = id === 'tdm' ? 'tdm' : 'bomb';
+    this.options.map = mapForMode(this.options.map, mode);
+    this.mapTag.textContent = MAP_INFO[this.options.map].name;
+    for (const c of this.playOptsBox.querySelectorAll<HTMLDivElement>('.play-chip-group.map .play-chip')) {
+      const m = c.dataset.map ?? '';
+      c.classList.toggle('hidden', !mapAllowsMode(m, mode));
+      c.classList.toggle('on', m === this.options.map);
+    }
   }
 
   private row(

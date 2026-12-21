@@ -187,6 +187,13 @@ function makeCanvas(style: MatStyle, seed: number): HTMLCanvasElement {
 
 const cache = new Map<MaterialKey, THREE.MeshLambertMaterial>();
 
+/** 스스로 빛나는 재질(색, 세기) */
+const GLOW: Partial<Record<MaterialKey, { color: string; intensity: number }>> = {
+  lava: { color: '#ffffff', intensity: 0.95 },
+  water: { color: '#ffffff', intensity: 0.22 },
+  gold: { color: '#ffffff', intensity: 0.18 },
+};
+
 export function materialFor(key: MaterialKey): THREE.MeshLambertMaterial {
   const hit = cache.get(key);
   if (hit) return hit;
@@ -196,6 +203,13 @@ export function materialFor(key: MaterialKey): THREE.MeshLambertMaterial {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   const mat = new THREE.MeshLambertMaterial({ map: tex });
+  const glow = GLOW[key];
+  if (glow) {
+    // 용암·물·금 장식은 스스로 빛나 보이게(그림자 속에서도 색이 산다)
+    mat.emissive = new THREE.Color(glow.color);
+    mat.emissiveMap = tex;
+    mat.emissiveIntensity = glow.intensity;
+  }
   cache.set(key, mat);
   return mat;
 }

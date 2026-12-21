@@ -10,7 +10,8 @@
  *
  * 좌표: 미터, y 위. 박스는 땅부터 쌓은 덩어리만 쓴다(낮은 천장이 생기지 않게).
  */
-import { box, type MapBox, type MapData, type NavNode, type Spawn } from '../../game/map';
+import { box, type MapBox, type MapData, type Spawn } from '../../game/map';
+import { pointMirrorNav } from './nav-mirror';
 
 const WALL_H = 9;
 const BLOCK_H = 6;
@@ -31,10 +32,6 @@ function stairs(
       : box(across0, 0, a, across1, k * rise, b, 'iron'));
   }
   return out;
-}
-
-function n(id: string, x: number, y: number, z: number): NavNode {
-  return { id, pos: [x, y, z] };
 }
 
 function row(xs: number[], z: number, yaw: number): Spawn[] {
@@ -71,9 +68,10 @@ function catwalk(side: -1 | 1): MapBox[] {
   const sx0 = Math.min(outer, 31 * side);
   const sx1 = Math.max(outer, 31 * side);
   return [
-    box(Math.min(outer, inner), 0, -10.5, Math.max(outer, inner), WALK_H, 10.5, 'forgeWall'),
-    ...stairs('z', 14, -1, sx0, sx1, 10, 0.3, 0.35),
-    ...stairs('z', -14, 1, sx0, sx1, 10, 0.3, 0.35),
+    box(Math.min(outer, inner), 0, -8, Math.max(outer, inner), WALK_H, 8, 'forgeWall'),
+    // 계단 아래 끝(z ±11.5)과 주조실(z ±14) 사이에 2.5m 빈 땅을 남겨 정면으로 오른다
+    ...stairs('z', 11.5, -1, sx0, sx1, 10, 0.3, 0.35),
+    ...stairs('z', -11.5, 1, sx0, sx1, 10, 0.3, 0.35),
   ];
 }
 
@@ -136,10 +134,20 @@ export const CINDERFORGE_MAP: MapData = {
     barriers: { attack: [], defend: [] },
     sites: [],
     lanes: {},
-    mid: 'M',
-    nav: {
-      nodes: [n('M', 0, 0, 9)],
-      links: [],
-    },
+    mid: 'S_M',
+    // 점대칭 맵: 남쪽 반(+ 서쪽 다리)만 적고 돌려서 북쪽 반을 만든다(nav-mirror)
+    nav: pointMirrorNav(
+      [
+        ['C', 0, 0, 20], ['M', 3, 0, 8], ['LM', -7.5, 0, 3.5], ['RM', 7.5, 0, 3.5],
+        ['BWE', -8, 0, 0], ['BW', -12, 0.6, 0], ['BWW', -16, 0, 0],
+        ['SW', -12, 0, 17], ['WL', -18, 0, 8], ['FW', -32.5, 0, 13.3], ['TW', -32.5, WALK_H, 5],
+        ['SE', 12, 0, 17], ['EL', 17, 0, 10], ['FE', 32.5, 0, 13.3], ['TE', 32.5, WALK_H, 5],
+      ],
+      [
+        ['C', 'M'], ['M', 'LM'], ['M', 'RM'], ['LM', 'BWE'], ['BWE', '~RM'], ['BWE', 'BW'], ['BW', 'BWW'],
+        ['C', 'SW'], ['SW', 'WL'], ['WL', 'BWW'], ['WL', 'FW'], ['FW', 'TW'], ['TW', '~TE'],
+        ['C', 'SE'], ['SE', 'EL'], ['EL', '~BWW'], ['EL', 'FE'], ['FE', 'TE'],
+      ],
+    ),
   },
 };

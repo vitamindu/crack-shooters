@@ -6,7 +6,7 @@
  * - 방장이 나가면 다음 사람이 방장, 아무도 없으면 로비가 없어진다.
  */
 import type { MatchMode } from '../../src/game/match';
-import { DEFAULT_MAP_ID, type MatchMapId } from '../../src/data/maps/index';
+import { DEFAULT_MAP_ID, mapForMode, type MatchMapId } from '../../src/data/maps/index';
 import { INVITE_TTL_MS, LOBBY_MAX, type ErrorCode, type LobbyTeam } from '../../src/net/protocol';
 
 export class LobbyError extends Error {
@@ -147,8 +147,11 @@ export class LobbyStore {
     });
   }
 
+  /** 폭파로 바꿀 때 데스매치 전용 맵이면 기본 맵으로 돌린다 */
   setMode(host: string, mode: MatchMode): void {
-    this.hostLobby(host).mode = mode;
+    const l = this.hostLobby(host);
+    l.mode = mode;
+    l.map = mapForMode(l.map, mode);
   }
 
   setMap(host: string, map: MatchMapId): void {

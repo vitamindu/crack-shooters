@@ -37,6 +37,10 @@ function n(id: string, x: number, y: number, z: number, area?: SiteId | 'mid', y
   return area ? { id, pos: [x, y, z], hold: { area, yaw } } : { id, pos: [x, y, z] };
 }
 
+function face(x0: number, z0: number, x1: number, z1: number): number {
+  return Math.atan2(-(x1 - x0), -(z1 - z0));
+}
+
 function row(xs: number[], y: number, z: number, yaw: number): Spawn[] {
   return xs.map((x) => ({ pos: [x, y, z] as const, yaw }));
 }
@@ -147,11 +151,51 @@ export const SUNSHRINE_MAP: MapData = {
       { id: 'A', zone: { min: [-44, -0.5, -19], max: [-20, 3, 5] }, plant: [-28.75, 0, -6] },
       { id: 'B', zone: { min: [20, -0.5, -15], max: [44, 2, 6] }, plant: [29, 0.01, -3.5] },
     ],
-    lanes: {},
-    mid: 'M',
+    lanes: { A: 'W2', B: 'E2' },
+    mid: 'PS',
     nav: {
-      nodes: [n('M', 0, 0, 14)],
-      links: [],
+      // 좌표는 탑뷰(docs/maps/sunshrine-top.png) 기준. 연결선은 지름 0.6m 몸이 벽에 닿지 않게 잡았다
+      nodes: [
+        // 공격 스폰(남쪽 입구 통로) → 남쪽 마당
+        n('AS', 0, 0, 28), n('AS2', 0, 0, 20), n('SC', 0, 0, 14), n('SCW', -14, 0, 13.5), n('SCE', 14, 0, 13.5),
+        // 가운데 광장(문턱 계단 → 제단 둘레 → 전당 계단 아래)
+        n('PS', 0, 0, 6.5, 'mid', face(0, 6.5, 0, 14)), n('PW', -8.5, 0, 1), n('PE', 8.5, 0, 1),
+        n('PNW', -8.5, 0, -5.5), n('PNE', 8.5, 0, -5.5), n('PN', 0, 0, -9.5),
+        // 수비 스폰(높은 전당)과 옆 계단 → 북쪽 회랑
+        n('DS', 0, HALL_H, -26), n('DH', 0, HALL_H, -18), n('DHW', -5.5, HALL_H, -17.8), n('DHE', 5.5, HALL_H, -17.8),
+        n('NSW', -11.5, 0, -17.8), n('NSE', 11.5, 0, -17.8), n('NW1', -16, 0, -16), n('NE1', 16, 0, -16),
+        // 서쪽 통로 → A
+        n('WM1', -14.5, 0, 7), n('WM2', -14.5, 0, -5), n('W1', -23, 0, 14.5), n('W2', -28, 0, 14.5),
+        n('AS1', -28, 0, 3), n('ASE', -22.5, 0, 2.5), n('ASW', -34.75, 0, 3), n('ASWW', -41.5, 0, 0),
+        n('AE', -22.5, 0, -6), n('AW', -34.75, 0, -6), n('ANE', -22.5, 0, -13.5), n('AWN', -34.75, 0, -17.5),
+        n('AP', -28.75, 0, -6, 'A', face(-28.75, -6, -22.5, -6)),
+        n('AN', -28.75, 0, -15.5, 'A', face(-28.75, -15.5, -22.5, -6)),
+        n('A_H1', -42, 0, -9, 'A', face(-42, -9, -34.75, 3)),
+        n('A_H2', -42, 0, -18),
+        // 동쪽 통로 → B
+        n('EM1', 14.5, 0, 7), n('EM2', 14.5, 0, -5), n('E1', 23, 0, 14.5), n('E2', 28, 0, 14.5),
+        n('BS1', 28, 0, 3), n('BS2', 36, 0, 3.5), n('BW', 24, 0, -1),
+        n('BP', 29, 0.01, -3.5, 'B', face(29, -3.5, 24, -1)),
+        n('BE', 33.5, 0, -3, 'B', face(33.5, -3, 28, 3)),
+        n('BN', 27, 0, -12, 'B', face(27, -12, 24, -1)),
+        n('BNE', 42.5, 0, -13), n('BEE', 42.5, 0, -2), n('BSE', 42.5, 0, 4),
+      ],
+      links: [
+        ['AS', 'AS2'], ['AS2', 'SC'], ['SC', 'SCW'], ['SC', 'SCE'], ['SC', 'PS'],
+        ['PS', 'PW'], ['PS', 'PE'], ['PW', 'PNW'], ['PE', 'PNE'], ['PNW', 'PN'], ['PNE', 'PN'],
+        ['PN', 'DH'], ['DH', 'DS'], ['DH', 'DHW'], ['DH', 'DHE'], ['DHW', 'NSW'], ['DHE', 'NSE'],
+        ['NSW', 'NW1'], ['NSE', 'NE1'],
+        // 서쪽
+        ['SCW', 'WM1'], ['WM1', 'PW'], ['WM1', 'WM2'], ['WM2', 'NW1'], ['WM2', 'AE'],
+        ['SCW', 'W1'], ['W1', 'W2'], ['W2', 'AS1'], ['AS1', 'ASE'], ['AS1', 'ASW'], ['ASE', 'AE'], ['ASW', 'AW'],
+        ['AE', 'AP'], ['AP', 'AW'], ['AE', 'ANE'], ['ANE', 'AN'], ['ANE', 'NW1'], ['AN', 'AWN'], ['AW', 'AWN'],
+        ['AWN', 'A_H2'], ['A_H2', 'A_H1'], ['A_H1', 'ASWW'], ['ASWW', 'ASW'],
+        // 동쪽
+        ['SCE', 'EM1'], ['EM1', 'PE'], ['EM1', 'EM2'], ['EM2', 'NE1'], ['EM2', 'BW'],
+        ['SCE', 'E1'], ['E1', 'E2'], ['E2', 'BS1'], ['BS1', 'BW'], ['BS1', 'BP'], ['BS1', 'BS2'], ['BW', 'BP'],
+        ['BP', 'BE'], ['BS2', 'BE'], ['BP', 'BN'], ['BN', 'BW'], ['BN', 'NE1'], ['BN', 'BNE'],
+        ['BNE', 'BEE'], ['BEE', 'BSE'], ['BSE', 'BS2'],
+      ],
     },
   },
 };
