@@ -34,7 +34,6 @@ import { BombView } from './render/bomb-view';
 import { BotsView, type BotPose } from './render/bots-view';
 import { DummiesView } from './render/dummies-view';
 import { WorldEffects } from './render/effects';
-import { lobbyCameraPose } from './render/lobby-backdrop';
 import { createGameView, type CameraPose } from './render/scene';
 import { StepSmoother } from './render/step-smoother';
 import { equippedSkinFor, loadEquippedSkins, saveEquippedSkins } from './data/skins';
@@ -961,13 +960,10 @@ function frame(now: number): void {
   if (paused) {
     acc = 0;
     hudRoot.classList.add('hidden');
-    const bg = lobbyCameraPose(now / 1000);
     effects.group.visible = false;
     dummiesView.group.visible = false;
     bombView.group.visible = false;
     botsView.group.visible = false;
-    view.setPose(bg.pose, bg.fov);
-    view.render();
     needWarm = true;
     requestAnimationFrame(frame);
     return;
