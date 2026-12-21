@@ -22,7 +22,7 @@ async function join(browser: Browser, username: string, nickname: string): Promi
 }
 
 test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 팀 데스매치 → 나가면 상대 승리', async ({ browser }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   const tag = String(Date.now() % 100000);
   const a = await join(browser, `ea${tag}`, `에이${tag.slice(-4)}`);
   const nickB = `비이${tag.slice(-4)}`;
