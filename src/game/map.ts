@@ -15,7 +15,11 @@ export type MaterialKey =
   /** 컨테이너(골판 철판, 세 가지 색) */
   | 'cargoRed' | 'cargoTeal' | 'cargoOchre'
   /** SHADE 도심 테마(아스팔트 보도, 코랄 고층 빌딩, 세이지 철판 상가, 화이트 모던 타워) */
-  | 'shadeRoad' | 'shadeCoral' | 'shadeSage' | 'shadeTower';
+  | 'shadeRoad' | 'shadeCoral' | 'shadeSage' | 'shadeTower'
+  /** 물·불·사원 테마(TIDEWORKS·CINDERFORGE·SUNSHRINE). water·lava는 바닥 장식(밟아도 효과 없음) */
+  | 'water' | 'tideFloor' | 'tideWall' | 'tank'
+  | 'lava' | 'forgeFloor' | 'forgeWall' | 'iron'
+  | 'templeGround' | 'templeStone' | 'templeMoss' | 'gold';
 
 export interface MapBox extends Aabb {
   readonly mat: MaterialKey;

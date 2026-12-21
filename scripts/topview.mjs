@@ -28,6 +28,10 @@ const pz = (z) => (z - minZ) * S + PAD;
 
 /** 높이 → 색(낮을수록 밝음, 지붕 높이는 진함) */
 function color(b) {
+  if (b.mat === 'water') return '#4fa9d6';
+  if (b.mat === 'lava') return '#ff6a1a';
+  if (b.mat === 'gold') return '#d6a93a';
+  if (b.mat === 'tank') return '#c9d3d8';
   if (b.thin) return '#b98a52';
   if (b.mat === 'crate') return '#c58a46';
   if (b.mat.startsWith('cargo')) return '#5f8a6a';
@@ -55,7 +59,7 @@ for (const b of sorted) {
   parts.push(`<rect x="${px(b.min[0])}" y="${pz(b.min[2])}" width="${(b.max[0] - b.min[0]) * S}" height="${(b.max[2] - b.min[2]) * S}" fill="${color(b)}" stroke="#1c2328" stroke-width="1"/>`);
   const h = b.max[1];
   if ((b.max[0] - b.min[0]) * S > 26 && (b.max[2] - b.min[2]) * S > 18 && h < 7.5 && b.mat !== 'crate') {
-    parts.push(`<text x="${px((b.min[0] + b.max[0]) / 2)}" y="${pz((b.min[2] + b.max[2]) / 2) + 5}" font-size="13" fill="#fff" text-anchor="middle" font-family="sans-serif">${h}m</text>`);
+    parts.push(`<text x="${px((b.min[0] + b.max[0]) / 2)}" y="${pz((b.min[2] + b.max[2]) / 2) + 5}" font-size="13" fill="#fff" text-anchor="middle" font-family="sans-serif">${+h.toFixed(2)}m</text>`);
   }
 }
 // 지점(고지대 바닥 위에도 보이도록 박스 뒤에 그린다)
@@ -95,7 +99,12 @@ for (const s of map.match?.sites ?? []) parts.push(`<text x="${px(s.plant[0])}" 
 const ly = H - 34;
 const legend = [
   ['#3d8bff', '공격 스폰/장벽'], ['#ff5a4a', '수비 스폰/장벽'], ['#6f8f9e', '높은 곳 2~3m'], ['#4f7182', '탑 4m+'],
-  ['#2e3a44', '건물'], ['#c58a46', '상자'], ['#5f8a6a', '컨테이너 2.6m'], ['#f0c050', '로프'], ['#ffffff', '사다리'],
+  ['#2e3a44', '건물'], ['#c58a46', '상자'], ['#ffffff', '사다리'],
+  ...(map.boxes.some((b) => b.mat.startsWith('cargo')) ? [['#5f8a6a', '컨테이너 2.6m']] : []),
+  ...(map.ladders.some((l) => l.style === 'rope') ? [['#f0c050', '로프']] : []),
+  ...(map.boxes.some((b) => b.mat === 'water') ? [['#4fa9d6', '물(장식)']] : []),
+  ...(map.boxes.some((b) => b.mat === 'lava') ? [['#ff6a1a', '용암(난간 안)']] : []),
+  ...(map.boxes.some((b) => b.mat === 'gold') ? [['#d6a93a', '황금 석상']] : []),
 ];
 legend.forEach(([c, t], i) => {
   const x = PAD + i * ((W - PAD * 2) / legend.length);

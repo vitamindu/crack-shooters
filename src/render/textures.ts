@@ -33,6 +33,18 @@ const STYLES: Record<MaterialKey, MatStyle> = {
   shadeCoral: { base: '#cf847f', line: '#a65e59', accent: '#dea09a', noise: 6, tileSize: 2.6, roughness: 0.84, metalness: 0.0, pattern: 'stone' },
   shadeSage: { base: '#5c7469', line: '#3e5249', accent: '#718a7e', noise: 6, tileSize: 2.4, roughness: 0.72, metalness: 0.18, pattern: 'corrugated' },
   shadeTower: { base: '#dce3ea', line: '#9ba8b5', accent: '#edf2f7', noise: 4, tileSize: 2.8, roughness: 0.68, metalness: 0.14, pattern: 'tiles' },
+  water: { base: '#2f8fb0', line: '#2479a0', accent: '#6fc4dc', noise: 10, tileSize: 3, roughness: 0.2, metalness: 0.1, pattern: 'sand' },
+  tideFloor: { base: '#9fb3b4', line: '#7f9596', accent: '#b5c6c6', noise: 7, tileSize: 3, roughness: 0.8, metalness: 0.0, pattern: 'tiles' },
+  tideWall: { base: '#5f8f94', line: '#44706f', accent: '#79a9ad', noise: 6, tileSize: 2.5, roughness: 0.82, metalness: 0.0, pattern: 'stone' },
+  tank: { base: '#e3e8ea', line: '#aeb8bd', accent: '#f2f5f6', noise: 4, tileSize: 2, roughness: 0.5, metalness: 0.35, pattern: 'metal' },
+  lava: { base: '#ff6a1a', line: '#d23a08', accent: '#ffc040', noise: 14, tileSize: 2.5, roughness: 0.9, metalness: 0.0, pattern: 'stone' },
+  forgeFloor: { base: '#4a4743', line: '#34312e', accent: '#5c5853', noise: 7, tileSize: 2, roughness: 0.75, metalness: 0.25, pattern: 'tiles' },
+  forgeWall: { base: '#6b4a3c', line: '#4a3127', accent: '#7e5a4a', noise: 8, tileSize: 2.5, roughness: 0.9, metalness: 0.0, pattern: 'stone' },
+  iron: { base: '#5a5f66', line: '#3c4046', accent: '#8a5a3a', noise: 6, tileSize: 1.2, roughness: 0.55, metalness: 0.6, pattern: 'metal' },
+  templeGround: { base: '#b8ad8c', line: '#958a6a', accent: '#8c9a62', noise: 9, tileSize: 2.5, roughness: 0.92, metalness: 0.0, pattern: 'tiles' },
+  templeStone: { base: '#c9b994', line: '#a39270', accent: '#d8cba9', noise: 8, tileSize: 2.2, roughness: 0.9, metalness: 0.0, pattern: 'stone' },
+  templeMoss: { base: '#7d8f5a', line: '#5c6b40', accent: '#94a86c', noise: 10, tileSize: 2.2, roughness: 0.95, metalness: 0.0, pattern: 'stone' },
+  gold: { base: '#d6a93a', line: '#a87e22', accent: '#f0cb5c', noise: 5, tileSize: 1.2, roughness: 0.35, metalness: 0.7, pattern: 'metal' },
 };
 
 function makeCanvas(style: MatStyle, seed: number): HTMLCanvasElement {
