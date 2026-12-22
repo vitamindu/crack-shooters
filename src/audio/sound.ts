@@ -24,8 +24,10 @@ const SHOT: Record<Exclude<WeaponClass, 'knife'>, ShotVoice> = {
   shotgun: { lp: 1800, dur: 0.32, thump: 85, gain: 0.85 },
 };
 
-/** 밀리콘 처치음 울림의 바닥 음(1~5킬): E2 → G2 → A2 → B2 → D3 */
-const MILICON_ROOTS = [82.41, 98.0, 110.0, 123.47, 146.83] as const;
+/** 밀리콘 베이스 음(1~5킬): E2부터 조금씩 오른다 */
+const MILICON_NOTES = [82.41, 87.31, 98.0, 103.83, 110.0] as const;
+/** 밀리콘 에이스 마지막 음: 5킬 음에서 4도 위(D3) */
+const MILICON_ACE = 146.83;
 
 /** 동시에 울리는 남의 총소리 최대 수 */
 const MAX_WORLD_SHOTS = 10;
@@ -296,114 +298,115 @@ export class SoundEngine {
     }
   }
 
-  /** 서서히 커졌다 사라지는 잡음(기계가 움직이는 '츠즉') */
-  private noiseSwell(dest: AudioNode, t: number, rise: number, fall: number, gain: number, f0: number, f1: number, q: number): void {
+  /** 음량을 [지난 시간, 값] 점들로 잇는다. 첫 점은 바로, 나머지는 지수 곡선 */
+  private shape(g: AudioParam, t: number, pts: readonly (readonly [number, number])[]): void {
+    pts.forEach(([dt, v], i) => {
+      if (i === 0) g.setValueAtTime(Math.max(0.0001, v), t + dt);
+      else g.exponentialRampToValueAtTime(Math.max(0.0001, v), t + dt);
+    });
+  }
+
+  /** 모양을 정한 잡음 한 겹 */
+  private noiseLayer(dest: AudioNode, t: number, freq: number, q: number, gain: number, pts: readonly (readonly [number, number])[]): void {
     const ctx = this.ctx!;
+    const end = pts[pts.length - 1]![0];
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
+    src.loop = true;
     const f = ctx.createBiquadFilter();
     f.type = 'bandpass';
+    f.frequency.value = freq;
     f.Q.value = q;
-    f.frequency.setValueAtTime(f0, t);
-    f.frequency.exponentialRampToValueAtTime(f1, t + rise + fall);
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(gain, t + rise);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + rise + fall);
+    this.shape(g.gain, t, pts.map(([dt, v]) => [dt, v * gain] as const));
     src.connect(f).connect(g).connect(dest);
-    src.start(t, (t * 7) % 0.4);
-    src.stop(t + rise + fall + 0.02);
+    src.start(t, (t * 7 + freq * 0.001) % 0.9);
+    src.stop(t + end + 0.02);
   }
 
-  /** 밀리콘 충격: 금속 '딱' + 뚝 떨어지는 묵직한 '쿵'. 작은 스피커에서도 들리게 중음을 섞는다 */
-  private miliconImpact(dest: AudioNode, t: number, power: number, bright: number): void {
-    this.noiseBurst(dest, t, 0.06, 0.8 * power, 'highpass', 3600 * bright, 0.9);
-    this.noiseBurst(dest, t, 0.16, 1.35 * power, 'bandpass', 1500 * bright, 0.9);
-    this.tone(dest, t, 0.22, 0.55 * power, 215, 46, 'sine');
-    this.tone(dest, t, 0.09, 0.2 * power, 420, 130, 'triangle');
-    // 화음이 안 맞는 짧은 배음 = 쇠 부딪는 소리
-    this.tone(dest, t, 0.12, 0.11 * power, 1730 * bright, 1690 * bright, 'triangle');
-    this.tone(dest, t, 0.08, 0.08 * power, 2890 * bright, 2840 * bright, 'sine');
-  }
-
-  /** 밀리콘 울림: 바닥 음 + 배음이 천천히 출렁이며 남는다 */
-  private miliconDrone(dest: AudioNode, t: number, dur: number, gain: number, root: number, bright: number): void {
-    const ctx = this.ctx!;
-    const bus = ctx.createGain();
-    bus.gain.setValueAtTime(0.0001, t);
-    bus.gain.exponentialRampToValueAtTime(gain, t + 0.2);
-    bus.gain.setValueAtTime(gain, t + dur * 0.35);
-    bus.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    // 출렁임(초당 4.5번쯤)
-    const trem = ctx.createGain();
-    trem.gain.value = 0.8;
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = 4.5;
-    const depth = ctx.createGain();
-    depth.gain.value = 0.2;
-    lfo.connect(depth).connect(trem.gain);
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.Q.value = 1.2;
-    lp.frequency.setValueAtTime(2600 * bright, t);
-    lp.frequency.exponentialRampToValueAtTime(420, t + dur);
-    trem.connect(lp).connect(bus).connect(dest);
-    // [배수, 파형, 음량, 디튠]
-    const voices: readonly (readonly [number, OscillatorType, number, number])[] = [
-      [1, 'sine', 0.5, 0], [2, 'sawtooth', 0.16, -8], [2, 'sawtooth', 0.16, 8], [3, 'triangle', 0.14, 3], [8, 'triangle', 0.1, -4], [12, 'sine', 0.05, 5],
-    ];
-    const oscs = [lfo];
-    for (const [mul, type, vol, detune] of voices) {
-      const o = ctx.createOscillator();
-      o.type = type;
-      o.frequency.value = root * mul;
-      o.detune.value = detune;
-      const g = ctx.createGain();
-      g.gain.value = vol;
-      o.connect(g).connect(trem);
-      oscs.push(o);
-    }
-    for (const o of oscs) {
-      o.start(t);
-      o.stop(t + dur + 0.03);
-    }
-  }
-
-  /** 여러 겹이 한꺼번에 울려도 찢어지지 않게 전체를 낮춘다 */
+  /** 밀리콘 소리가 모이는 곳: 살짝 눌러 단단하게 만들고, 겹쳐도 찢어지지 않게 한다 */
   private miliconBus(gain: number): AudioNode {
-    const g = this.ctx!.createGain();
+    const ctx = this.ctx!;
+    const drive = ctx.createWaveShaper();
+    const curve = new Float32Array(1025);
+    for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh((i / 512 - 1) * 1.8);
+    drive.curve = curve;
+    const g = ctx.createGain();
     g.gain.value = gain;
-    g.connect(this.master!);
-    return g;
+    drive.connect(g).connect(this.master!);
+    return drive;
   }
 
-  /** 밀리콘 처치음: 충격 → 기계 잡음 → 킬마다 높아지는 낮은 울림 */
-  private miliconKill(t: number, streak: number, head: boolean): void {
-    const dest = this.miliconBus(0.75);
-    const idx = Math.min(MILICON_ROOTS.length - 1, streak - 1);
-    const bright = 1 + idx * 0.06 + (head ? 0.08 : 0);
-    this.miliconImpact(dest, t, 1, bright);
-    this.noiseSwell(dest, t + 0.07, 0.09, 0.3, 1.5, 2000 * bright, 2900 * bright, 1.3);
-    // 노리쇠가 걸리는 듯한 짧은 '찰칵'
-    this.noiseBurst(dest, t + 0.24, 0.05, 1.3, 'bandpass', 3300 * bright, 4);
-    this.miliconDrone(dest, t + 0.03, 1.15 + idx * 0.08, 0.3, MILICON_ROOTS[idx]!, bright);
+  /** 밀리콘 타격: 딱 → 쿵(빠르게 떨어져 바로 멎음), 그동안 금속 잡음이 빈틈없이 찬다 */
+  private miliconImpact(dest: AudioNode, t: number, power: number, bright: number, grit: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(215, t);
+    o.frequency.setValueAtTime(205, t + 0.03);
+    o.frequency.exponentialRampToValueAtTime(52, t + 0.075);
+    const g = ctx.createGain();
+    this.shape(g.gain, t, [[0, 0.5 * power], [0.02, 0.62 * power], [0.1, 0.6 * power], [0.2, 0.1 * power], [0.27, 0]]);
+    o.connect(g).connect(dest);
+    o.start(t);
+    o.stop(t + 0.3);
+    // 첫 '딱'
+    this.noiseLayer(dest, t, 5200 * bright, 0.6, 0.62 * power, [[0, 1], [0.012, 0.8], [0.04, 0.3], [0.09, 0]]);
+    // 쇳덩이가 갈리는 몸통
+    this.noiseLayer(dest, t, 2500 * bright, 1.1, 0.8 * grit, [[0, 0.7], [0.05, 0.55], [0.13, 1], [0.26, 0.95], [0.34, 0.36], [0.62, 0.15], [1, 0.045], [1.5, 0.004]]);
+    this.noiseLayer(dest, t, 850 * bright, 0.9, 0.42 * grit, [[0, 0.7], [0.1, 0.8], [0.28, 0.8], [0.5, 0.35], [0.9, 0.1], [1.4, 0.005]]);
+    this.noiseLayer(dest, t, 260, 0.9, 0.5 * power, [[0, 1], [0.05, 0.7], [0.3, 0.35], [0.7, 0]]);
   }
 
   /**
-   * 밀리콘 에이스: 마지막 킬의 처치음 위에 이어진다.
-   * 짧은 충격 두 번 → 빨아들이는 잡음 → 가장 큰 충격과 긴 울림(한 옥타브 아래로 내려앉음)
+   * 밀리콘 베이스: 톱니파 하나를 저역 통과로 '둥' 하고 빠르게 닫아 낮고 단단하게.
+   * 음높이는 끝까지 고정, 겹친 음을 어긋나게 하지 않는다(흐물거림·오르간 느낌 방지).
+   */
+  private miliconBass(dest: AudioNode, t: number, note: number, gain: number, dur: number): void {
+    const ctx = this.ctx!;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = 2.5;
+    lp.frequency.setValueAtTime(2400, t);
+    lp.frequency.exponentialRampToValueAtTime(620, t + 0.14);
+    lp.frequency.exponentialRampToValueAtTime(380, t + dur);
+    const g = ctx.createGain();
+    this.shape(g.gain, t, [[0, 0], [0.006, gain], [0.14, gain * 0.62], [dur * 0.5, gain * 0.3], [dur * 0.85, gain * 0.07], [dur, 0.001]]);
+    lp.connect(g).connect(dest);
+    for (const [type, mul, vol] of [['sawtooth', 1, 0.75], ['sine', 1, 0.6], ['square', 2, 0.12]] as const) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.value = note * mul;
+      const v = ctx.createGain();
+      v.gain.value = vol;
+      o.connect(v).connect(lp);
+      o.start(t);
+      o.stop(t + dur + 0.02);
+    }
+  }
+
+  /** 밀리콘 처치음: 단단한 타격 + 킬마다 조금씩 오르는 베이스 */
+  private miliconKill(t: number, streak: number, head: boolean): void {
+    const idx = Math.min(MILICON_NOTES.length - 1, streak - 1);
+    const dest = this.miliconBus(0.38);
+    const bright = 1 + idx * 0.04 + (head ? 0.08 : 0);
+    this.miliconImpact(dest, t, 1, bright, 1);
+    this.miliconBass(dest, t + 0.05, MILICON_NOTES[idx]!, 0.5, 1.15);
+  }
+
+  /**
+   * 밀리콘 에이스: 5킬 처치음에 이어 같은 간격으로 두드리다가,
+   * 마지막 타격에서 음이 위로 뛰어 단단하게 버티며 끝난다(내려가는 음 없음).
    */
   private miliconAce(t: number): void {
-    const dest = this.miliconBus(0.6);
-    this.miliconImpact(dest, t + 0.34, 0.7, 1.1);
-    this.miliconImpact(dest, t + 0.48, 0.8, 1.2);
-    this.noiseSwell(dest, t + 0.52, 0.34, 0.06, 1.1, 900, 4200, 1.3);
-    const fin = t + 0.9;
-    this.miliconImpact(dest, fin, 1.15, 1);
-    this.tone(dest, fin, 0.9, 0.34, 110, 36, 'sine');
-    this.noiseSwell(dest, fin + 0.08, 0.05, 0.5, 1.2, 2600, 1500, 1.3);
-    this.miliconDrone(dest, fin + 0.02, 2.1, 0.32, 73.42, 1.25);
-    this.miliconDrone(dest, fin + 0.05, 1.9, 0.15, 110.0, 1.1);
+    const dest = this.miliconBus(0.38);
+    const step = 0.35;
+    this.miliconImpact(dest, t + step, 0.75, 1.1, 0.55);
+    this.miliconImpact(dest, t + step * 2, 0.85, 1.2, 0.65);
+    const fin = t + step * 3;
+    // 마지막 타격 직전에 조여 드는 잡음
+    this.noiseLayer(dest, fin - 0.2, 4200, 1.2, 0.8, [[0, 0.05], [0.19, 1], [0.21, 0]]);
+    this.miliconImpact(dest, fin, 1.1, 1.15, 1);
+    this.miliconBass(dest, fin + 0.03, MILICON_ACE, 0.6, 1.6);
   }
 
   /** 5킬 에이스 전용 사운드: 리드미컬 더블 퍼커션 → 시네마틱 베이스 드롭 + 웅장한 화음 스웰 */
