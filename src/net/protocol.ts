@@ -15,7 +15,7 @@ import type { MatchInput } from '../game/match';
 import type { FighterStats } from '../game/stats';
 import { SHOP_ITEMS, type ShopItem } from '../data/economy';
 
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 
 /**
  * 프로필 사진(§J-7): 가운데를 정사각형으로 잘라 size px JPEG data URL로 보낸다.
@@ -315,7 +315,9 @@ export type ClientMsg =
   /** 열어 둔 대화에 새 메시지가 왔을 때: 읽음 */
   | { t: 'dmRead'; rid: number; nickname: string }
   | { t: 'in'; i: WireInput[] }
-  | { t: 'leaveMatch' };
+  | { t: 'leaveMatch' }
+  /** 핑 재기(v0.10.6): 서버가 c를 그대로 돌려준다 */
+  | { t: 'ping'; c: number };
 
 /** 응답(res)을 기다리는 요청(rid는 보내는 쪽이 붙인다) */
 type WithoutRid<T> = T extends { rid: number } ? Omit<T, 'rid'> : never;
@@ -434,6 +436,7 @@ export type ServerMsg =
   | { t: 'snap'; s: Snapshot }
   /** 경기 점수판(바뀔 때만, §J-5). id와 팀은 서버 기준 */
   | { t: 'stats'; s: FighterStats[] }
-  | { t: 'end' };
+  | { t: 'end' }
+  | { t: 'pong'; c: number };
 
 export type { KillEntry };

@@ -27,6 +27,11 @@ export interface WeaponDef {
   damage: number;
   /** 머리 피해를 따로 정할 때(거리 감쇠 전). 없으면 몸 피해 × 머리 배율(4) */
   headDamage?: number;
+  /**
+   * 거리 구간별 피해(계단식, v0.10.6). 있으면 damage·headDamage·rangeMul 대신 쓴다.
+   * upTo(m) 이하면 그 구간, 마지막 구간은 그 너머 전부. 다리 = 몸 × 다리 배율
+   */
+  damageSteps?: readonly { upTo: number; body: number; head: number }[];
   /** 산탄 수(샷건 외 1) */
   pellets: number;
   rpm: number;
@@ -79,18 +84,19 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
   lancer: {
     id: 'lancer', name: '랜서', slot: 'primary', cls: 'rifle', mode: 'auto',
-    // v0.10.5: 머리 132 → 140(사용자 요청)
-    damage: 33, headDamage: 140, pellets: 1, rpm: 600, magSize: 30, reserve: 90, reloadTime: 1.75, reloadPerShell: false,
+    // v0.10.6(사용자 요청): 거리 계단식. 머리 156(15m까지) → 140(30m까지) → 126, 몸은 그 1/4
+    damage: 39, pellets: 1, rpm: 600, magSize: 30, reserve: 90, reloadTime: 1.75, reloadPerShell: false,
+    damageSteps: [{ upTo: 15, body: 39, head: 156 }, { upTo: 30, body: 35, head: 140 }, { upTo: Infinity, body: 32, head: 126 }],
     rangeMul: 0.98, range: 200, spread: 0.25, spreadPerShot: 0.08, spreadMax: 1.5,
     recoil: { pitchPerShot: 0.55, climbShots: 8, yawSway: 1.2, swayPeriod: 10 },
     equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.18, scopeSize: 0.24, scopeStyle: 'full',
   },
   viper: {
     id: 'viper', name: '바이퍼', slot: 'primary', cls: 'rifle', mode: 'auto',
-    // v0.10.5: 머리 152 → 160(사용자 요청)
+    // v0.10.5: 머리 152 → 160, v0.10.6: 거리 감쇠 없음(rangeMul 1, 사용자 요청)
     damage: 38, headDamage: 160, pellets: 1, rpm: 550, magSize: 25, reserve: 75, reloadTime: 1.7, reloadPerShell: false,
     // v0.10.2 버프: 반동·퍼짐 20% 줄임(0.7→0.56°/발, 흔들림 1.6→1.3, 퍼짐 +0.1→0.08/발·최대 1.8→1.45)
-    rangeMul: 0.98, range: 200, spread: 0.2, spreadPerShot: 0.08, spreadMax: 1.45,
+    rangeMul: 1, range: 200, spread: 0.2, spreadPerShot: 0.08, spreadMax: 1.45,
     recoil: { pitchPerShot: 0.56, climbShots: 7, yawSway: 1.3, swayPeriod: 8 },
     equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.14, scopeSize: 0.24, scopeStyle: 'full',
   },
@@ -214,6 +220,10 @@ export function recoilOffset(r: RecoilPattern, n: number): [number, number] {
 
 /** 거리에 따른 피해 */
 export function damageAt(def: WeaponDef, distance: number, zone: HitZone): number {
+  if (def.damageSteps && def.cls !== 'knife') {
+    const st = def.damageSteps.find((x) => distance <= x.upTo) ?? def.damageSteps[def.damageSteps.length - 1]!;
+    return Math.round(zone === 'head' ? st.head : st.body * ZONE_MULTIPLIER[zone]);
+  }
   const base = def.cls === 'knife' ? def.damage : zone === 'head' && def.headDamage !== undefined ? def.headDamage : def.damage * ZONE_MULTIPLIER[zone];
   return Math.round(base * Math.pow(def.rangeMul, distance / 10));
 }

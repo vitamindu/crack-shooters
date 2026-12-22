@@ -21,14 +21,26 @@ const fires = (a: WeaponAction[]) => a.filter((x) => x.type === 'fire').length;
 describe('피해 공식 (E1-2)', () => {
   it('부위 배율: 머리 ×4, 몸 ×1, 다리 ×0.75 (0m)', () => {
     expect(damageAt(WEAPONS.buzz, 0, 'head')).toBe(96);
-    expect(damageAt(WEAPONS.lancer, 0, 'body')).toBe(33);
-    expect(damageAt(WEAPONS.lancer, 0, 'leg')).toBe(25);
+    expect(damageAt(WEAPONS.buzz, 0, 'body')).toBe(24);
+    expect(damageAt(WEAPONS.buzz, 0, 'leg')).toBe(18);
   });
-  it('머리 피해를 따로 정한 총(v0.10.5): 랜서 140, 바이퍼 160, 롱샷 몸 150', () => {
-    expect(damageAt(WEAPONS.lancer, 0, 'head')).toBe(140);
-    expect(damageAt(WEAPONS.viper, 0, 'head')).toBe(160);
-    expect(damageAt(WEAPONS.viper, 0, 'body')).toBe(38);
+  it('바이퍼는 거리 상관없이 머리 160·몸 38, 롱샷 몸 150 (v0.10.5~6)', () => {
+    for (const d of [0, 20, 60]) {
+      expect(damageAt(WEAPONS.viper, d, 'head')).toBe(160);
+      expect(damageAt(WEAPONS.viper, d, 'body')).toBe(38);
+    }
     expect(damageAt(WEAPONS.longshot, 0, 'body')).toBe(150);
+  });
+  it('랜서는 거리 계단: 머리 156(15m까지) → 140(30m까지) → 126, 몸 39 → 35 → 32 (v0.10.6)', () => {
+    expect(damageAt(WEAPONS.lancer, 0, 'head')).toBe(156);
+    expect(damageAt(WEAPONS.lancer, 15, 'head')).toBe(156);
+    expect(damageAt(WEAPONS.lancer, 15.1, 'head')).toBe(140);
+    expect(damageAt(WEAPONS.lancer, 30, 'head')).toBe(140);
+    expect(damageAt(WEAPONS.lancer, 45, 'head')).toBe(126);
+    expect(damageAt(WEAPONS.lancer, 10, 'body')).toBe(39);
+    expect(damageAt(WEAPONS.lancer, 20, 'body')).toBe(35);
+    expect(damageAt(WEAPONS.lancer, 40, 'body')).toBe(32);
+    expect(damageAt(WEAPONS.lancer, 10, 'leg')).toBe(29);
   });
   it('거리 감소: 10m당 배율', () => {
     expect(damageAt(WEAPONS.buzz, 10, 'body')).toBe(Math.round(24 * 0.88));

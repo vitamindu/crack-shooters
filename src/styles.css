@@ -168,6 +168,11 @@ html, body {
 .touch-btn.pressed { background: rgb(255 255 255 / 35%); }
 .touch-btn.on { border-color: var(--team-ally); background: rgb(59 130 246 / 40%); }
 
+/* v0.10.6: 경기 화면에서 버전은 안 보인다(사용자 요청, 메뉴·로비에는 그대로) */
+#hud-version { display: none; }
+#hud-ping { font-size: 18px; opacity: 0.9; }
+#hud-ping.warn { color: #ffd166; }
+#hud-ping.bad { color: #ff7a7a; }
 .hud-info {
   position: absolute;
   right: 32px;
@@ -262,6 +267,8 @@ html, body {
 .ammo-main.low { color: #ff8a7a; }
 .ammo-reserve { font-size: 24px; opacity: 0.85; }
 .hud-weapon {
+  /* v0.10.6: 경기 화면에서 지금 무기 이름은 안 보인다(사용자 요청, 아래 무기 칸으로 충분) */
+  display: none;
   position: absolute;
   right: 32px;
   top: 96px;

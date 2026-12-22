@@ -140,6 +140,14 @@ export class NetClient {
     this.h.status(s);
   }
 
+  /** 마지막으로 잰 왕복 시간(ms, 부드럽게 한 값). 아직 모르면 null */
+  ping: number | null = null;
+
+  /** 핑 재기 한 번 보내기(연결이 열려 있을 때만) */
+  sendPing(): void {
+    this.raw({ t: 'ping', c: performance.now() });
+  }
+
   private raw(m: ClientMsg): boolean {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
     this.ws.send(JSON.stringify(m));
@@ -181,7 +189,13 @@ export class NetClient {
   private onMessage(m: ServerMsg): void {
     switch (m.t) {
       case 'welcome':
+        this.ping = null;
         break;
+      case 'pong': {
+        const rtt = Math.max(0, performance.now() - m.c);
+        this.ping = this.ping === null ? rtt : this.ping + (rtt - this.ping) * 0.3;
+        break;
+      }
       case 'session':
         if (m.token === null && this.loggedIn) this.setToken(null);
         if (m.token) this.setToken(m.token);

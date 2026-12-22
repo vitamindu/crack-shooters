@@ -90,6 +90,9 @@ el('boot-title').textContent = GAME_TITLE;
 decorateBootScreen(boot, GAME_VERSION);
 el('hud-version').textContent = `v${GAME_VERSION}`;
 const fpsLabel = el('hud-fps');
+/** 온라인 경기 중 핑(왕복 ms, v0.10.6 사용자 요청). FPS 표시와 같이 켜고 끈다 */
+const pingLabel = el('hud-ping');
+let pingNext = 0;
 const healthLabel = el('hud-health-value');
 // 방어구(§E-2 E2-6): 체력 옆에 작게
 const armorLabel = document.createElement('span');
@@ -1230,6 +1233,16 @@ function frame(now: number): void {
     setText(fpsLabel, `${Math.round((frames * 1000) / (now - fpsWindowStart))} FPS`);
     frames = 0;
     fpsWindowStart = now;
+  }
+  const showPing = net !== null && settings.value.showFps;
+  pingLabel.classList.toggle('hidden', !showPing);
+  if (net && now >= pingNext) {
+    pingNext = now + 1000;
+    netClient.sendPing();
+    const ms = netClient.ping;
+    setText(pingLabel, ms === null ? '-- ms' : `${Math.round(ms)} ms`);
+    pingLabel.classList.toggle('warn', ms !== null && ms >= 80 && ms < 150);
+    pingLabel.classList.toggle('bad', ms !== null && ms >= 150);
   }
   requestAnimationFrame(frame);
 }

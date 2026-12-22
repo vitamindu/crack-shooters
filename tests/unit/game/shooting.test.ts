@@ -67,7 +67,8 @@ describe('사격 판정', () => {
     st.player.pitch = pitchTo(1.2, 10);
     const ev = step(map, st, 0.05, { fire: true, pitch: st.player.pitch });
     const hit = ev.find((e) => e.type === 'hit');
-    expect(hit).toMatchObject({ zone: 'body', penetrated: true, damage: Math.round(33 * Math.pow(0.98, 1) * 0.5) });
+    // 랜서 10m: 계단식 몸 39(v0.10.6), 관통 50%
+    expect(hit).toMatchObject({ zone: 'body', penetrated: true, damage: Math.round(39 * 0.5) });
     const shot = ev.find((e) => e.type === 'shot');
     if (shot?.type !== 'shot') throw new Error();
     expect(shot.pellets[0]!.holes.length).toBe(1);

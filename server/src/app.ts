@@ -184,6 +184,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       return;
     }
     if (!c.hello) return;
+    if (msg.t === 'ping') {
+      if (typeof msg.c === 'number') send(c, { t: 'pong', c: msg.c });
+      return;
+    }
     const rid = 'rid' in msg && typeof msg.rid === 'number' ? msg.rid : 0;
     const ok = (extra: { token?: string; profile?: ProfileInfo; avatar?: AvatarInfo } = {}) => send(c, { t: 'res', rid, ok: true, ...extra });
     const fail = (err: ErrorCode) => send(c, { t: 'res', rid, ok: false, err });

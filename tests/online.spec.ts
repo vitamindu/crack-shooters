@@ -99,6 +99,11 @@ test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 �
   await a.waitForTimeout(800);
   await a.screenshot({ path: 'test-results/online-match.png' });
 
+  // 핑 표시(F2-9, v0.10.6): 온라인 경기 중 FPS 아래에 ms
+  await expect(a.locator('#hud-ping')).toBeVisible();
+  await expect(a.locator('#hud-ping')).toHaveText(/^\d+ ms$/, { timeout: 10_000 });
+  await expect(a.locator('#hud-version')).toBeHidden();
+
   // 경기 채팅(§J-6): 팀 채팅은 상대에게 가지 않고, 전체 채팅은 간다
   await a.locator('.game-chat-btn').tap();
   await expect(a.locator('.game-chat-panel')).toBeVisible();
