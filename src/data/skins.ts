@@ -98,7 +98,7 @@ export const WEAPON_SKINS: Record<SkinId, WeaponSkinDef> = {
     muzzleStyle: 'prime',
     tracerColor: 0x9b82ff,
     swatch: ['#1f2228', '#e2b74a', '#7c5cff'],
-    features: ['전용 3D 모던 프레임', '울프 킬 배너(1~5 막대)', '프라임 ADS 조준', '쫀득한 전용 총성', '골드 벨 처치음·에이스음', '골드·바이올렛 화염·예광'],
+    features: ['전용 3D 모던 프레임', '울프 킬 배너(1~5 막대)', '프라임 ADS 조준', '전용 총성·장전음', '전용 처치음·에이스음', '골드·바이올렛 화염·예광'],
   },
 };
 

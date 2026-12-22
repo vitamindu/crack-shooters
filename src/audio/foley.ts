@@ -6,7 +6,7 @@
 import { createRng } from '../game/rng';
 import { contact, resonate } from './dsp';
 
-export type FoleyKind = 'magOut' | 'magIn' | 'boltBack' | 'boltForward' | 'shell';
+export type FoleyKind = 'magOut' | 'magTap' | 'magIn' | 'boltBack' | 'boltForward' | 'shell';
 
 /** 타격: 때(초), '철'의 세기, '컥'의 세기, 손에 실리는 무게 */
 type Knock = readonly [number, number, number, number];
@@ -20,6 +20,8 @@ interface FoleyDef {
 export const FOLEY: Record<FoleyKind, FoleyDef> = {
   // 멈치 '착' → 탄창이 빠지며 '탁'
   magOut: { length: 0.26, knocks: [[0, 0.5, 0.25, 0.1], [0.095, 0.2, 0.7, 0.5]], gain: 0.5 },
+  // 새 탄창이 입구에 '톡'(따로 부를 때만)
+  magTap: { length: 0.16, knocks: [[0, 0.4, 0.4, 0.2]], gain: 0.4 },
   // 탄창이 박히며 '철' → 멈치가 잠기며 '컥'
   magIn: { length: 0.32, knocks: [[0.02, 1.25, 0.35, 0.6], [0.098, 0.3, 1, 1]], gain: 0.72 },
   // 노리쇠를 당겨 끝에 닿는 '철'

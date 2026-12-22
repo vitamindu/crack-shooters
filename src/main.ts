@@ -1265,8 +1265,8 @@ function frame(now: number): void {
   // 장전 소리는 화면의 손동작 진행에 맞춘다(내가 죽어 관전 중이면 안 낸다)
   for (const cue of reloadCues.update({
     weapon: vmPose.weapon, reloading: p.alive && vmPose.reloading, progress: vmPose.reloadProgress ?? 0,
-    empty: vmPose.reloadEmpty ?? false, perShell: vmPose.reloadPerShell ?? false,
-  })) sound.foley(cue, vmPose.weapon);
+    empty: vmPose.reloadEmpty ?? false, perShell: vmPose.reloadPerShell ?? false, tap: vmPose.skin === 'prime',
+  })) sound.foley(cue, vmPose.weapon, 0, vmPose.skin === 'prime' ? 'prime' : 'default');
   viewModel.update(vmPose, view.camera, window.innerWidth / Math.max(1, window.innerHeight), simElapsed);
   if (needWarm) {
     needWarm = false;

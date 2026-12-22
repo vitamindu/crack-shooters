@@ -17,6 +17,10 @@ describe('장전 소리 때 맞추기(L1)', () => {
     expect(c.update({ ...base, reloading: false })).toEqual([]);
   });
 
+  it('프라임은 끼우기 직전에 톡 소리가 하나 더 난다', () => {
+    expect(play(new ReloadCues(), { tap: true }, 0, 0.99)).toEqual(['magOut', 'magTap', 'magIn']);
+  });
+
   it('빈 탄창 장전: 끝에 노리쇠를 당겼다 놓는다', () => {
     expect(play(new ReloadCues(), { empty: true }, 0, 0.99)).toEqual(['magOut', 'magIn', 'boltBack', 'boltForward']);
   });

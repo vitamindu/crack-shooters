@@ -10,11 +10,13 @@ export interface ReloadState {
   /** 탄창이 비었으면 끝에 노리쇠를 당긴다 */
   empty: boolean;
   perShell: boolean;
+  /** 끼우기 직전의 '톡'도 낸다(프라임) */
+  tap?: boolean;
 }
 
 /** [진행 정도, 소리, 비었을 때만] */
 const CUES: readonly (readonly [number, FoleyKind, boolean])[] = [
-  [0.11, 'magOut', false], [0.71, 'magIn', false], [0.82, 'boltBack', true], [0.91, 'boltForward', true],
+  [0.11, 'magOut', false], [0.55, 'magTap', false], [0.71, 'magIn', false], [0.82, 'boltBack', true], [0.91, 'boltForward', true],
 ];
 
 export class ReloadCues {
@@ -34,7 +36,7 @@ export class ReloadCues {
       // 탄이 채워진 뒤에도 '비었던 장전'이었는지 기억한다
       const empty = finished ? this.empty : s.empty;
       for (const [at, kind, onlyEmpty] of CUES) {
-        if (at > (finished ? this.progress : from) && at <= to && (!onlyEmpty || empty)) out.push(kind);
+        if (at > (finished ? this.progress : from) && at <= to && (!onlyEmpty || empty) && (kind !== 'magTap' || s.tap === true)) out.push(kind);
       }
     }
     // 프레임이 끊겨 끝을 놓쳤으면 한꺼번에 내지 않고 마지막 소리만

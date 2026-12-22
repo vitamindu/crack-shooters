@@ -6,6 +6,7 @@ import type { SkinKillSound, SkinSoundPreset } from '../data/skins';
 import type { FireMode, WeaponId } from '../data/weapons';
 import { createRng } from '../game/rng';
 import { FOLEY, renderFoley, type FoleyKind } from './foley';
+import { PRIME_FOLEY_GAIN, renderPrimeAce, renderPrimeFoley, renderPrimeKill } from './prime';
 import { renderImpact, type ImpactKind } from './impacts';
 import { GUN_VOICES, GUNSHOT_RATE, renderGunshot, type GunId } from './gunshot';
 
@@ -45,7 +46,8 @@ interface KillTheme {
   plucks: readonly (readonly [number, number, number, number])[];
 }
 
-const KILL_THEMES: Record<SkinKillSound, KillTheme> = {
+/** 프라임만은 통째로 구운 소리를 쓴다(prime.ts) */
+const KILL_THEMES: Record<Exclude<SkinKillSound, 'prime'>, KillTheme> = {
   // 기본 지급: 군더더기 없는 표준 장비. 짧고 마른 타격, 탄피 같은 '팅' 한 번
   default: {
     notes: [98.0, 110.0, 123.47, 130.81, 146.83], aceNote: 196.0, step: 0.3, level: 0.46, drive: 1.5,
@@ -82,18 +84,6 @@ const KILL_THEMES: Record<SkinKillSound, KillTheme> = {
     },
     plucks: [],
   },
-  // 프라임: 탱탱하게 튕기는 타격 + 공명으로 '쫩' 닫히는 쫀득한 베이스 + 금빛 종 두 음(옥타브 → 5도 위)
-  prime: {
-    notes: [98.0, 110.0, 130.81, 146.83, 164.81], aceNote: 196.0, step: 0.3, level: 0.4, drive: 2,
-    thump: [380, 54, 1.1], crack: [5200, 0.45],
-    grit: [3000, 1.6, 0.3, [[0, 0.9], [0.03, 0.3], [0.09, 0.5], [0.16, 0.08], [0.3, 0]]],
-    body: [620, 0.5, [[0, 0.9], [0.07, 0.75], [0.15, 0.15], [0.3, 0]]],
-    bass: {
-      gain: 0.5, dur: 0.62, aceDur: 1.1, filter: [3400, 480, 260, 7],
-      voices: [['sawtooth', 1, 0.5], ['square', 1, 0.25], ['sine', 1, 0.6]],
-    },
-    plucks: [[0.09, 8, 0.24, 0.3], [0.09, 21.6, 0.04, 0.12], [0.18, 12, 0.22, 0.45], [0.18, 32.4, 0.03, 0.18]],
-  },
 };
 
 /** 맞고 터지고 밟는 소리: 미리 굽는 가짓수(같은 소리가 되풀이되지 않게) */
@@ -106,6 +96,8 @@ const STEP_LEVEL = 0.4;
 const FOLEY_PITCH: Record<GunId, number> = {
   spark: 1.16, hammer: 1, hornet: 1.18, buzz: 1.1, blitz: 1.06, lancer: 1, viper: 0.95, scatter: 0.98, breacher: 0.88, falcon: 0.94, longshot: 0.84,
 };
+/** 프라임 처치음 번호에서 에이스음 자리(1~5는 처치음) */
+const PRIME_ACE = 6;
 /** 같은 총도 매번 조금 다르게: 미리 굽는 가짓수 */
 const SHOT_VARIANTS = 2;
 /** 동시에 울리는 남의 총소리 최대 수(자리를 차지하는 시간은 SHOT_SLOT초) */
@@ -138,6 +130,8 @@ export class SoundEngine {
     this.shots.clear();
     this.foleys.clear();
     this.impacts.clear();
+    this.primeKills.clear();
+    this.lastPrimeKill = null;
     this.lastOwn = null;
     this.bakeShots();
   }
@@ -175,8 +169,11 @@ export class SoundEngine {
   /** 구워 둔 총성 */
   private shots = new Map<string, AudioBuffer>();
   private shotCount = 0;
-  private foleys = new Map<FoleyKind, AudioBuffer>();
+  private foleys = new Map<string, AudioBuffer>();
   private foleyCount = 0;
+  private primeKills = new Map<number, AudioBuffer>();
+  /** 울리고 있는 프라임 처치음(다음 처치음이 오면 비켜 준다) */
+  private lastPrimeKill: GainNode | null = null;
   private impacts = new Map<string, AudioBuffer>();
   private impactCount = 0;
   /** 예약해 둔 노리쇠 소리(무기를 바꾸면 멈춘다) */
@@ -260,6 +257,8 @@ export class SoundEngine {
       for (let i = 0; i < SHOT_VARIANTS; i++) jobs.push(() => void this.shotBuffer(gun, 'default', i));
     }
     for (let i = 0; i < SHOT_VARIANTS; i++) jobs.push(() => void this.shotBuffer('viper', 'funky_cyber', i), () => void this.shotBuffer('viper', 'prime', i));
+    for (const k of Object.keys(FOLEY) as FoleyKind[]) jobs.push(() => void this.foleyBuffer(k, true));
+    for (let n = 1; n <= PRIME_ACE; n++) jobs.push(() => void this.primeKillBuffer(n));
     const next = (): void => {
       jobs.shift()?.();
       if (jobs.length > 0) setTimeout(next, 60);
@@ -358,27 +357,29 @@ export class SoundEngine {
     this.click(900, 0.2);
   }
 
-  private foleyBuffer(kind: FoleyKind): AudioBuffer {
-    let buf = this.foleys.get(kind);
+  private foleyBuffer(kind: FoleyKind, prime = false): AudioBuffer {
+    const key = `${kind}:${prime}`;
+    let buf = this.foleys.get(key);
     if (!buf) {
-      const data = renderFoley(kind, GUNSHOT_RATE, 311);
+      const data = (prime ? renderPrimeFoley : renderFoley)(kind, GUNSHOT_RATE, 311);
       buf = this.ctx!.createBuffer(1, data.length, GUNSHOT_RATE);
       buf.copyToChannel(data, 0);
-      this.foleys.set(kind, buf);
+      this.foleys.set(key, buf);
     }
     return buf;
   }
 
   /** 총 만지는 소리(탄창·노리쇠·펌프·탄). 큰 총일수록 낮고 무겁다. delay초 뒤에 낸다 */
-  foley(kind: FoleyKind, weapon: WeaponId, delay = 0): void {
+  foley(kind: FoleyKind, weapon: WeaponId, delay = 0, preset: SkinSoundPreset = 'default'): void {
     if (!this.ready || weapon === 'knife') return;
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
-    src.buffer = this.foleyBuffer(kind);
+    const prime = preset === 'prime';
+    src.buffer = this.foleyBuffer(kind, prime);
     this.foleyCount++;
-    src.playbackRate.value = FOLEY_PITCH[weapon] * (0.98 + ((this.foleyCount * 0.618) % 1) * 0.04);
+    src.playbackRate.value = (prime ? 1 : FOLEY_PITCH[weapon]) * (0.98 + ((this.foleyCount * 0.618) % 1) * 0.04);
     const g = ctx.createGain();
-    g.gain.value = FOLEY[kind].gain;
+    g.gain.value = prime ? PRIME_FOLEY_GAIN[kind] : FOLEY[kind].gain;
     src.connect(g).connect(this.master!);
     src.start(ctx.currentTime + delay);
     if (delay > 0) {
@@ -415,9 +416,35 @@ export class SoundEngine {
     if (melee) this.impact('stab', null, 0.48);
     else if (head) this.impact('head', null, 0.55);
     else this.impact('body', null, 0.38);
-    if (killed) {
+    if (killed && killSound === 'prime') {
+      this.primeKill(Math.max(1, Math.min(5, streak)), t + 0.015);
+    } else if (killed && killSound !== 'prime') {
       this.killSting(KILL_THEMES[killSound], t + 0.015, Math.max(1, streak), head);
     }
+  }
+
+  private primeKillBuffer(n: number): AudioBuffer {
+    let buf = this.primeKills.get(n);
+    if (!buf) {
+      const data = n === PRIME_ACE ? renderPrimeAce(GUNSHOT_RATE) : renderPrimeKill(n, GUNSHOT_RATE);
+      buf = this.ctx!.createBuffer(1, data.length, GUNSHOT_RATE);
+      buf.copyToChannel(data, 0);
+      this.primeKills.set(n, buf);
+    }
+    return buf;
+  }
+
+  /** 프라임 처치음(1~5)·에이스음(PRIME_ACE). 앞 소리는 재빨리 줄여 뭉개지지 않게 한다 */
+  private primeKill(n: number, t: number): void {
+    const ctx = this.ctx!;
+    this.lastPrimeKill?.gain.setTargetAtTime(0, t, 0.02);
+    const src = ctx.createBufferSource();
+    src.buffer = this.primeKillBuffer(n);
+    const g = ctx.createGain();
+    g.gain.value = n === PRIME_ACE ? 0.5 : 0.46;
+    this.lastPrimeKill = g;
+    src.connect(g).connect(this.master!);
+    src.start(t);
   }
 
   /** 음량을 [지난 시간, 값] 점들로 잇는다. 첫 점은 바로, 나머지는 지수 곡선 */
@@ -527,8 +554,12 @@ export class SoundEngine {
    */
   ace(killSound: SkinKillSound = 'default'): void {
     if (!this.ready) return;
-    const th = KILL_THEMES[killSound];
     const t = this.ctx!.currentTime;
+    if (killSound === 'prime') {
+      this.primeKill(PRIME_ACE, t + 0.015);
+      return;
+    }
+    const th = KILL_THEMES[killSound];
     const dest = this.killBus(th);
     this.killImpact(th, dest, t + th.step, 0.75, 1.1, 0.55);
     this.killImpact(th, dest, t + th.step * 2, 0.85, 1.2, 0.65);
