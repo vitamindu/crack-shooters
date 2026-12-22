@@ -18,6 +18,27 @@ function run(l: Loadout, seconds: number, input: Partial<CombatInput> = {}, p = 
 }
 const fires = (a: WeaponAction[]) => a.filter((x) => x.type === 'fire').length;
 
+describe('1.0.0 사격 조정 (O-4·O-5)', () => {
+  it('롱샷: 1초마다 쏠 수 있고, 쏜 뒤 0.75초면 조준이 거의 제자리', () => {
+    const l = createLoadout('longshot', 'spark', false);
+    run(l, 1);
+    run(l, DT, { fire: true });
+    expect(currentWeapon(l).kickPitch).toBeGreaterThan(0.08);
+    run(l, 0.75);
+    expect(currentWeapon(l).kickPitch).toBeLessThan(0.006);
+    run(l, 0.2);
+    expect(fires(run(l, DT, { fire: true }))).toBe(0);
+    run(l, 0.06);
+    expect(fires(run(l, DT, { fire: true }))).toBe(1);
+  });
+
+  it('랜서 연사 10발째: 위로 2.7도 아래, 퍼짐은 처음의 3배 아래', () => {
+    const [up] = recoilOffset(WEAPONS.lancer.recoil, 10);
+    expect(up).toBeLessThan(2.7);
+    expect(WEAPONS.lancer.spread + 10 * WEAPONS.lancer.spreadPerShot).toBeLessThan(WEAPONS.lancer.spread * 3);
+  });
+});
+
 describe('피해 공식 (E1-2)', () => {
   it('부위 배율: 머리 ×4, 몸 ×1, 다리 ×0.75 (0m)', () => {
     expect(damageAt(WEAPONS.buzz, 0, 'head')).toBe(96);

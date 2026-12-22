@@ -7,10 +7,13 @@ import { MAP_INFO, mapAllowsMode, matchMapById, type MatchMapId } from '../data/
 import type { NetClient, NetStatus } from '../net/client';
 import {
   ERROR_TEXT, LOBBY_MAX, PRESENCE_TEXT, isValidNickname, isValidPassword, isValidUsername,
-  type AccountState, type ChatChannel, type ChatMsg, type ClientRequest, type ErrorCode, type LobbyTeam, type ProfileInfo,
+  type AccountState, type ChatChannel, type ChatMsg, type ClientRequest, type ErrorCode, type LobbyTeam, type MatchDetail, type MatchRecord, type ProfileInfo,
 } from '../net/protocol';
 import { ChatBook } from '../net/chat-book';
 import { ChatBox } from './chat-box';
+import { renderMatchDetail } from './match-detail';
+import { rankOf } from '../game/rank';
+import { rankBadge, rankEmblem, rankProgress, signed } from './rank-badge';
 import { AvatarBook, avatarEl, bindAvatar, makeAvatar, pickImage } from './avatars';
 
 function el<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
@@ -143,6 +146,8 @@ export interface OnlineCallbacks {
   onBack: () => void;
   /** 메인 메뉴에서 독립 친구 창을 닫았을 때 */
   onCloseFriends?: () => void;
+  /** 로비에서 랭크전 자동 매칭 화면으로(일행 그대로) */
+  onRanked?: () => void;
   /** 독립 친구 창에서 초대를 수락해 사용자 설정 방으로 전환할 때 */
   onEnterLobby?: () => void;
 }
@@ -200,6 +205,8 @@ export class OnlineScreen {
   private readonly teamB: HTMLDivElement;
   private readonly hint: HTMLDivElement;
   private readonly shuffleBtn: HTMLDivElement;
+  private readonly kindRow: HTMLDivElement;
+  private readonly queueBtn: HTMLDivElement;
   private readonly startBtn: HTMLDivElement;
   private readonly leaveBtn: HTMLDivElement;
   private readonly cb: OnlineCallbacks;
@@ -295,6 +302,15 @@ export class OnlineScreen {
     const lobbyBar = el(lobby, 'div', 'on-lobby-bar');
     this.lobbyTitle = el(lobbyBar, 'div', 'on-h', '내 로비 · 1/10');
     const barActions = el(lobbyBar, 'div', 'on-bar-actions');
+    // 일반전·랭크전(방장, §O O-14)과 자동 매칭 화면
+    this.kindRow = el(barActions, 'div', 'on-kind');
+    for (const [id, name] of [['normal', '일반전'], ['ranked', '랭크전']] as const) {
+      const c = el(this.kindRow, 'div', 'menu-chip', name);
+      c.dataset.kind = id;
+      tap(c, () => void this.req({ t: 'lobbyRanked', on: id === 'ranked' }));
+    }
+    this.queueBtn = el(barActions, 'div', 'on-btn on-ghost', '자동 매칭');
+    tap(this.queueBtn, () => this.cb.onRanked?.());
     this.shuffleBtn = el(barActions, 'div', 'on-btn on-ghost', '무작위 섞기');
     tap(this.shuffleBtn, () => void this.req({ t: 'lobbyShuffle' }));
     this.leaveBtn = el(barActions, 'div', 'on-btn on-ghost', '로비 나가기');
@@ -467,6 +483,12 @@ export class OnlineScreen {
       tap(el(acts, 'div', 'on-btn pf-av-change', '사진 바꾸기'), () => void this.changeAvatar());
       if (p.av) tap(el(acts, 'div', 'on-btn pf-av-remove', '사진 지우기'), () => void this.removeAvatar());
     }
+    const rank = rankOf(r.rank ?? 0);
+    const rankBox = el(head, 'div', 'pf-rank');
+    const rankText = el(rankBox, 'div');
+    el(rankText, 'div', 'pf-rank-name', rank.name);
+    el(rankText, 'div', 'pf-rank-sub', rankProgress(rank));
+    rankBox.appendChild(rankEmblem(r.rank ?? 0));
     const rate = r.matches > 0 ? Math.round((r.wins / r.matches) * 100) : 0;
     const kd = r.deaths > 0 ? (r.kills / r.deaths).toFixed(2) : r.kills.toFixed(2);
     const hs = r.kills > 0 ? Math.round((r.headKills / r.kills) * 100) : 0;
@@ -492,11 +514,29 @@ export class OnlineScreen {
       const d = new Date(m.at);
       el(row, 'div', 'pf-date', `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
       el(row, 'div', 'pf-res', RESULT[m.result]);
-      el(row, 'div', 'pf-mode', `${MODE_NAME[m.mode]} · ${MAP_INFO[m.map as MatchMapId]?.name ?? m.map}`);
+      el(row, 'div', 'pf-mode', `${m.rank ? '랭크 · ' : ''}${MODE_NAME[m.mode]} · ${MAP_INFO[m.map as MatchMapId]?.name ?? m.map}`);
       el(row, 'div', 'pf-kda', `${m.kills} / ${m.deaths} / ${m.assists}${m.mvp ? ' ★' : ''}`);
+      if (m.rank) {
+        const diff = m.rank.after - m.rank.before;
+        el(row, 'div', `pf-delta ${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}`, signed(diff));
+      }
+      const detail = m.detail;
+      if (detail) {
+        row.classList.add('open');
+        el(row, 'div', 'pf-more', '상세 ›');
+        tap(row, () => this.showDetail(p, m, detail));
+      }
     }
-    el(card, 'div', 'on-note', '온라인 경기만 기록됩니다 · 눌러서 닫기');
+    el(card, 'div', 'on-note', '온라인 경기만 기록됩니다 · 경기를 누르면 상세(1.0.0부터) · 빈 곳을 누르면 닫기');
     box.classList.remove('hidden');
+  }
+
+  /** 최근 경기 한 판의 상세(O-10). '‹ 전적'을 누르면 전적으로 돌아간다 */
+  private showDetail(p: ProfileInfo, m: MatchRecord, d: MatchDetail): void {
+    this.profileBox.replaceChildren();
+    const card = el(this.profileBox, 'div', 'pf-card md-card');
+    tap(el(card, 'div', 'on-btn md-back', '‹ 전적'), () => this.showProfile(p));
+    renderMatchDetail(card, m, d, (name) => avatarEl(this.avatars, name, 'st-av'));
   }
 
   get visible(): boolean {
@@ -743,6 +783,7 @@ export class OnlineScreen {
       tap(fav, () => void this.openProfile(f.nickname));
       const info = el(row, 'div', 'on-finfo');
       const fname = el(info, 'div', 'on-fname', f.nickname);
+      fname.appendChild(rankEmblem(f.rank, 'rk-mini'));
       tap(fname, () => void this.openProfile(f.nickname));
       el(info, 'div', 'on-fstatus', inLobby.has(f.nickname) ? '같은 로비' : PRESENCE_TEXT[f.status]);
       const talk = el(row, 'div', 'on-btn on-chat-btn', '대화');
@@ -812,7 +853,8 @@ export class OnlineScreen {
         const body = el(chip, 'div', 'on-member-body');
         const nameRow = el(body, 'div', 'on-member-name', m.nickname + (m.nickname === lobby.host ? ' ★' : ''));
         if (m.nickname === s.nickname) nameRow.classList.add('is-me');
-        el(body, 'div', 'on-member-role', m.nickname === lobby.host ? '방장 · 준비 완료' : '참가자 · 준비 완료');
+        const role = el(body, 'div', 'on-member-role', m.nickname === lobby.host ? '방장' : '참가자');
+        role.appendChild(rankBadge(m.rank));
         if (host && !lobby.inMatch) {
           chip.classList.add('movable');
           el(chip, 'div', 'on-swap', '⇄');
@@ -839,8 +881,13 @@ export class OnlineScreen {
     this.teamBCount.textContent = `${b}/${TEAM_CAP}`;
 
     const even = a === b && a >= 1;
+    for (const c of this.kindRow.querySelectorAll<HTMLDivElement>('.menu-chip')) {
+      c.classList.toggle('on', (c.dataset.kind === 'ranked') === lobby.ranked);
+      c.classList.toggle('off', !host || lobby.inMatch);
+    }
+    this.queueBtn.classList.toggle('off', lobby.inMatch);
     this.shuffleBtn.classList.toggle('off', !host || lobby.inMatch || solo);
-    this.startBtn.classList.toggle('off', !host || lobby.inMatch || !even);
+    this.startBtn.classList.toggle('off', !host || lobby.inMatch || !even || lobby.queue !== null);
     this.leaveBtn.classList.toggle('off', solo || lobby.inMatch);
     this.hint.textContent = lobby.inMatch
       ? '경기 중입니다. 끝나면 이 로비로 돌아옵니다.'
@@ -849,7 +896,7 @@ export class OnlineScreen {
         : !host
           ? '방장이 팀을 나누고 경기를 시작합니다.'
           : even
-            ? `${a}대${a} ${MODE_NAME[lobby.mode]} 준비 완료 · 카드를 눌러 팀 이동`
+            ? `${a}대${a} ${lobby.ranked ? '랭크전 ' : ''}${MODE_NAME[lobby.mode]} 준비 완료 · 카드를 눌러 팀 이동`
             : '양 팀 인원이 같아야 시작할 수 있습니다 · 카드를 눌러 팀 이동';
   }
 }

@@ -2,22 +2,23 @@
  * 캐릭터(봇·원격 플레이어) 모델: "실사 특수부대"(src/render/models/operator.ts).
  * 히트박스 데이터(src/data/hitbox.ts) 치수를 유지하고, 관절(상체·머리·팔·고관절·무릎) 리그에
  * 호흡/걷기/앉기/움찔/쓰러짐 모션을 적용한다.
- * 양 팀 겉모습은 같고, 보는 사람 기준 상대 팀에만 테두리 빛(빨강·노랑·보라 중 설정)을 두른다. 아군은 파란 이름표로 구분.
+ * 양 팀 겉모습은 같고, 보는 사람 기준 상대 팀에만 테두리 빛(빨강·노랑·보라 중 설정)을 두른다. 아군은 파란 이름표와, 가려졌을 때의 파란 실루엣으로 구분.
  */
 import * as THREE from 'three';
 import { HITBOX } from '../data/hitbox';
 import type { Bot } from '../game/bots';
-import { buildOperator, setHitFlash, setOutline, type OperatorRig, type OutlineColor, type RigMaterial } from './models/operator';
+import type { Cover } from './ally-cover';
+import { buildOperator, setHitFlash, setOutline, setSilhouette, type OperatorRig, type OutlineColor, type RigMaterial } from './models/operator';
 
-const TEAM_TEXT = { us: '#8fbaff', them: '#ff8f84' } as const;
-const FALL_TIME = 0.55;
+const ALLY_TEXT = '#8fbaff';
+const FALL_TIME = 0.3;
 /** 머리에 맞아 죽으면 더 빨리 넘어간다(§H1-2) */
-const HEAD_FALL_TIME = 0.3;
+const HEAD_FALL_TIME = 0.2;
 /** 맞으면 상체가 탄이 날아간 쪽으로 움찔(§H1-1) */
 const FLINCH_TIME = 0.18;
 const FLINCH_ANGLE = 0.22;
-/** 쓰러진 몸을 보여 주는 시간(초) */
-const BODY_TIME = 4;
+/** 쓰러진 몸을 보여 주는 시간(초). 1.0.0: 바로 사라진다 */
+const BODY_TIME = 0.3;
 
 interface LegRig {
   hip: THREE.Group;
@@ -34,7 +35,8 @@ interface Entry {
   legL: LegRig;
   legR: LegRig;
   mats: RigMaterial[];
-  tag: THREE.Sprite;
+  /** 아군만 있다(상대 이름표는 1.0.0에서 없앰) */
+  tag: THREE.Sprite | null;
   flash: number;
   walk: number;
   idle: number;
@@ -76,7 +78,7 @@ export interface BotPose {
   speed: number;
 }
 
-function nameTag(name: string, team: 'us' | 'them'): THREE.Sprite {
+function nameTag(name: string): THREE.Sprite {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 64;
@@ -88,7 +90,7 @@ function nameTag(name: string, team: 'us' | 'them'): THREE.Sprite {
     g.lineWidth = 6;
     g.strokeStyle = 'rgba(0,0,0,0.75)';
     g.strokeText(name, 128, 34);
-    g.fillStyle = TEAM_TEXT[team];
+    g.fillStyle = ALLY_TEXT;
     g.fillText(name, 128, 34);
   }
   const tex = new THREE.CanvasTexture(c);
@@ -117,9 +119,11 @@ export class BotsView {
     const rig = buildOperator(team);
     const { root, body, upper, headGroup, arms, legL, legR, mats } = rig;
     if (team === 'them') setOutline(rig, this.outline);
-    const tag = nameTag(bot.name, team);
-    tag.position.set(0, 2.08, 0);
-    root.add(tag);
+    const tag = team === 'us' ? nameTag(bot.name) : null;
+    if (tag) {
+      tag.position.set(0, 2.08, 0);
+      root.add(tag);
+    }
 
     this.group.add(root);
     return { rig, root, body, upper, headGroup, arms, legL, legR, mats, tag, flash: 0, walk: 0, idle: bot.id * 1.3, crouch: 0, dead: 0, team, hitX: 0, hitZ: 0, flinch: 0, fallTime: FALL_TIME };
@@ -157,10 +161,10 @@ export class BotsView {
   }
 
   /**
-   * poses는 보간한 위치. showTag(id)가 거짓이면 이름표를 숨긴다(상대는 보일 때만).
+   * poses는 보간한 위치. coverOf(b)는 아군이 벽·연막에 가려졌나(가려졌을 때만 실루엣을 그린다).
    * hiddenId는 관전 중인 봇(1인칭이라 몸을 숨긴다).
    */
-  update(bots: readonly Bot[], poses: ReadonlyMap<number, BotPose>, dt: number, showTag: (b: Bot) => boolean, hiddenId: number | null): void {
+  update(bots: readonly Bot[], poses: ReadonlyMap<number, BotPose>, dt: number, coverOf: (b: Bot) => Cover, hiddenId: number | null): void {
     const seen = new Set<number>();
     const legTop = HITBOX.leg.max[1];
     const legH = HITBOX.leg.max[1] - HITBOX.leg.min[1];
@@ -239,8 +243,11 @@ export class BotsView {
       e.headGroup.rotation.x = p.alive ? p.pitch * 0.55 : 0;
       e.arms.rotation.x = p.alive ? p.pitch : 0;
 
-      e.tag.visible = p.alive && showTag(bot);
-      e.tag.position.y = 2.08 - cp.drop;
+      if (e.tag) {
+        e.tag.visible = p.alive;
+        e.tag.position.y = 2.08 - cp.drop;
+        setSilhouette(e.rig, p.alive ? coverOf(bot) : 'off');
+      }
       e.flash = Math.max(0, e.flash - dt);
       setHitFlash(e.mats, e.flash > 0);
     }

@@ -171,7 +171,7 @@ function aimPoint(p: PlayerState, head: boolean): Vec3 {
 }
 
 /** 연막 구 안을 지나는가 */
-function throughSmoke(smokes: readonly Smoke[], a: Vec3, b: Vec3): boolean {
+export function throughSmoke(smokes: readonly Smoke[], a: Vec3, b: Vec3): boolean {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const dz = b[2] - a[2];

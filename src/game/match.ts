@@ -308,6 +308,31 @@ function tdmSpawn(p: PlayerState, respawn: boolean): void {
   if (respawn) p.invulnerable = TDM.invulnerable;
 }
 
+/** 데스매치 스폰: 맵이 정한 방향 대신 상대 기지(상대 스폰 한가운데)를 바라본다(1.0.0) */
+function faceEnemyBase(layout: MatchLayout, side: Side, sp: Spawn): Spawn {
+  const foe = layout.spawns[otherSide(side)];
+  if (foe.length === 0) return sp;
+  const x = foe.reduce((a, s) => a + s.pos[0], 0) / foe.length;
+  const z = foe.reduce((a, s) => a + s.pos[2], 0) / foe.length;
+  return { pos: sp.pos, yaw: Math.atan2(-(x - sp.pos[0]), -(z - sp.pos[2])) };
+}
+
+/**
+ * (x, z)에서 방금 태어난 사람이 바라볼 방향(가까운 스폰 기준). 스폰 근처가 아니면 null.
+ * 온라인에서는 서버 상태의 yaw가 이미 예전 시점 입력으로 덮여 있어서 화면이 직접 구한다.
+ */
+export function spawnYawAt(map: MapData, mode: MatchMode, x: number, z: number): number | null {
+  const layout = layoutOf(map);
+  let best: { yaw: number; d: number } | null = null;
+  for (const side of ['attack', 'defend'] as const) {
+    for (const sp of layout.spawns[side]) {
+      const d = Math.hypot(sp.pos[0] - x, sp.pos[2] - z);
+      if (d < 3 && (!best || d < best.d)) best = { yaw: (mode === 'tdm' ? faceEnemyBase(layout, side, sp) : sp).yaw, d };
+    }
+  }
+  return best?.yaw ?? null;
+}
+
 function placeBot(st: MatchState, bot: Bot, spawn: Spawn, keepWeapon: boolean): void {
   // 폭파: 살아남았으면 무기·방어구 유지, 아니면 기본(D2-11, §E-2). 데스매치 부활은 무기를 그대로 가진다
   const keep = keepWeapon && (st.mode === 'tdm' || bot.p.alive);
@@ -362,7 +387,7 @@ export function createMatch(map: MapData, mode: MatchMode, startSide: Side, seed
   if (!spawn) throw new Error('스폰이 없다');
   const st: MatchState = {
     time: 0,
-    player: createPlayer(spawn),
+    player: createPlayer(mode === 'tdm' ? faceEnemyBase(layout, startSide, spawn) : spawn),
     loadout: defaultLoadout(mode),
     dummies: [],
     projectiles: [],
@@ -426,7 +451,7 @@ function placeTeams(layout: MatchLayout, st: MatchState, keep: boolean): void {
   for (const b of st.bots) {
     const list = b.team === 'us' ? ours : theirs;
     const sp = list[(b.team === 'us' ? ui++ : ti++) % list.length]!;
-    placeBot(st, b, sp, keep);
+    placeBot(st, b, st.mode === 'tdm' ? faceEnemyBase(layout, b.team === 'us' ? st.side : otherSide(st.side), sp) : sp, keep);
   }
 }
 
@@ -620,7 +645,7 @@ function hurt(
   if (!p.alive || damage <= 0 || p.invulnerable > 0) return;
   const before = p.health + p.armor;
   const evs = damagePlayer(p, damage, cause);
-  if (book && attacker && attacker.team !== victim.team) noteDamage(book, attacker.id, victim.id, before - p.health - p.armor);
+  if (book && attacker && attacker.team !== victim.team) noteDamage(book, attacker.id, victim.id, before - p.health - p.armor, weapon);
   if (victim.id === PLAYER_ID || (victim as Bot).remote) {
     out.push(attacker
       ? { type: 'playerHurt', damage, cause, from: [attacker.p.x, attacker.p.y, attacker.p.z], id: victim.id }
@@ -884,7 +909,7 @@ export function stepMatch(
     f.killedBy = k;
     if (f.id === PLAYER_ID) st.playerKilledBy = k;
     const killer = k.by !== null && k.by !== f.id ? byId.get(k.by) ?? null : null;
-    noteDeath(st.stats, f.id, killer ? killer.id : null, k.head, k.weapon === 'left');
+    noteDeath(st.stats, f.id, killer ? killer.id : null, k.head, k.weapon === 'left', k.weapon);
     out.push({
       type: 'kill', victimId: f.id, pos: [f.p.x, f.p.y, f.p.z],
       entry: { killer: killer ? killer.name : f.name, victim: f.name, killerTeam: killer ? killer.team : null, victimTeam: f.team, weapon: k.weapon, head: k.head },
@@ -1071,8 +1096,10 @@ function stepTdm(layout: MatchLayout, st: MatchState, all: Fighter[], dt: number
   st.liveTime += dt;
   stepHeals(st, all, dt, out);
   const spawnFor = (team: Team): Spawn | undefined => {
-    const list = layout.spawns[sideOfTeam(st, team)];
-    return list[st.rng.int(list.length)] ?? list[0];
+    const side = sideOfTeam(st, team);
+    const list = layout.spawns[side];
+    const sp = list[st.rng.int(list.length)] ?? list[0];
+    return sp && faceEnemyBase(layout, side, sp);
   };
   if (!st.player.alive && st.respawnLeft > 0) {
     st.respawnLeft -= dt;

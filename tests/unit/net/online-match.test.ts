@@ -27,6 +27,36 @@ function setup() {
 }
 
 describe('NetMatch', () => {
+  it('되살아난 상대는 죽은 자리에서 일어서지 않고 바로 스폰에 나타난다(O-3)', () => {
+    const { r, net, lastSnap } = setup();
+    const foe = () => net.st.bots.find((b) => b.team === 'them')!;
+    const real = () => r.st.bots.find((b) => b.team === 'them')!;
+    let t = 0;
+    const go = (n: number): void => {
+      for (let i = 0; i < n; i++) {
+        r.step();
+        t += 1 / 60;
+        if (i % 2 === 1) net.applySnap(lastSnap(), t);
+        net.interpolate(t);
+      }
+    };
+    go(20);
+    // 가운데로 옮겨 놓고 죽인다
+    real().p.x = 3;
+    real().p.z = 0;
+    go(20);
+    real().p.alive = false;
+    real().p.health = 0;
+    // 부활 대기 3초를 지나 4초까지
+    let stoodAtCorpse = 0;
+    for (let i = 0; i < 120; i++) {
+      go(2);
+      if (foe().p.alive && Math.hypot(foe().p.x - 3, foe().p.z) < 5) stoodAtCorpse++;
+    }
+    expect(foe().p.alive).toBe(true);
+    expect(stoodAtCorpse).toBe(0);
+  });
+
   it('서버가 내 위치를 조금 고치면 화면 보정 값으로 받아 천천히 0으로 녹인다', () => {
     const { r, net, lastSnap } = setup();
     r.step();

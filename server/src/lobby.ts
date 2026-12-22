@@ -22,6 +22,8 @@ export interface Lobby {
   map: MatchMapId;
   members: { key: string; team: LobbyTeam }[];
   inMatch: boolean;
+  /** 랭크전으로 시작하나(§O O-14) */
+  ranked: boolean;
 }
 
 interface Invite {
@@ -42,7 +44,7 @@ export class LobbyStore {
   ensure(key: string): Lobby {
     const have = this.get(key);
     if (have) return have;
-    const l: Lobby = { id: this.nextId++, host: key, mode: 'bomb', map: DEFAULT_MAP_ID, members: [{ key, team: 'A' }], inMatch: false };
+    const l: Lobby = { id: this.nextId++, host: key, mode: 'bomb', map: DEFAULT_MAP_ID, members: [{ key, team: 'A' }], inMatch: false, ranked: false };
     this.lobbies.set(l.id, l);
     this.lobbyOf.set(key, l.id);
     return l;
@@ -156,6 +158,17 @@ export class LobbyStore {
 
   setMap(host: string, map: MatchMapId): void {
     this.hostLobby(host).map = map;
+  }
+
+  setRanked(host: string, on: boolean): void {
+    this.hostLobby(host).ranked = on;
+  }
+
+  /** 자동 매칭에 설 수 있으면 로비를, 아니면 오류. 일행은 한 팀(size명)보다 많을 수 없다 */
+  queueable(host: string, size: number): Lobby {
+    const l = this.hostLobby(host);
+    if (l.members.length > size) throw new LobbyError('party_too_big');
+    return l;
   }
 
   /** 시작할 수 있으면 로비를, 아니면 오류 */

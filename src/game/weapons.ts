@@ -254,7 +254,7 @@ export function stepWeapons(l: Loadout, p: PlayerState, input: CombatInput, dt: 
   w.sinceShot += dt;
 
   // 반동 회복: 연사 간격보다 오래 안 쏘면 줄어든다
-  if (w.sinceShot > 60 / def.rpm + 0.02) {
+  if (w.sinceShot > (def.recoverDelay ?? 60 / def.rpm + 0.02)) {
     const k = Math.exp(-dt / SHOOTING.recoilRecoverTau);
     w.kickPitch *= k;
     w.kickYaw *= k;

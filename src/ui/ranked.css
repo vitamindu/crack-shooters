@@ -1,0 +1,95 @@
+/* 랭크전 화면·매칭 막대·랭크 엠블럼(§O O-11~O-14) */
+.rk-emblem { width: 220px; height: 220px; filter: drop-shadow(0 10px 26px rgb(0 0 0 / 55%)); }
+.rk-mini { width: 22px; height: 22px; flex: none; }
+.rk-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; color: #ece8e1; white-space: nowrap; }
+.rk-change { display: inline-flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; color: #ece8e1; }
+.rk-change .rk-mini { width: 34px; height: 34px; }
+.rk-change.up b { color: #7fe39a; }
+.rk-change.down b { color: #ff8a7a; }
+.rk-change.same b { opacity: 0.7; }
+
+#ranked {
+  position: fixed;
+  inset: 0;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px 34px;
+  box-sizing: border-box;
+  overflow: auto;
+  color: #ece8e1;
+  font-family: 'Noto Sans KR', sans-serif;
+  background: radial-gradient(circle at 26% 42%, rgb(48 66 98 / 90%), rgb(8 12 20 / 98%) 62%);
+}
+#ranked.hidden { display: none; }
+#ranked .off { opacity: 0.35; }
+.rk-top { display: flex; align-items: center; gap: 14px; }
+.rk-back, .rk-invite { padding: 9px 16px; border: 1px solid rgb(236 232 225 / 28%); background: rgb(18 27 42 / 78%); font-size: 15px; font-weight: 800; cursor: pointer; }
+.rk-title { font-size: 30px; font-weight: 900; }
+.rk-en { font-family: 'Rajdhani', sans-serif; font-weight: 700; letter-spacing: 3px; color: #ff4655; }
+.rk-body { flex: 1; display: grid; grid-template-columns: 1fr 1.15fr; gap: 30px; align-items: center; min-height: 0; }
+.rk-card { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.rk-name { font-size: 38px; font-weight: 900; }
+.rk-bar { width: 300px; height: 10px; background: rgb(255 255 255 / 14%); overflow: hidden; }
+.rk-fill { height: 100%; background: linear-gradient(90deg, #ff4655, #ffb36a); }
+.rk-into { font-size: 16px; font-weight: 700; opacity: 0.8; }
+.rk-side { display: flex; flex-direction: column; gap: 12px; }
+.rk-label { font-size: 14px; font-weight: 900; opacity: 0.7; }
+.rk-sizes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.rk-size { padding: 20px 0; text-align: center; font-size: 20px; font-weight: 900; border: 1px solid rgb(236 232 225 / 20%); background: rgb(255 255 255 / 6%); cursor: pointer; }
+.rk-size.on { border-color: #ff4655; background: rgb(255 70 85 / 26%); }
+#ranked .rk-size.on.off { opacity: 0.75; }
+.rk-hint { font-size: 14px; opacity: 0.65; }
+.rk-party-head { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+.rk-party { display: flex; flex-direction: column; gap: 6px; min-height: 52px; }
+.rk-member { display: flex; align-items: center; gap: 12px; padding: 7px 14px; background: rgb(255 255 255 / 7%); }
+.rk-av { width: 34px; height: 34px; font-size: 15px; }
+.rk-mname { flex: 1; font-size: 17px; font-weight: 700; }
+.rk-note { min-height: 20px; font-size: 15px; font-weight: 700; color: #ff8a7a; }
+.rk-start { padding: 19px; text-align: center; font-size: 24px; font-weight: 900; color: #fff; background: #ff4655; cursor: pointer; }
+.rk-start:active { transform: scale(0.98); }
+.rk-start.waiting { background: rgb(255 70 85 / 24%); border: 1px solid #ff4655; }
+.rk-ladder { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; padding-top: 12px; border-top: 1px solid rgb(236 232 225 / 14%); }
+.rk-step { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; opacity: 0.45; }
+.rk-step.done { opacity: 0.75; }
+.rk-step.on { opacity: 1; background: rgb(255 255 255 / 9%); }
+.rk-step-emblem { width: 50px; height: 50px; }
+.rk-step-name { font-size: 14px; font-weight: 700; }
+.rk-rules { font-size: 13px; opacity: 0.6; text-align: center; }
+
+.queue-bar {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 10px 9px 18px;
+  border: 1px solid #ff4655;
+  background: rgb(20 14 22 / 94%);
+  color: #fff;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+}
+.queue-bar.hidden { display: none; }
+.qb-cancel { padding: 6px 14px; background: rgb(255 255 255 / 14%); cursor: pointer; }
+
+/* 로비의 일반전·랭크전 고르기 */
+#online .on-kind { display: flex; gap: 6px; }
+#online .on-kind .menu-chip { padding: 7px 14px; font-size: 13px; }
+#online .on-member-role { display: flex; align-items: center; gap: 8px; }
+#online .on-member-role .rk-badge, #online .on-fname .rk-mini { font-size: 12px; }
+#online .on-fname .rk-mini { width: 18px; height: 18px; margin-left: 5px; vertical-align: -4px; }
+#online .pf-rank { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+#online .pf-rank .rk-emblem { width: 88px; height: 88px; }
+#online .pf-rank-name { font-size: 20px; font-weight: 900; }
+#online .pf-rank-sub { font-size: 14px; opacity: 0.75; }
+#online .pf-delta { width: 62px; text-align: right; font-weight: 700; font-size: 15px; }
+#online .pf-delta.up { color: #7fe39a; }
+#online .pf-delta.down { color: #ff8a7a; }
+/* 메뉴 위쪽에는 친구·계정 버튼이 있어서 아래로 내린다 */
+#menu:not(.hidden) ~ .queue-bar { top: auto; bottom: 26px; left: 65%; }

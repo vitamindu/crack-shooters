@@ -2,12 +2,15 @@
 import * as THREE from 'three';
 import type { Vec3 } from '../game/map';
 import type { Projectile, Smoke } from '../game/throwables';
-import { SMOKE, THROW } from '../data/throwables';
+import { GRENADE, SMOKE, THROW } from '../data/throwables';
 import { buildThrowableMesh } from './models/weapons';
 
 const MAX_DECALS = 64;
 const TRACER_LIFE = 0.09;
-const EXPLOSION_LIFE = 0.4;
+/** 수류탄 폭발(1.0.0): 섬광 → 불덩이 → 충격파 고리 → 불티 → 검은 연기 */
+const BLAST = { flash: 0.14, fire: 0.62, ring: 0.45, ember: 0.95, soot: 2.1, fires: 20, embers: 34, soots: 13 } as const;
+/** 연막은 적 테두리 빛(renderOrder 2)보다 나중에 그려 완전히 덮는다 */
+const SMOKE_ORDER = 5;
 /** 팀 색(H3, 보는 사람 기준): 예광·총구 화염 */
 const ALLY = 0x5b9bff;
 const ENEMY = 0xff5a4a;
@@ -21,7 +24,7 @@ interface Timed {
 }
 
 /** 이펙트 풀 크기: 전투 중 쏠 때마다 새로 만들지 않고 돌려 쓴다(프레임 드랍 방지) */
-const POOL = { tracer: 48, muzzle: 24, spark: 40, blast: 4, burst: 3, blood: 72 } as const;
+const POOL = { tracer: 48, muzzle: 24, spark: 40, fire: 60, ring: 3, ember: 102, soot: 39, glow: 6, burst: 3, blood: 72 } as const;
 /** 피격 입자(§H1-1): 몸 6개, 머리 12개. 수명·중력은 화면 전용 */
 const BLOOD_LIFE = 0.38;
 const BLOOD_GRAVITY = 9;
@@ -56,6 +59,74 @@ class MeshPool {
   }
 }
 
+/** 뭉게뭉게한 덩어리 질감(흰색, 투명도만): 불꽃과 연기가 같이 쓴다. 코드로 그린다 */
+let puffTex: THREE.CanvasTexture | null = null;
+function puffTexture(): THREE.CanvasTexture {
+  if (puffTex) return puffTex;
+  const n = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d')!;
+  const blob = (x: number, y: number, r: number, a: number): void => {
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(255,255,255,${a})`);
+    gr.addColorStop(0.5, `rgba(255,255,255,${a * 0.55})`);
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, n, n);
+  };
+  blob(64, 64, 46, 0.75);
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.4;
+    const d = 8 + ((i * 13) % 27);
+    blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 12 + ((i * 7) % 13), 0.42);
+  }
+  puffTex = new THREE.CanvasTexture(c);
+  return puffTex;
+}
+
+/** 늘 카메라를 보는 덩어리(불꽃·연기) 풀 */
+class PuffPool {
+  readonly items: THREE.Sprite[] = [];
+  private next = 0;
+
+  constructor(group: THREE.Group, n: number, blending: THREE.Blending, order: number) {
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTexture(), transparent: true, depthWrite: false, blending }));
+      m.visible = false;
+      m.frustumCulled = false;
+      m.renderOrder = order;
+      group.add(m);
+      this.items.push(m);
+    }
+  }
+
+  take(): THREE.Sprite {
+    const m = this.items[this.next]!;
+    this.next = (this.next + 1) % this.items.length;
+    m.visible = true;
+    m.material.opacity = 1;
+    m.material.rotation = Math.random() * Math.PI * 2;
+    return m;
+  }
+}
+
+/** 충격파: 바깥 끝만 밝고 안쪽으로 흐려지는 고리 */
+function shockTexture(): THREE.CanvasTexture {
+  const n = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d')!;
+  const gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  gr.addColorStop(0.55, 'rgba(255,255,255,0)');
+  gr.addColorStop(0.86, 'rgba(255,255,255,0.45)');
+  gr.addColorStop(0.95, 'rgba(255,255,255,1)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, n, n);
+  return new THREE.CanvasTexture(c);
+}
+
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const tmpA = new THREE.Vector3();
 const tmpB = new THREE.Vector3();
@@ -75,11 +146,17 @@ export class WorldEffects {
   private sparkGeo = new THREE.SphereGeometry(0.04, 6, 4);
   private ballGeo = new THREE.SphereGeometry(1, 16, 12);
   private decalMat = new THREE.MeshBasicMaterial({ color: 0x1b1b1b, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
-  private smokeMat = new THREE.MeshLambertMaterial({ color: 0xb8bcc0, transparent: true, opacity: 0.9, depthWrite: false });
+  private smokeMat = new THREE.MeshLambertMaterial({ color: 0xb8bcc0, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: false, emissive: 0x4a4d50 });
   private tracers: MeshPool;
   private muzzles: MeshPool;
   private sparks: MeshPool;
-  private blasts: MeshPool;
+  private fires: PuffPool;
+  private glows: PuffPool;
+  private rings: MeshPool;
+  private embers: MeshPool;
+  private soots: PuffPool;
+  private ringGeo = new THREE.PlaneGeometry(2, 2);
+  private emberGeo = new THREE.BoxGeometry(0.035, 0.035, 0.3);
   private bursts: MeshPool;
   private blood: MeshPool;
   private bloodGeo = new THREE.TetrahedronGeometry(0.035, 0);
@@ -96,7 +173,12 @@ export class WorldEffects {
     this.tracers = new MeshPool(this.group, POOL.tracer, this.tracerGeo, ALLY);
     this.muzzles = new MeshPool(this.group, POOL.muzzle, this.flashGeo, 0xffffff);
     this.sparks = new MeshPool(this.group, POOL.spark, this.sparkGeo, 0xffe2a0);
-    this.blasts = new MeshPool(this.group, POOL.blast, this.ballGeo, 0xffa040);
+    this.soots = new PuffPool(this.group, POOL.soot, THREE.NormalBlending, 0);
+    this.fires = new PuffPool(this.group, POOL.fire, THREE.NormalBlending, 1);
+    this.glows = new PuffPool(this.group, POOL.glow, THREE.AdditiveBlending, 1);
+    const shock = shockTexture();
+    this.rings = new MeshPool(this.group, POOL.ring, this.ringGeo, 0xffdfae, (c) => new THREE.MeshBasicMaterial({ map: shock, color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    this.embers = new MeshPool(this.group, POOL.ember, this.emberGeo, 0xffb347);
     this.bursts = new MeshPool(this.group, POOL.burst, this.ballGeo, 0xffffff);
     this.blood = new MeshPool(this.group, POOL.blood, this.bloodGeo, 0xc01a1a, (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 1, depthWrite: false }));
     for (const kind of ['grenade', 'smoke', 'flash'] as const) this.samples.add(buildThrowableMesh(kind, THROW.radius));
@@ -187,16 +269,86 @@ export class WorldEffects {
 
   /**
    * 폭발: 빛(PointLight)은 쓰지 않는다. 빛 개수가 바뀌면 모든 재질 셰이더를 다시 만들어 화면이 멈추고,
-   * 늘 켜 두면 화면 모든 점의 계산이 늘어난다. 대신 밝은 공을 크게 터뜨린다.
+   * 늘 켜 두면 화면 모든 점의 계산이 늘어난다. 대신 겹친 불꽃·빛무리로 밝게 보인다.
    */
   addExplosion(pos: Vec3, scale = 1): void {
-    const ball = this.blasts.take();
-    const mat = ball.material;
-    ball.position.set(pos[0], pos[1], pos[2]);
-    this.add(ball, EXPLOSION_LIFE * Math.sqrt(scale), (k) => {
-      ball.scale.setScalar((0.3 + (1 - k) * 2.6) * scale);
-      mat.opacity = k;
+    const [x, y, z] = pos;
+    const slow = Math.sqrt(scale);
+    const out = (k: number): number => 1 - k * k * k;
+    // 번쩍: 짧은 흰 섬광 + 주황 빛무리
+    const flash = this.glows.take();
+    flash.position.set(x, y + 0.6 * scale, z);
+    flash.material.color.setHex(0xfff3d0);
+    this.add(flash, BLAST.flash * slow, (k) => {
+      flash.scale.setScalar((5 + (1 - k) * 5) * scale);
+      flash.material.opacity = k;
     });
+    const glow = this.glows.take();
+    glow.position.set(x, y + 0.9 * scale, z);
+    glow.material.color.setHex(0xff7a22);
+    this.add(glow, BLAST.fire * slow, (k) => {
+      glow.scale.setScalar((7 + (1 - k) * 4) * scale);
+      glow.material.opacity = k * k * 0.55;
+    });
+    // 불덩이: 사방으로 부풀며 솟고, 노랑 → 주황 → 검붉은색으로 식는다
+    for (let i = 0; i < BLAST.fires; i++) {
+      const m = this.fires.take();
+      const a = (i / BLAST.fires) * Math.PI * 2 * 2.618;
+      const far = (0.3 + Math.random() * 2.1) * scale;
+      const up = (0.4 + Math.random() * 2.3) * scale;
+      const size = (1.5 + Math.random() * 1.6) * scale;
+      const heat = 0.75 + Math.random() * 0.25;
+      this.add(m, BLAST.fire * slow * (0.65 + Math.random() * 0.35), (k) => {
+        const u = out(k);
+        const h = k * heat;
+        m.position.set(x + Math.cos(a) * far * u, y + 0.25 + up * u, z + Math.sin(a) * far * u);
+        m.scale.setScalar(size * (0.4 + u * 0.9));
+        m.material.color.setRGB(0.35 + 0.65 * Math.min(1, h * 2), 0.03 + 0.72 * h * h, 0.01 + 0.3 * h ** 4);
+        m.material.opacity = Math.min(1, k * 2.2);
+      });
+    }
+    // 충격파: 바닥을 훑으며 피해 범위까지 퍼진다
+    const ring = this.rings.take();
+    ring.position.set(x, y + 0.08, z);
+    ring.rotation.set(-Math.PI / 2, 0, 0);
+    this.add(ring, BLAST.ring * slow, (k) => {
+      ring.scale.setScalar(0.5 + out(k) * 1.05 * (scale > 1 ? 3.4 * scale : GRENADE.radius));
+      ring.material.opacity = k * 0.7;
+    });
+    // 불티: 포물선으로 튀는 밝은 조각
+    for (let i = 0; i < BLAST.embers; i++) {
+      const m = this.embers.take();
+      const a = Math.random() * Math.PI * 2;
+      const sp = (4 + Math.random() * 8) * slow;
+      const vx = Math.cos(a) * sp;
+      const vz = Math.sin(a) * sp;
+      const vy = (3 + Math.random() * 6.5) * slow;
+      const life = BLAST.ember * slow * (0.55 + Math.random() * 0.45);
+      this.add(m, life, (k) => {
+        const t = life * (1 - k);
+        const fall = vy - 14 * t;
+        m.position.set(x + vx * t, Math.max(y - 0.05, y + vy * t - 7 * t * t), z + vz * t);
+        m.lookAt(tmpA.set(m.position.x + vx, m.position.y + fall, m.position.z + vz));
+        m.scale.setScalar(slow * (0.5 + 0.5 * k));
+        m.material.opacity = Math.min(1, k * 1.8);
+      });
+    }
+    // 검은 연기: 불이 꺼진 자리에서 천천히 솟아 흩어진다
+    for (let i = 0; i < BLAST.soots; i++) {
+      const m = this.soots.take();
+      const a = (i / BLAST.soots) * Math.PI * 2;
+      const far = (0.4 + Math.random() * 1.1) * scale;
+      const up = (1.2 + Math.random() * 1.6) * scale;
+      const size = (2 + Math.random() * 1.6) * scale;
+      const tone = 0.05 + Math.random() * 0.09;
+      m.material.color.setRGB(tone * 1.1, tone, tone * 0.95);
+      this.add(m, BLAST.soot * slow * (0.7 + Math.random() * 0.3), (k) => {
+        const u = 1 - k * k;
+        m.position.set(x + Math.cos(a) * far * (0.4 + u), y + 0.2 + up * u, z + Math.sin(a) * far * (0.4 + u));
+        m.scale.setScalar(size * (0.5 + u * 1.1));
+        m.material.opacity = Math.min(1, (1 - k) * 5) * Math.min(1, k * 1.4) * 0.8;
+      });
+    }
   }
 
   addFlashBurst(pos: Vec3): void {
@@ -248,7 +400,7 @@ export class WorldEffects {
       const grow = Math.min(1, age / 1.0);
       const fade = Math.min(1, s.left / 2);
       g.scale.setScalar(0.3 + 0.7 * grow);
-      this.smokeOpacity(g, 0.92 * fade);
+      this.smokeOpacity(g, 0.97 * fade);
     }
     for (const [id, g] of this.smokes) {
       if (!liveSmoke.has(id)) {
@@ -282,7 +434,8 @@ export class WorldEffects {
       const a = (i / n) * Math.PI * 2 * 2.618;
       // 구 바깥 끝이 판정 반경 안에 들도록: 중심 거리 ≤ 0.5r, 구 반지름 ≤ 0.5r
       const r = s.radius * 0.5 * ((i % 4) / 4 + 0.25);
-      const m = new THREE.Mesh(new THREE.SphereGeometry(s.radius * (0.36 + (i % 3) * 0.07), 10, 8), this.smokeMat.clone());
+      const m = new THREE.Mesh(new THREE.SphereGeometry(s.radius * (0.36 + (i % 3) * 0.07), 18, 12), this.smokeMat.clone());
+      m.renderOrder = SMOKE_ORDER;
       m.position.set(Math.cos(a) * r, s.radius * 0.35 + (i % 5) * s.radius * 0.1, Math.sin(a) * r);
       g.add(m);
     }

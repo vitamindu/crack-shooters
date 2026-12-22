@@ -50,6 +50,8 @@ export interface WeaponDef {
   spreadPerShot: number;
   spreadMax: number;
   recoil: RecoilPattern;
+  /** 쏜 뒤 반동이 내려오기 시작할 때까지(초). 없으면 연사 간격 + 0.02 */
+  recoverDelay?: number;
   /** 꺼내는 데 걸리는 시간(초) */
   equipTime: number;
   /** 줌 단계별 배율(없으면 빈 배열). 'full'은 화면 전체, 'sniper'는 가운데 원(스코프) 안만 확대 */
@@ -87,9 +89,10 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     // v0.10.6(사용자 요청): 거리 계단식. 머리 156(15m까지) → 140(30m까지) → 126, 몸은 그 1/4
     damage: 39, pellets: 1, rpm: 600, magSize: 30, reserve: 90, reloadTime: 1.75, reloadPerShell: false,
     damageSteps: [{ upTo: 15, body: 39, head: 156 }, { upTo: 30, body: 35, head: 140 }, { upTo: Infinity, body: 32, head: 126 }],
-    rangeMul: 0.98, range: 200, spread: 0.25, spreadPerShot: 0.08, spreadMax: 1.5,
+    rangeMul: 0.98, range: 200, spread: 0.25, spreadPerShot: 0.04, spreadMax: 1.5,
     // v0.10.7: 반동 20% 줄임(사용자 요청, 0.55 → 0.44, 1.2 → 0.96)
-    recoil: { pitchPerShot: 0.44, climbShots: 8, yawSway: 0.96, swayPeriod: 10 },
+    // v1.0.0 연사 버프(자동 총 5종): 위 반동 -30%, 좌우 -40%, 발당 퍼짐 -50%
+    recoil: { pitchPerShot: 0.31, climbShots: 8, yawSway: 0.58, swayPeriod: 10 },
     equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.18, scopeSize: 0.24, scopeStyle: 'full',
   },
   viper: {
@@ -97,24 +100,26 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     // v0.10.5: 머리 152 → 160, v0.10.6: 거리 감쇠 없음(rangeMul 1, 사용자 요청)
     damage: 38, headDamage: 160, pellets: 1, rpm: 550, magSize: 25, reserve: 75, reloadTime: 1.7, reloadPerShell: false,
     // v0.10.2 버프: 반동·퍼짐 20% 줄임(0.7→0.56°/발, 흔들림 1.6→1.3, 퍼짐 +0.1→0.08/발·최대 1.8→1.45)
-    rangeMul: 1, range: 200, spread: 0.2, spreadPerShot: 0.08, spreadMax: 1.45,
-    recoil: { pitchPerShot: 0.56, climbShots: 7, yawSway: 1.3, swayPeriod: 8 },
+    rangeMul: 1, range: 200, spread: 0.2, spreadPerShot: 0.04, spreadMax: 1.45,
+    recoil: { pitchPerShot: 0.39, climbShots: 7, yawSway: 0.78, swayPeriod: 8 },
     equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.14, scopeSize: 0.24, scopeStyle: 'full',
   },
   buzz: {
     id: 'buzz', name: '버즈', slot: 'primary', cls: 'smg', mode: 'auto',
     damage: 24, pellets: 1, rpm: 850, magSize: 25, reserve: 100, reloadTime: 1.45, reloadPerShell: false,
-    rangeMul: 0.88, range: 150, spread: 0.5, spreadPerShot: 0.06, spreadMax: 1.6,
-    recoil: { pitchPerShot: 0.35, climbShots: 10, yawSway: 1.0, swayPeriod: 12 },
+    rangeMul: 0.88, range: 150, spread: 0.5, spreadPerShot: 0.03, spreadMax: 1.6,
+    recoil: { pitchPerShot: 0.25, climbShots: 10, yawSway: 0.6, swayPeriod: 12 },
     equipTime: 0.5, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
   },
   longshot: {
     id: 'longshot', name: '롱샷', slot: 'primary', cls: 'sniper', mode: 'bolt',
     // v0.10.5: 몸 115 → 150(사용자 요청)
-    damage: 150, pellets: 1, rpm: 40, magSize: 5, reserve: 20, reloadTime: 2.3, reloadPerShell: false,
+    damage: 150, pellets: 1, rpm: 60, magSize: 5, reserve: 20, reloadTime: 2.3, reloadPerShell: false,
     // v0.10.7: 저격총은 거리 감쇠 없음(사용자 요청)
     rangeMul: 1, range: 300, spread: 6.0, spreadPerShot: 0, spreadMax: 6.0,
     recoil: { pitchPerShot: 5.0, climbShots: 1, yawSway: 0, swayPeriod: 1 },
+    // v1.0.0: 발사 간격 1초, 조준은 약 0.75초에 제자리로
+    recoverDelay: 0.45,
     equipTime: 0.8, scopeZoom: [2.5, 6], scopedSpread: 0.03, scopeSize: 0.97, scopeStyle: 'sniper',
   },
   breacher: {
@@ -136,8 +141,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   hornet: {
     id: 'hornet', name: '호넷', slot: 'secondary', cls: 'pistol', mode: 'auto',
     damage: 21, pellets: 1, rpm: 600, magSize: 13, reserve: 26, reloadTime: 1.35, reloadPerShell: false,
-    rangeMul: 0.85, range: 100, spread: 0.8, spreadPerShot: 0.35, spreadMax: 3.5,
-    recoil: { pitchPerShot: 0.9, climbShots: 5, yawSway: 1.4, swayPeriod: 6 },
+    rangeMul: 0.85, range: 100, spread: 0.8, spreadPerShot: 0.175, spreadMax: 3.5,
+    recoil: { pitchPerShot: 0.63, climbShots: 5, yawSway: 0.84, swayPeriod: 6 },
     equipTime: 0.5, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
   },
   /** 소형 저격총: 머리 한 방·몸 두 방, 줌 1단 */
@@ -153,8 +158,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   blitz: {
     id: 'blitz', name: '블리츠', slot: 'primary', cls: 'smg', mode: 'auto',
     damage: 27, pellets: 1, rpm: 720, magSize: 30, reserve: 90, reloadTime: 1.55, reloadPerShell: false,
-    rangeMul: 0.92, range: 170, spread: 0.35, spreadPerShot: 0.05, spreadMax: 1.4,
-    recoil: { pitchPerShot: 0.4, climbShots: 9, yawSway: 1.0, swayPeriod: 11 },
+    rangeMul: 0.92, range: 170, spread: 0.35, spreadPerShot: 0.025, spreadMax: 1.4,
+    recoil: { pitchPerShot: 0.28, climbShots: 9, yawSway: 0.6, swayPeriod: 11 },
     equipTime: 0.5, scopeZoom: [1.15], scopedSpread: 0.22, scopeSize: 0.24, scopeStyle: 'full',
   },
   knife: {

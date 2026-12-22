@@ -20,8 +20,16 @@ export interface FighterStats {
   left: boolean;
 }
 
+/** 무기 하나로 낸 킬과 준 피해(전적 상세 O-10) */
+export interface WeaponTally {
+  kills: number;
+  damage: number;
+}
+
 export interface StatsBook {
   byId: Record<number, FighterStats>;
+  /** 선수 id → 무기(또는 'grenade') → 킬·피해. 경기 중에는 보내지 않고 전적에만 쓴다 */
+  weapons: Record<number, Record<string, WeaponTally>>;
   /** 피해자 id → (때린 사람 id → 이번 목숨에 준 피해). 어시스트 계산용 */
   life: Record<number, Record<number, number>>;
   /** 바뀔 때마다 늘어난다(온라인 전송용) */
@@ -29,7 +37,11 @@ export interface StatsBook {
 }
 
 export function emptyBook(): StatsBook {
-  return { byId: {}, life: {}, version: 0 };
+  return { byId: {}, weapons: {}, life: {}, version: 0 };
+}
+
+function tally(book: StatsBook, id: number, weapon: string): WeaponTally {
+  return ((book.weapons[id] ??= {})[weapon] ??= { kills: 0, damage: 0 });
 }
 
 export function addFighter(book: StatsBook, id: number, name: string, team: Team): void {
@@ -38,17 +50,18 @@ export function addFighter(book: StatsBook, id: number, name: string, team: Team
 }
 
 /** 상대에게 준 피해(체력+방어구가 실제로 깎인 양) */
-export function noteDamage(book: StatsBook, attacker: number, victim: number, amount: number): void {
+export function noteDamage(book: StatsBook, attacker: number, victim: number, amount: number, weapon?: string): void {
   const a = book.byId[attacker];
   if (!a || amount <= 0) return;
   a.damage += amount;
+  if (weapon) tally(book, attacker, weapon).damage += amount;
   const life = (book.life[victim] ??= {});
   life[attacker] = (life[attacker] ?? 0) + amount;
   book.version++;
 }
 
 /** 죽음: 킬·데스·어시스트. killer가 null이면 낙하·자폭 등 */
-export function noteDeath(book: StatsBook, victim: number, killer: number | null, head: boolean, left = false): void {
+export function noteDeath(book: StatsBook, victim: number, killer: number | null, head: boolean, left = false, weapon?: string): void {
   const v = book.byId[victim];
   if (v) {
     if (left) v.left = true;
@@ -58,6 +71,7 @@ export function noteDeath(book: StatsBook, victim: number, killer: number | null
   if (k && v && k.team !== v.team) {
     k.kills++;
     if (head) k.headKills++;
+    if (weapon) tally(book, k.id, weapon).kills++;
   }
   for (const id of Object.keys(book.life[victim] ?? {}).map(Number)) {
     const a = book.byId[id];

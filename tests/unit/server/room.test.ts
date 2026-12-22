@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MatchRoom, NET } from '../../../server/src/room';
 import { addRecord, emptyRecord, encodeInput, type MatchRecord, type NetInput, type ServerMsg, type Snapshot } from '../../../src/net/protocol';
+import { noteDamage, noteDeath } from '../../../src/game/stats';
 
 function idle(over: Partial<NetInput> = {}): NetInput {
   return {
@@ -174,6 +175,27 @@ describe('서버 경기 방(§J-3)', () => {
     expect(results[1]).toEqual({ key: 'a0', r: expect.objectContaining({ result: 'win', mvp: true }) });
   });
 
+  it('전적 상세(O-10): 내 쪽이 us, 무기별 킬·피해, 스코어', () => {
+    const { r, results } = room(1);
+    const them = r.st.bots.find((b) => b.team === 'them')!;
+    const us = r.st.bots.find((b) => b.team === 'us')!;
+    noteDamage(r.st.stats, them.id, us.id, 100.4, 'lancer');
+    noteDamage(r.st.stats, them.id, us.id, 30, 'grenade');
+    noteDeath(r.st.stats, us.id, them.id, true, false, 'lancer');
+    r.st.score = { us: 2, them: 5 };
+    r.leave('a0');
+    for (let i = 0; i < 10; i++) r.step();
+    const loser = results.find((x) => x.key === 'a0')!.r.detail!;
+    expect(loser.score).toEqual({ us: 2, them: 5 });
+    expect(loser.weapons).toEqual([]);
+    expect(loser.mvp).toBeNull();
+    const win = results.find((x) => x.key === 'b0')!.r.detail!;
+    expect(win.score).toMatchObject({ us: r.st.score.them, them: r.st.score.us });
+    expect(win.weapons).toEqual([{ id: 'lancer', kills: 1, damage: 100 }, { id: 'grenade', kills: 0, damage: 30 }]);
+    expect(win.players.find((p) => p.id === win.me)).toMatchObject({ team: 'us', kills: 1, headKills: 1, damage: 130 });
+    expect(win.mvp).toBe(win.me);
+  });
+
   it('전적 합치기: 최근 10경기만 남긴다', () => {
     let rec = emptyRecord();
     for (let i = 0; i < 12; i++) {
@@ -182,5 +204,28 @@ describe('서버 경기 방(§J-3)', () => {
     expect(rec).toMatchObject({ matches: 12, wins: 6, losses: 6, kills: 24, mvps: 1 });
     expect(rec.recent).toHaveLength(10);
     expect(rec.recent[0]!.at).toBe(11);
+  });
+
+  it('랭크전 점수(O-13): 탈주자 -120, 탈주자 있는 팀이 지면 남은 사람 0점, 상대는 정상 상승', () => {
+    const got = new Map<string, number | null>();
+    const members = [
+      { key: 'a0', name: '가', team: 'us' as const }, { key: 'a1', name: '나', team: 'us' as const },
+      { key: 'b0', name: '다', team: 'them' as const }, { key: 'b1', name: '라', team: 'them' as const },
+    ];
+    const r = new MatchRoom('tdm', members, 7, () => undefined, undefined, (k, _m, d) => got.set(k, d), true);
+    r.step();
+    r.leave('a0');
+    expect(got.get('a0')).toBe(-120);
+    r.st.score.them = 50;
+    for (let i = 0; i < 5; i++) r.step();
+    expect(got.get('a1')).toBe(0);
+    expect(got.get('b0')).toBe(75);
+    expect(got.get('b1')).toBe(75);
+  });
+
+  it('일반전은 랭크 점수가 없다', () => {
+    const { r, results } = room(1);
+    r.leave('b0');
+    expect(results[0]!.r.rank).toBeUndefined();
   });
 });

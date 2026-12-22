@@ -15,7 +15,7 @@ import type { MatchInput } from '../game/match';
 import type { FighterStats } from '../game/stats';
 import { SHOP_ITEMS, type ShopItem } from '../data/economy';
 
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 
 /**
  * 프로필 사진(§J-7): 가운데를 정사각형으로 잘라 size px JPEG data URL로 보낸다.
@@ -45,7 +45,8 @@ export const isValidPassword = (p: unknown): p is string =>
 export type ErrorCode =
   | 'bad_request' | 'unauthorized' | 'rate_limited' | 'bad_credentials' | 'invalid_username' | 'weak_password'
   | 'invalid_nickname' | 'username_taken' | 'nickname_taken' | 'not_found' | 'self' | 'already_friends'
-  | 'not_friends' | 'offline' | 'lobby_full' | 'not_host' | 'in_match' | 'teams_uneven' | 'expired' | 'version';
+  | 'not_friends' | 'offline' | 'lobby_full' | 'not_host' | 'in_match' | 'teams_uneven' | 'expired' | 'version'
+  | 'in_queue' | 'party_too_big';
 
 /** 화면에 보이는 오류 문구 */
 export const ERROR_TEXT: Record<ErrorCode, string> = {
@@ -69,6 +70,8 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   teams_uneven: '양 팀 인원이 같아야 시작할 수 있습니다',
   expired: '초대가 사라졌습니다',
   version: '게임을 새로고침해 주세요(버전이 다름)',
+  in_queue: '매칭 중입니다. 먼저 매칭을 취소해 주세요',
+  party_too_big: '일행이 고른 인원보다 많습니다',
 };
 
 // ── 로비 ─────────────────────────────────────────────
@@ -86,6 +89,8 @@ export interface FriendInfo {
   unread: number;
   /** 프로필 사진 버전(0 = 없음, §J-7). 바뀌면 다시 받는다 */
   av: number;
+  /** 랭크 점수(O-11) */
+  rank: number;
 }
 
 export interface LobbyMember {
@@ -93,6 +98,17 @@ export interface LobbyMember {
   team: LobbyTeam;
   /** 프로필 사진 버전(0 = 없음) */
   av: number;
+  rank: number;
+}
+
+/** 자동 매칭 대기(O-14) */
+export interface QueueInfo {
+  /** 한 팀 인원(1~5) */
+  size: number;
+  /** 기다린 시간(초) */
+  waited: number;
+  /** 이 인원으로 기다리는 사람 수(나와 일행 포함) */
+  waiting: number;
 }
 
 export interface LobbyInfo {
@@ -103,6 +119,9 @@ export interface LobbyInfo {
   map: string;
   members: LobbyMember[];
   inMatch: boolean;
+  /** 랭크전으로 시작하나(방장이 고른다, O-14) */
+  ranked: boolean;
+  queue: QueueInfo | null;
 }
 
 export interface AccountState {
@@ -110,6 +129,8 @@ export interface AccountState {
   nickname: string;
   /** 내 프로필 사진 버전(0 = 없음) */
   av: number;
+  /** 내 랭크 점수(O-11) */
+  rank: number;
   friends: FriendInfo[];
   /** 받은 초대(보낸 사람 닉네임, 남은 초) */
   invites: { from: string; left: number }[];
@@ -207,6 +228,10 @@ export interface MatchStartInfo {
   /** 나의 서버 id */
   you: number;
   roster: RosterEntry[];
+  /** 랭크전인가(O-14) */
+  ranked: boolean;
+  /** 자동 매칭으로 잡힌 경기인가(끝나면 랭크전 화면으로) */
+  matched: boolean;
 }
 
 /** 다른 선수(보이는 것만, §J-3 visibility) */
@@ -301,6 +326,11 @@ export type ClientMsg =
   | { t: 'lobbyShuffle'; rid: number }
   | { t: 'lobbyMode'; rid: number; mode: MatchMode }
   | { t: 'lobbyMap'; rid: number; map: string }
+  /** 로비 경기를 랭크전으로(방장) */
+  | { t: 'lobbyRanked'; rid: number; on: boolean }
+  /** 자동 매칭 줄 서기(방장이 일행을 데리고)·그만두기(누구나) */
+  | { t: 'queueJoin'; rid: number; size: number }
+  | { t: 'queueLeave'; rid: number }
   /** 전적 보기: 닉네임이 없으면 나, 있으면 친구(§J-5 J5-6) */
   | { t: 'profile'; rid: number; nickname?: string }
   | { t: 'lobbyStart'; rid: number }
@@ -335,6 +365,29 @@ export interface MatchRecord {
   assists: number;
   headKills: number;
   mvp: boolean;
+  /** 경기 상세(1.0.0부터, O-10). 예전 기록에는 없다 */
+  detail?: MatchDetail;
+  /** 랭크전이면 점수 변화 */
+  rank?: RankChange;
+}
+
+export interface RankChange {
+  before: number;
+  after: number;
+}
+
+/** 전적 상세: 양 팀 점수판과 내 무기별 기록. 팀 'us'가 이 기록의 주인 쪽 */
+export interface MatchDetail {
+  score: { us: number; them: number };
+  /** 경기 시간(초) */
+  time: number;
+  /** 점수판에서 내 id */
+  me: number;
+  /** MVP의 id(중간에 나간 기록이면 null) */
+  mvp: number | null;
+  players: FighterStats[];
+  /** 내가 킬이나 피해를 낸 무기(피해 많은 순) */
+  weapons: { id: string; kills: number; damage: number }[];
 }
 
 /** 계정 전적(§J-5 J5-4) */
@@ -348,6 +401,8 @@ export interface PlayerRecord {
   assists: number;
   headKills: number;
   mvps: number;
+  /** 랭크 점수(O-11). 없으면 0 */
+  rank?: number;
   /** 최근 경기(새것이 앞, 최대 RECENT_MAX) */
   recent: MatchRecord[];
 }
@@ -370,6 +425,7 @@ export function addRecord(r: PlayerRecord, m: MatchRecord): PlayerRecord {
     assists: r.assists + m.assists,
     headKills: r.headKills + m.headKills,
     mvps: r.mvps + (m.mvp ? 1 : 0),
+    rank: m.rank ? m.rank.after : r.rank ?? 0,
     recent: [m, ...r.recent].slice(0, RECENT_MAX),
   };
 }
@@ -436,6 +492,8 @@ export type ServerMsg =
   | { t: 'snap'; s: Snapshot }
   /** 경기 점수판(바뀔 때만, §J-5). id와 팀은 서버 기준 */
   | { t: 'stats'; s: FighterStats[] }
+  /** 랭크전이 끝나(또는 나가서) 바뀐 내 점수 */
+  | { t: 'rank'; r: RankChange }
   | { t: 'end' }
   | { t: 'pong'; c: number };
 

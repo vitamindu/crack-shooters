@@ -145,7 +145,14 @@ test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 �
   await expect(b.locator('#online .pf-row')).toHaveCount(1);
   await expect(b.locator('#online .pf-row .pf-res')).toHaveText('승리');
   await b.screenshot({ path: 'test-results/online-record.png' });
-  await b.locator('#online .on-profile').tap();
+  // 상세(O-10): 줄을 누르면 양 팀 점수판, '‹ 전적'으로 돌아온다
+  await b.locator('#online .pf-row').tap();
+  await expect(b.locator('#online .md-card .st-team')).toHaveCount(2);
+  await expect(b.locator('#online .md-res')).toHaveText('승리');
+  await expect(b.locator('#online .md-card .st-row.left')).toContainText('(나감)');
+  await b.screenshot({ path: 'test-results/online-detail.png' });
+  await b.locator('#online .md-back').tap();
+  await b.locator('#online .on-profile').tap({ position: { x: 20, y: 400 } });
   await expect(b.locator('#online .on-profile')).toBeHidden();
   await b.locator(`#online .on-friend .on-fname`).first().tap();
   await expect(b.locator('#online .pf-row .pf-res')).toHaveText('패배');

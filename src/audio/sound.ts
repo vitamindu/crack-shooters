@@ -337,8 +337,9 @@ export class SoundEngine {
   heal(): void {
     if (!this.ready) return;
     const t = this.ctx!.currentTime;
-    this.tone(this.master!, t, 0.1, 0.25, 660, 880, 'triangle');
-    this.tone(this.master!, t + 0.09, 0.18, 0.25, 990, 1320, 'triangle');
+    // 숨이 트이듯 밝게 올라가는 화음 + 옅은 바람
+    [392, 523, 659, 784, 1047].forEach((hz, i) => this.tone(this.master!, t + i * 0.055, 0.42, 0.13, hz, hz, 'sine'));
+    this.noiseBurst(this.master!, t, 0.4, 0.05, 'bandpass', 2600, 0.8);
   }
 
   empty(): void {

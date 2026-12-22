@@ -261,4 +261,55 @@ describe('서버 통합(WebSocket)', () => {
     f.close();
     g.close();
   });
+
+  it('랭크전 자동 매칭(§O O-14): 줄 서기·취소·일행 제한 → 무작위 경기 → 탈주 -120(0점 바닥), 남은 쪽 상승', async () => {
+    const h = new Client();
+    const i = new Client();
+    await h.open();
+    await i.open();
+    await h.req({ t: 'signup', username: 'player_h', password: 'secret1', nickname: '에치' });
+    await i.req({ t: 'signup', username: 'player_i', password: 'secret1', nickname: '아이' });
+    expect((await h.req({ t: 'queueJoin', size: 6 })).err).toBe('bad_request');
+    expect((await h.req({ t: 'queueJoin', size: 2 })).ok).toBe(true);
+    await h.stateWhere((s) => s.lobby.queue?.size === 2 && s.lobby.queue.waiting === 1);
+    expect((await h.req({ t: 'queueJoin', size: 1 })).err).toBe('in_queue');
+    expect((await h.req({ t: 'lobbyStart' })).err).toBe('teams_uneven');
+    expect((await h.req({ t: 'queueLeave' })).ok).toBe(true);
+    await h.stateWhere((s) => s.lobby.queue === null && s.rank === 0);
+
+    // 둘이 일행이면 1대1에는 설 수 없다
+    await h.req({ t: 'friendAdd', nickname: '아이' });
+    await h.req({ t: 'invite', nickname: '아이' });
+    expect((await i.req({ t: 'inviteAnswer', from: '에치', accept: true })).ok).toBe(true);
+    expect((await h.req({ t: 'queueJoin', size: 1 })).err).toBe('party_too_big');
+    expect((await i.req({ t: 'queueJoin', size: 2 })).err).toBe('not_host');
+    // 일행이 줄 서 있을 때 한 명이 나가면 매칭이 풀린다
+    expect((await h.req({ t: 'queueJoin', size: 2 })).ok).toBe(true);
+    await i.stateWhere((s) => s.lobby.queue?.waiting === 2);
+    expect((await i.req({ t: 'lobbyLeave' })).ok).toBe(true);
+    await h.stateWhere((s) => s.lobby.members.length === 1 && s.lobby.queue === null);
+
+    // 각자 1대1에 서면 바로 잡힌다
+    const mh = h.got.length;
+    const mi = i.got.length;
+    expect((await h.req({ t: 'queueJoin', size: 1 })).ok).toBe(true);
+    expect((await i.req({ t: 'queueJoin', size: 1 })).ok).toBe(true);
+    const start = await h.until<Extract<ServerMsg, { t: 'start' }>>((m) => m.t === 'start', mh);
+    expect(start.m).toMatchObject({ ranked: true, matched: true });
+    await i.until((m) => m.t === 'start', mi);
+    await h.stateWhere((s) => s.lobby.inMatch && s.lobby.queue === null);
+    i.send({ t: 'leaveMatch' });
+    const left = await i.until<Extract<ServerMsg, { t: 'rank' }>>((m) => m.t === 'rank', mi);
+    expect(left.r).toEqual({ before: 0, after: 0 });
+    const won = await h.until<Extract<ServerMsg, { t: 'rank' }>>((m) => m.t === 'rank', mh);
+    expect(won.r).toEqual({ before: 0, after: 75 });
+    // 나간 사람은 바로 다시 줄을 설 수 있다(혼자 로비가 '경기 중'에 묶이지 않는다)
+    await i.stateWhere((s) => !s.lobby.inMatch);
+    expect((await i.req({ t: 'queueJoin', size: 3 })).ok).toBe(true);
+    const p = (await h.req({ t: 'profile' })).profile!.record;
+    expect(p.rank).toBe(75);
+    expect(p.recent[0]!.rank).toEqual({ before: 0, after: 75 });
+    h.close();
+    i.close();
+  }, 20_000);
 });

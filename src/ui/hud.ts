@@ -1,4 +1,5 @@
 /** HUD: 탄약, 명중 표시, 피해 숫자, 조준점 퍼짐, 스코프, 섬광, 연습용 무기 선택 창 */
+import { FlashFx } from './screen-fx';
 import { DESIGN_HEIGHT } from '../config';
 import { DUMMY } from '../data/practice';
 import type { SkinAdsReticle } from '../data/skins';
@@ -78,6 +79,7 @@ export class Hud {
   private scopeHolo: HTMLDivElement;
   private scopeReticle: SkinAdsReticle = 'default';
   private flash: HTMLDivElement;
+  private flashFx: FlashFx;
   private nums: FloatNum[] = [];
   private numLayer: HTMLDivElement;
   private panel: HTMLDivElement;
@@ -96,6 +98,7 @@ export class Hud {
     this.scopeHolo.innerHTML = ADS_RETICLE_SVG.default;
     div(this.scope, 'scope-dot');
     this.flash = div(document.body, 'flash-overlay');
+    this.flashFx = new FlashFx(this.flash);
     // 스코프·섬광은 HUD보다 아래, 입력층보다 위에 둔다
     const input = document.getElementById('input');
     if (input) {
@@ -236,6 +239,11 @@ export class Hud {
   setSpectate(text: string | null): void {
     this.spectateLabel.classList.toggle('hidden', text === null);
     if (text !== null && this.spectateLabel.textContent !== text) this.spectateLabel.textContent = text;
+  }
+
+  /** 섬광을 맞았다: 광원 자리(화면 0~1)에서 햇살을 뻗는다 */
+  flashBurst(x: number, y: number): void {
+    this.flashFx.burst(x, y);
   }
 
   setFlash(opacity: number): void {

@@ -12,8 +12,9 @@ import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'no
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  addRecord, emptyRecord, isValidNickname, isValidPassword, isValidUsername, type ErrorCode, type MatchRecord, type PlayerRecord,
+  addRecord, emptyRecord, isValidNickname, isValidPassword, isValidUsername, type ErrorCode, type MatchRecord, type PlayerRecord, type RankChange,
 } from '../../src/net/protocol';
+import { applyRank } from '../../src/game/rank';
 
 export class AccountError extends Error {
   constructor(readonly code: ErrorCode) {
@@ -312,12 +313,20 @@ export class AccountStore {
     return u.av;
   }
 
-  /** 온라인 경기 한 판을 기록한다 */
-  addMatch(key: string, m: MatchRecord): void {
+  /** 온라인 경기 한 판을 기록한다. 랭크전이면 delta만큼 점수를 바꾸고 그 결과를 돌려준다 */
+  addMatch(key: string, m: MatchRecord, delta: number | null = null): RankChange | null {
     const u = this.data.users[key];
-    if (!u) return;
-    u.record = addRecord(u.record ?? emptyRecord(), m);
+    if (!u) return null;
+    const before = this.rankOf(key);
+    const rank = delta === null ? undefined : { before, after: applyRank(before, delta) };
+    u.record = addRecord(u.record ?? emptyRecord(), rank ? { ...m, rank } : m);
     this.save();
+    return rank ?? null;
+  }
+
+  /** 랭크 점수(기록이 없으면 0) */
+  rankOf(key: string): number {
+    return this.data.users[key]?.record?.rank ?? 0;
   }
 
   removeFriend(key: string, nickname: unknown): string {

@@ -6,6 +6,8 @@ import type { DeathCause } from '../game/player';
 import { renderWeaponPhoto } from '../render/weapon-thumbnail';
 import { setText } from './dom';
 import type { FighterStats } from '../game/stats';
+import type { RankChange } from '../net/protocol';
+import { rankChangeLine } from './rank-badge';
 import { mvpLine, renderScoreTable, type AvatarFor } from './score-table';
 
 const FEED_LIFE = 5.5;
@@ -140,6 +142,7 @@ export class MatchHud {
   private resultTitle: HTMLDivElement;
   private resultSub: HTMLDivElement;
   private resultMvp: HTMLDivElement;
+  private resultRank: HTMLDivElement;
   private resultTable: HTMLDivElement;
   /** 발로란트 스타일 슬로우 모션 경기 종료 시네마틱 오버레이 */
   private ending: HTMLDivElement;
@@ -210,6 +213,7 @@ export class MatchHud {
     this.resultTitle = div(this.result, 'mr-title');
     this.resultSub = div(this.result, 'mr-sub');
     this.resultMvp = div(this.result, 'mr-mvp');
+    this.resultRank = div(this.result, 'mr-rank');
     this.resultTable = div(this.result, 'score-table');
     const btns = div(this.result, 'mr-buttons');
     const retry = div(btns, 'mr-btn', '다시 하기');
@@ -453,6 +457,11 @@ export class MatchHud {
       this.resultMvp.textContent = '';
     }
     this.result.className = `match-result ${win === null ? '' : win ? 'win' : 'lose'}`;
+  }
+
+  /** 랭크전 점수 변화(결과 화면의 MVP 아래). null이면 지운다 */
+  setRankChange(c: RankChange | null): void {
+    this.resultRank.replaceChildren(...(c ? [rankChangeLine(c)] : []));
   }
 
   hideResult(): void {

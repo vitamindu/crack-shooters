@@ -4,6 +4,7 @@ import '@fontsource/rajdhani/600.css';
 import '@fontsource/rajdhani/700.css';
 import './styles.css';
 import './ui/title-lobby.css';
+import './ui/ranked.css';
 import './ui/online-lobby.css';
 import './ui/collection.css';
 
@@ -20,14 +21,15 @@ import { mapForMode, matchMapById } from './data/maps/index';
 import { SIM } from './data/movement';
 import { PRACTICE } from './data/practice';
 import { WEAPONS, type WeaponId } from './data/weapons';
-import type { Bot } from './game/bots';
+import { AllyCover, type Cover } from './render/ally-cover';
+import { throughSmoke, type Bot } from './game/bots';
+import { GRENADE } from './data/throwables';
 import { worldFromMap, type MapData, type Vec3, type World } from './game/map';
 import {
   NO_ITEM_INPUT, PLAYER_ID, canChooseWeapon, canShop, meFighter, canDefuse, createMatch, matchWorlds, plantableSite, stepMatch,
-  type MatchEvent, type MatchState, type MatchWorlds, type RoundReason,
+  type MatchEvent, type MatchState, type MatchWorlds, type RoundReason, spawnYawAt,
 } from './game/match';
 import { clampPitch, eyeHeight, type DeathCause } from './game/player';
-import { firstBlock } from './game/ray';
 import { createPractice, respawnPlayer, stepPractice, type PracticeInput, type PracticeState } from './game/practice';
 import { launch, previewPath } from './game/throwables';
 import { currentSpread, currentWeapon, giveWeapon, scopeZoom } from './game/weapons';
@@ -48,6 +50,8 @@ import { KillBanner } from './ui/kill-banner';
 import { applyDesignFit, fitDesign, type DesignFit } from './ui/layout';
 import { MapOverlay } from './ui/map-overlay';
 import { AceTracker, MatchHud, type EndingOutcome } from './ui/match-hud';
+import { QueueBar, RankedScreen } from './ui/ranked';
+import { signed } from './ui/rank-badge';
 import { Menu, type MenuChoice, type MenuOptions } from './ui/menu';
 import { TouchControls } from './ui/touch';
 import { SlotBar } from './ui/slot-bar';
@@ -68,6 +72,7 @@ import type { MatchStartInfo } from './net/protocol';
 import { setText } from './ui/dom';
 import { SettingsStore } from './ui/settings-store';
 import { SettingsScreen } from './ui/settings-screen';
+import { HealFx, flashOrigin } from './ui/screen-fx';
 import { ButtonEditor } from './ui/button-editor';
 import { Gyro } from './ui/gyro';
 import { aimOnTarget } from './game/aim-assist';
@@ -253,11 +258,16 @@ const netClient = new NetClient({
     else if (!loggedIn) {
       pendingLogout = false;
       // 온라인 화면에서 로그아웃했거나 다른 기기에서 같은 계정으로 들어왔다: 다시 로그인 화면으로
-      if (!gate && !net && onlineScreen.visible) openGate();
+      if (!gate && !net && (onlineScreen.visible || rankedScreen.visible)) {
+        rankedScreen.hide();
+        openGate();
+      }
     }
   },
   state: (s) => {
     onlineScreen.setState(s);
+    rankedScreen.setState(s);
+    queueBar.setQueue(s?.lobby.queue ?? null);
     if (!s) return;
     menu.setAccount(s.nickname);
     onlineScreen.avatars.note(s.nickname, s.av);
@@ -276,6 +286,11 @@ const netClient = new NetClient({
     if (m.ch === 'team' || m.ch === 'all') gameChat.add(m);
     else onlineScreen.addChat(m);
   },
+  rank: (r) => {
+    // 경기를 나간 뒤에 온 것(탈주)은 돌아온 화면에 알린다
+    if (net) matchHud.setRankChange(r);
+    else notice(`경기를 나가 랭크 점수가 바뀌었습니다: ${signed(r.after - r.before)}점`);
+  },
   end: () => endOnline(null),
   error: (c) => onlineScreen.showCode(c),
 });
@@ -288,7 +303,26 @@ const onlineScreen = new OnlineScreen(netClient, {
   },
   onEnterLobby: () => {
     menu.hide();
+    rankedScreen.hide();
+    queueBar.render();
   },
+  onRanked: () => {
+    sound.click();
+    openRanked();
+  },
+});
+const rankedScreen = new RankedScreen(netClient, onlineScreen.avatars, {
+  onBack: () => {
+    rankedScreen.hide();
+    queueBar.render();
+    openMenu();
+  },
+  onInvite: () => onlineScreen.openFriendsDrawer(),
+  onClick: () => sound.click(),
+});
+const queueBar = new QueueBar(rankedScreen, () => {
+  sound.click();
+  void netClient.request({ t: 'queueLeave' });
 });
 
 menu.friendsButton.addEventListener('pointerup', (e) => {
@@ -312,7 +346,7 @@ exitBtn.addEventListener('pointerup', (e) => {
   if (performance.now() - exitConfirm < 3000) leaveOnline();
   else {
     exitConfirm = performance.now();
-    exitBtn.textContent = '한 번 더: 탈주';
+    exitBtn.textContent = net.info.ranked ? '한 번 더: 탈주 −120점' : '한 번 더: 탈주';
     window.setTimeout(() => {
       exitBtn.textContent = '나가기';
     }, 3000);
@@ -331,6 +365,22 @@ let shownKickYaw = 0;
 let spectate = 0;
 const stepSmoother = new StepSmoother();
 let damageFlash = 0;
+/** 이번 프레임에 맞았다: 긴 프레임이어도 첫 화면은 온전한 밝기로 보여 준다 */
+let damageFresh = false;
+const allyCover = new AllyCover();
+const healFx = new HealFx(damageVignette);
+/** 가까운 폭발에 화면이 흔들린다(남은 시간, 세기). 판정과 무관 */
+let shakeLeft = 0;
+let shakePower = 0;
+const SHAKE_TIME = 0.45;
+/** 폭발이 가까울수록 크게. reach(m) 밖은 없음 */
+function shakeFrom(pos: Vec3, reach: number): void {
+  const c = view.camera.position;
+  const near = 1 - Math.hypot(pos[0] - c.x, pos[1] - c.y, pos[2] - c.z) / reach;
+  if (near <= 0) return;
+  shakeLeft = SHAKE_TIME;
+  shakePower = 0.022 * near;
+}
 let footDist = 0;
 let queued: MatchEvent[] = [];
 let bombTickLeft = 0;
@@ -399,7 +449,10 @@ function resetView(full: boolean): void {
     clearEnding();
   }
   controls.crouch = false;
-  controls.setView(p.yaw, p.pitch);
+  // 온라인에서는 서버 상태의 방향이 태어나기 전 시점 입력으로 덮여 있어서 스폰 방향을 다시 구한다
+  const m = match();
+  const face = m && p.alive ? spawnYawAt(map, m.mode, p.x, p.z) : null;
+  controls.setView(face ?? p.yaw, p.pitch);
   shownEye = eyeHeight(p);
   shownFov = VIEW.fovY;
   shownKickPitch = 0;
@@ -407,6 +460,8 @@ function resetView(full: boolean): void {
   spectate = 0;
   stepSmoother.reset();
   damageFlash = 0;
+  healFx.clear();
+  shakeLeft = 0;
   deadFor = 0;
   deadShown = 0;
   deathCam = 0;
@@ -422,6 +477,12 @@ function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void
     openOnline();
     return;
   }
+  if (choice === 'ranked') {
+    openRanked();
+    return;
+  }
+  // 봇전·연습을 시작하면 매칭은 그만둔다(경기 중에 갑자기 넘어가지 않게)
+  if (netClient.account?.lobby.queue) void netClient.request({ t: 'queueLeave' });
   lastChoice = choice;
   lastOptions = opts;
   mode = choice === 'practice' ? 'practice' : choice === 'tdm' ? 'tdm' : 'bomb';
@@ -496,7 +557,7 @@ document.addEventListener('visibilitychange', () => {
   clearTimeout(idleTimer);
   if (document.hidden) {
     idleTimer = window.setTimeout(() => {
-      if (net || gate || (netClient.account?.lobby.members.length ?? 0) > 1) return;
+      if (net || gate || (netClient.account?.lobby.members.length ?? 0) > 1 || netClient.account?.lobby.queue) return;
       if (netClient.status === 'idle') return;
       idleDropped = true;
       netClient.disconnect();
@@ -522,12 +583,31 @@ menu.onLogout = () => {
   }
 };
 
+/** 랭크전 화면(§O O-14) */
+function openRanked(): void {
+  paused = true;
+  menu.hide();
+  onlineScreen.hide();
+  rankedScreen.show();
+  queueBar.render();
+  netClient.connect();
+}
+
+/** 지금 보이는 온라인 화면에 한 줄 알림 */
+function notice(text: string): void {
+  if (rankedScreen.visible) rankedScreen.message(text);
+  else onlineScreen.error(text);
+}
+
 function openOnline(): void {
   paused = true;
   menu.hide();
   onlineScreen.show();
   netClient.connect();
 }
+
+/** 자동 매칭으로 잡힌 경기인가(끝나면 랭크전 화면으로 돌아간다) */
+let matched = false;
 
 /** 서버가 경기를 시작했다 */
 function startOnline(info: MatchStartInfo): void {
@@ -557,10 +637,14 @@ function startOnline(info: MatchStartInfo): void {
   resetView(true);
   menu.hide();
   onlineScreen.hide();
+  rankedScreen.hide();
+  queueBar.setQueue(null);
+  matched = info.matched;
+  matchHud.setRankChange(null);
   paused = false;
   const n = info.roster.length / 2;
   matchHud.showBanner(
-    m.mode === 'bomb' ? '라운드 1' : '팀 데스매치',
+    `${info.ranked ? '랭크전 · ' : ''}${m.mode === 'bomb' ? '라운드 1' : '팀 데스매치'}`,
     m.mode === 'bomb' ? sideHint(m) : `${n}대${n} · 먼저 ${TDM.killTarget}킬`,
     'info', 3,
   );
@@ -584,8 +668,9 @@ function endOnline(message: string | null): void {
   matchHud.hideResult();
   gameChat.setEnabled(false);
   exitBtn.textContent = '나가기';
-  onlineScreen.show();
-  if (message) onlineScreen.error(message);
+  if (matched) openRanked();
+  else onlineScreen.show();
+  if (message) notice(message);
 }
 
 function openMenu(): void {
@@ -710,6 +795,7 @@ const muzzle = new THREE.Vector3();
 
 function hurt(damage: number): void {
   damageFlash = Math.max(damageFlash, damageFlashOpacity(damage));
+  damageFresh = true;
 }
 
 function reasonText(reason: RoundReason, win: boolean): string {
@@ -811,6 +897,7 @@ function handle(e: MatchEvent): void {
       break;
     case 'explode':
       effects.addExplosion(e.pos);
+      shakeFrom(e.pos, GRENADE.radius * 2);
       sound.explode(e.pos);
       break;
     case 'smokeStart':
@@ -818,6 +905,13 @@ function handle(e: MatchEvent): void {
       break;
     case 'flash':
       effects.addFlashBurst(e.pos);
+      if (e.duration > 0) {
+        tmpV.set(e.pos[0], e.pos[1], e.pos[2]).applyMatrix4(view.camera.matrixWorldInverse);
+        const behind = tmpV.z > -0.05;
+        tmpV.applyMatrix4(view.camera.projectionMatrix);
+        const o = flashOrigin(tmpV.x, tmpV.y, behind);
+        hud.flashBurst(o.x, o.y);
+      }
       sound.flashbang(e.pos);
       sound.ring(e.duration);
       break;
@@ -923,6 +1017,7 @@ function handle(e: MatchEvent): void {
       break;
     case 'bombExplode':
       effects.addExplosion(e.pos, 3.5);
+      shakeFrom(e.pos, 45);
       sound.explode(e.pos, true);
       break;
     case 'bombPickup':
@@ -930,7 +1025,10 @@ function handle(e: MatchEvent): void {
       if (e.id === PLAYER_ID) sound.click(1400, 0.3);
       break;
     case 'heal':
-      if (e.id === PLAYER_ID) sound.heal();
+      if (e.id === PLAYER_ID) {
+        sound.heal();
+        healFx.play();
+      }
       break;
     case 'buy':
     case 'sell':
@@ -1065,7 +1163,9 @@ function frame(now: number): void {
   // 에임 어시스트(F2-6): 조준선이 보이는 상대 몸 위면 드래그 감도를 낮춘다(화면 전용)
   controls.assist = 1;
   if (settings.value.aimAssist && m && worlds && p.alive) {
-    const foes = m.bots.filter((b) => b.team === 'them').map((b) => b.p);
+    // 연막 너머 적은 뺀다: 감도가 느려지는 것으로 위치가 드러나지 않게
+    const eye: Vec3 = [p.x, p.y + eyeHeight(p), p.z];
+    const foes = m.bots.filter((b) => b.team === 'them' && !throughSmoke(st.smokes, eye, [b.p.x, b.p.y + 1.1, b.p.z])).map((b) => b.p);
     if (aimOnTarget(worlds.world, p.x, p.y + eyeHeight(p), p.z, controls.yaw, controls.pitch, foes, AIM_ASSIST.inflate, AIM_ASSIST.maxRange)) controls.assist = AIM_ASSIST.slow;
   }
   // 봇 위치 보간
@@ -1114,6 +1214,14 @@ function frame(now: number): void {
     cam.roll = 0.42 * tilt;
   }
   deathFx.style.opacity = ally || p.alive ? '0' : (Math.min(1, dc * 1.5) * (1 - lift * 0.7)).toFixed(3);
+  if (shakeLeft > 0) {
+    shakeLeft = Math.max(0, shakeLeft - simElapsed);
+    const s = shakePower * (shakeLeft / SHAKE_TIME) ** 2;
+    const t = now / 1000;
+    cam.pitch += Math.sin(t * 83) * s;
+    cam.yaw += Math.sin(t * 71 + 1) * s * 0.7;
+    cam.roll = (cam.roll ?? 0) + Math.sin(t * 59 + 2) * s;
+  }
   hud.setSpectate(ally ? `관전 중: ${ally.name} · 눌러서 다른 아군` : null);
   if (ally) deathLabel.classList.add('hidden');
   view.setPose(cam, fov);
@@ -1128,20 +1236,13 @@ function frame(now: number): void {
     return { x: pd.x + (d.x - pd.x) * a, z: pd.z + (d.z - pd.z) * a };
   }), simElapsed);
   if (m) {
-    // 이름표: 아군은 늘, 상대는 40m 안에서 벽에 가리지 않을 때만
-    const showTag = (b: Bot): boolean => {
-      if (b.team === 'us') return true;
+    const coverOf = (b: Bot): Cover => {
       const ps = poses.get(b.id) ?? b.p;
-      const dx = ps.x - cam.x;
-      const dy = ps.y + 1.6 - cam.y;
-      const dz = ps.z - cam.z;
-      const len = Math.hypot(dx, dy, dz);
-      if (len > 40) return false;
-      return firstBlock(world.boxes, cam.x, cam.y, cam.z, dx / len, dy / len, dz / len, len, false) >= len - 0.1;
+      return allyCover.get(b.id, now / 1000, world.boxes, st.smokes, [cam.x, cam.y, cam.z], ps.x, ps.y, ps.z);
     };
-    botsView.update(net ? net.visibleBots() : m.bots, poses, simElapsed, showTag, ally ? ally.id : null);
+    botsView.update(net ? net.visibleBots() : m.bots, poses, simElapsed, coverOf, ally ? ally.id : null);
   } else {
-    botsView.update([], poses, simElapsed, () => false, null);
+    botsView.update([], poses, simElapsed, () => 'off', null);
   }
   effects.sync(st.projectiles, st.smokes, simElapsed);
   if (l.throwArmed && p.alive) {
@@ -1243,7 +1344,9 @@ function frame(now: number): void {
   const allies = m ? m.bots.filter((b) => b.team === 'us' && b.p.alive).map((b) => ({ x: b.p.x, z: b.p.z, name: b.name })) : [];
   mapOverlay.update({ player: { x: p.x, z: p.z, yaw: controls.yaw, alive: p.alive }, allies, bomb: bombShown });
 
-  damageFlash = Math.max(0, damageFlash - (elapsed * DAMAGE_FX.maxOpacity) / DAMAGE_FX.fadeTime);
+  healFx.update(elapsed);
+  if (damageFresh) damageFresh = false;
+  else damageFlash = Math.max(0, damageFlash - (elapsed * DAMAGE_FX.maxOpacity) / DAMAGE_FX.fadeTime);
   // 안 보일 때는 아예 숨겨서 화면 전체 레이어를 합성하지 않는다
   damageVignette.style.visibility = damageFlash > 0 ? 'visible' : 'hidden';
   damageVignette.style.opacity = damageFlash.toFixed(3);
@@ -1299,6 +1402,8 @@ declare global {
       pushKillFeed: (entry: { killer: string; killerTeam: 'us' | 'them' | null; victim: string; victimTeam: 'us' | 'them'; weapon: WeaponId | DeathCause; head: boolean }, streak?: number) => void;
       /** 발로란트 스타일 경기 종료 엔딩 화면 확인용 */
       showEnding: (outcome: EndingOutcome, scoreText?: string) => void;
+      /** 화면 효과 확인용: 이벤트를 다음 프레임에 처리한다(판정은 바뀌지 않는다) */
+      emit: (e: MatchEvent) => void;
     };
   }
 }
@@ -1320,6 +1425,7 @@ window.__cs = {
     matchHud.showEnding(outcome, scoreText, finishEnding);
     sound.matchEnd(outcome);
   },
+  emit: (e) => void queued.push(e),
   cameraRoll: () => view.camera.rotation.z,
   gpu: () => {
     const i = view.renderer.info;

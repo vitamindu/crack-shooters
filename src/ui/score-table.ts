@@ -15,13 +15,13 @@ function cell(row: HTMLElement, cls: string, text: string): void {
 /** 이름 → 프로필 사진 칸(온라인 결과 화면만, §J-7) */
 export type AvatarFor = (name: string) => HTMLElement;
 
-function teamTable(list: FighterStats[], team: Team, myId: number, mvp: number | null, avatar?: AvatarFor): HTMLDivElement {
+function teamTable(list: FighterStats[], team: Team, myId: number, mvp: number | null, avatar: AvatarFor | undefined, heads: boolean): HTMLDivElement {
   const box = document.createElement('div');
   box.className = `st-team ${team}`;
   const head = document.createElement('div');
   head.className = 'st-row st-head';
   cell(head, 'st-name', team === 'us' ? '우리 팀' : '상대 팀');
-  for (const h of ['킬', '데스', '도움', '피해', '점수']) cell(head, 'st-num', h);
+  for (const h of ['킬', '데스', '도움', ...(heads ? ['머리'] : []), '피해', '점수']) cell(head, 'st-num', h);
   box.appendChild(head);
   for (const s of ranked(list.filter((x) => x.team === team))) {
     const row = document.createElement('div');
@@ -32,6 +32,7 @@ function teamTable(list: FighterStats[], team: Team, myId: number, mvp: number |
     cell(row, 'st-num', String(s.kills));
     cell(row, 'st-num', String(s.deaths));
     cell(row, 'st-num', String(s.assists));
+    if (heads) cell(row, 'st-num', String(s.headKills));
     cell(row, 'st-num', String(Math.round(s.damage)));
     cell(row, 'st-num st-score', String(statsScore(s)));
     box.appendChild(row);
@@ -39,9 +40,9 @@ function teamTable(list: FighterStats[], team: Team, myId: number, mvp: number |
   return box;
 }
 
-/** container를 비우고 두 팀 표를 그린다. mvp가 있으면 MVP 줄에 별 */
-export function renderScoreTable(container: HTMLElement, list: readonly FighterStats[], myId: number, mvp: number | null, avatar?: AvatarFor): void {
-  container.replaceChildren(teamTable([...list], 'us', myId, mvp, avatar), teamTable([...list], 'them', myId, mvp, avatar));
+/** container를 비우고 두 팀 표를 그린다. mvp가 있으면 MVP 줄에 별, heads면 머리 킬 칸도 */
+export function renderScoreTable(container: HTMLElement, list: readonly FighterStats[], myId: number, mvp: number | null, avatar?: AvatarFor, heads = false): void {
+  container.replaceChildren(teamTable([...list], 'us', myId, mvp, avatar, heads), teamTable([...list], 'them', myId, mvp, avatar, heads));
 }
 
 /** MVP 한 줄 문구 */

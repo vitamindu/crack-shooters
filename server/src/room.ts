@@ -13,9 +13,10 @@ import type { MapData } from '../../src/game/map';
 import type { Team } from '../../src/game/score';
 import { currentWeapon, giveWeapon } from '../../src/game/weapons';
 import { sellableItems } from '../../src/game/economy';
+import { performance, rankDelta, type RankResult } from '../../src/game/rank';
 import { mvpOf } from '../../src/game/stats';
 import {
-  decodeInput, type MatchRecord, type MatchStartInfo, type NetInput, type ServerMsg, type SnapFighter, type Snapshot,
+  decodeInput, type MatchDetail, type MatchRecord, type MatchStartInfo, type NetInput, type ServerMsg, type SnapFighter, type Snapshot,
 } from '../../src/net/protocol';
 
 export const NET = {
@@ -100,7 +101,10 @@ export class MatchRoom {
     private readonly send: (key: string, msg: ServerMsg) => void,
     readonly map: MapData = TWINROOF_MAP,
     /** 한 사람의 경기 결과(경기가 끝나거나 나갈 때, §J-5 J5-4·J5-5) */
-    private readonly onResult: (key: string, r: MatchRecord) => void = () => undefined,
+    private readonly onResult: (key: string, r: MatchRecord, rank: number | null) => void = () => undefined,
+    /** 랭크전(§O O-12·O-13): 결과에 점수 변화를 같이 알린다 */
+    readonly ranked = false,
+    readonly matched = false,
   ) {
     // 팀 'us'가 먼저, 그 안에서는 들어온 순서. id는 1부터
     const ordered = [...members.filter((m) => m.team === 'us'), ...members.filter((m) => m.team === 'them')];
@@ -124,7 +128,7 @@ export class MatchRoom {
   start(): void {
     const roster = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team }));
     for (const p of this.players.values()) {
-      const m: MatchStartInfo = { mode: this.mode, map: this.map.id, startSide: this.st.startSide, seed: this.seed, you: p.id, roster };
+      const m: MatchStartInfo = { mode: this.mode, map: this.map.id, startSide: this.st.startSide, seed: this.seed, you: p.id, roster, ranked: this.ranked, matched: this.matched };
       this.send(p.key, { t: 'start', m });
     }
     this.broadcast();
@@ -193,11 +197,35 @@ export class MatchRoom {
     const st = this.st;
     const s = st.stats.byId[p.id];
     const result = forced ?? (st.winner === 'draw' ? 'draw' : st.winner === p.team ? 'win' : 'loss');
-    const mvp = !forced && mvpOf(Object.values(st.stats.byId), st.winner) === p.id;
+    const mvpId = forced ? null : mvpOf(Object.values(st.stats.byId), st.winner);
     this.onResult(p.key, {
       at: Date.now(), mode: this.mode, map: this.map.id, result,
-      kills: s?.kills ?? 0, deaths: s?.deaths ?? 0, assists: s?.assists ?? 0, headKills: s?.headKills ?? 0, mvp,
-    });
+      kills: s?.kills ?? 0, deaths: s?.deaths ?? 0, assists: s?.assists ?? 0, headKills: s?.headKills ?? 0, mvp: mvpId === p.id,
+      detail: this.detail(p, mvpId),
+    }, this.ranked ? this.rankChange(p, forced ? 'leave' : result) : null);
+  }
+
+  private rankChange(p: Player, result: RankResult): number {
+    const list = Object.values(this.st.stats.byId);
+    const teamLeaver = list.some((s) => s.left && s.team === p.team && s.id !== p.id);
+    return rankDelta(result, performance(list, p.id), teamLeaver);
+  }
+
+  /** 전적 상세(O-10): p가 보는 쪽으로 팀을 맞춘다 */
+  private detail(p: Player, mvp: number | null): MatchDetail {
+    const st = this.st;
+    const flip = p.team === 'them';
+    const side = (t: Team): Team => (flip ? (t === 'us' ? 'them' : 'us') : t);
+    return {
+      score: flip ? { us: st.score.them, them: st.score.us } : { us: st.score.us, them: st.score.them },
+      time: Math.round(st.time),
+      me: p.id,
+      mvp,
+      players: Object.values(st.stats.byId).map((x) => ({ ...x, team: side(x.team), damage: Math.round(x.damage) })),
+      weapons: Object.entries(st.stats.weapons[p.id] ?? {})
+        .map(([id, w]) => ({ id, kills: w.kills, damage: Math.round(w.damage) }))
+        .sort((a, b) => b.damage - a.damage || b.kills - a.kills),
+    };
   }
 
   private sendStats(): void {

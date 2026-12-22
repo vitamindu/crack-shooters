@@ -7,8 +7,8 @@ import { EMBLEM_SVG } from './boot-screen';
 import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } from './fullscreen';
 import { ICON } from './icons';
 
-export type MenuChoice = 'practice' | 'bomb-attack' | 'bomb-defend' | 'tdm' | 'online';
-type PlayModeChoice = Exclude<MenuChoice, 'online'>;
+export type MenuChoice = 'practice' | 'bomb-attack' | 'bomb-defend' | 'tdm' | 'online' | 'ranked';
+type PlayModeChoice = Exclude<MenuChoice, 'online' | 'ranked'>;
 
 export interface MenuOptions {
   teamSize: number;
@@ -130,6 +130,13 @@ export class Menu {
       this.openPlayPanel();
     });
     playBtn.dataset.action = 'play';
+
+    const rankedBtn = makeNavItem('랭크전', '자동 매칭 · 1대1~5대5', false, () => {
+      this.closePlayPanel();
+      this.hide();
+      this.onPick('ranked', { ...this.options });
+    });
+    rankedBtn.dataset.choice = 'ranked';
 
     const customBtn = makeNavItem('사용자 설정', '온라인 · 친구 초대 · 1대1~5대5', false, () => {
       this.closePlayPanel();

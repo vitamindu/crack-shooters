@@ -5,13 +5,14 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { randomInt } from 'node:crypto';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { MatchMode } from '../../src/game/match';
-import { isMatchMapId, mapAllowsMode, matchMapById } from '../../src/data/maps/index';
+import { MATCH_MAPS, isMatchMapId, mapAllowsMode, matchMapById, type MatchMapId } from '../../src/data/maps/index';
 import {
-  AVATAR, PROTOCOL_VERSION, cleanChat, isAvatarData, isChatChannel, type AccountState, type ChatMsg, type ClientMsg, type ErrorCode, type LobbyTeam, type Presence, type ProfileInfo, type AvatarInfo, type ServerMsg,
+  AVATAR, LOBBY_MAX, PROTOCOL_VERSION, cleanChat, isAvatarData, isChatChannel, type AccountState, type ChatMsg, type ClientMsg, type ErrorCode, type LobbyTeam, type Presence, type ProfileInfo, type AvatarInfo, type ServerMsg,
 } from '../../src/net/protocol';
 import { AccountError, AccountStore, RateLimiter } from './accounts';
 import { ChatStore } from './chat';
 import { LobbyError, LobbyStore, type Lobby } from './lobby';
+import { MatchQueue } from './queue';
 import { MatchRoom, NET } from './room';
 
 
@@ -75,7 +76,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const chat = new ChatStore();
   const conns = new Set<Conn>();
   const connOf = new Map<string, Conn>();
-  const rooms = new Map<number, MatchRoom>();
+  const rooms = new Set<MatchRoom>();
+  /** 계정 키 → 지금 들어가 있는(또는 마지막) 경기 방 */
+  const playing = new Map<string, MatchRoom>();
+  const queue = new MatchQueue();
   const allowed = opts.allowedOrigins ?? [];
 
   const send = (c: Conn | undefined, msg: ServerMsg): void => {
@@ -84,8 +88,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const sendKey = (key: string, msg: ServerMsg): void => send(connOf.get(key), msg);
 
   const roomOf = (key: string): MatchRoom | null => {
-    const l = lobbies.get(key);
-    const r = l ? rooms.get(l.id) : undefined;
+    const r = playing.get(key);
     return r && !r.closed && r.has(key) ? r : null;
   };
 
@@ -102,12 +105,14 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const stateFor = (key: string): AccountState => {
     const lobby = lobbies.ensure(key);
     const now = Date.now();
+    const q = queue.get(lobby.id);
     return {
       username: accounts.username(key) ?? '',
       nickname: accounts.nickname(key) ?? '',
       av: accounts.avatarVersion(key),
+      rank: accounts.rankOf(key),
       friends: accounts.friends(key)
-        .map((f) => ({ nickname: accounts.nickname(f) ?? '?', status: presence(f), unread: chat.unread(key, f), av: accounts.avatarVersion(f) }))
+        .map((f) => ({ nickname: accounts.nickname(f) ?? '?', status: presence(f), unread: chat.unread(key, f), av: accounts.avatarVersion(f), rank: accounts.rankOf(f) }))
         .sort((a, b) => Number(b.status !== 'offline') - Number(a.status !== 'offline') || a.nickname.localeCompare(b.nickname)),
       invites: lobbies.invitesFor(key).map((i) => ({
         from: accounts.nickname(i.from) ?? '?',
@@ -118,8 +123,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
         host: accounts.nickname(lobby.host) ?? '?',
         mode: lobby.mode,
         map: lobby.map,
-        members: lobby.members.map((m) => ({ nickname: accounts.nickname(m.key) ?? '?', team: m.team, av: accounts.avatarVersion(m.key) })),
+        members: lobby.members.map((m) => ({ nickname: accounts.nickname(m.key) ?? '?', team: m.team, av: accounts.avatarVersion(m.key), rank: accounts.rankOf(m.key) })),
         inMatch: lobby.inMatch,
+        ranked: lobby.ranked,
+        queue: q ? { size: q.size, waited: Math.floor((now - q.since) / 1000), waiting: queue.waiting(q.size) } : null,
       },
     };
   };
@@ -139,6 +146,58 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   };
   const touchLobby = (l: Lobby | null): void => {
     if (l) touch(...l.members.map((m) => m.key));
+  };
+
+  /** 이 인원 줄에서 기다리는 사람들에게 새 상태(대기 인원)를 보낸다 */
+  const touchQueue = (size: number): void => {
+    for (const id of queue.lobbies(size)) for (const m of lobbies.byId(id)?.members ?? []) sendKey(m.key, { t: 'state', s: stateFor(m.key) });
+  };
+
+  /** 매칭 줄에서 뺀다(취소·일행이 바뀜). 서 있었으면 true */
+  const dropQueue = (l: Lobby | null | undefined): boolean => {
+    const e = l ? queue.get(l.id) : null;
+    if (!l || !e) return false;
+    queue.leave(l.id);
+    touchLobby(l);
+    touchQueue(e.size);
+    return true;
+  };
+
+  /** 로비 사람 중 한 명이라도 경기 방에 있으면 '경기 중' */
+  const syncInMatch = (l: Lobby | null | undefined): void => {
+    if (l) lobbies.setInMatch(l.id, l.members.some((m) => roomOf(m.key) !== null));
+  };
+
+  const leaveRoom = (key: string): boolean => {
+    const r = roomOf(key);
+    if (!r) return false;
+    r.leave(key);
+    playing.delete(key);
+    syncInMatch(lobbies.get(key));
+    return true;
+  };
+
+  const startRoom = (mode: MatchMode, map: MatchMapId, ranked: boolean, sides: { us: string[]; them: string[] }, matched = false): void => {
+    const members = (['us', 'them'] as const).flatMap((team) => sides[team].map((key) => ({ key, name: accounts.nickname(key) ?? '?', team })));
+    const room = new MatchRoom(mode, members, randomInt(1, 2 ** 31), sendKey, matchMapById(map), (k, r, delta) => {
+      const change = accounts.addMatch(k, r, delta);
+      if (change) sendKey(k, { t: 'rank', r: change });
+    }, ranked, matched);
+    rooms.add(room);
+    for (const m of members) playing.set(m.key, room);
+    for (const m of members) syncInMatch(lobbies.get(m.key));
+    room.start();
+    touch(...members.map((m) => m.key));
+    log(`[room] started ${ranked ? 'ranked ' : ''}${mode} ${map} ${sides.us.length}v${sides.them.length}`);
+  };
+
+  /** 줄에서 맞는 사람들이 모였으면 무작위 모드·맵으로 랭크전을 연다 */
+  const tryMatch = (size: number): void => {
+    for (let found = queue.take(size); found; found = queue.take(size)) {
+      const mode: MatchMode = randomInt(2) === 0 ? 'bomb' : 'tdm';
+      const maps = MATCH_MAPS.map((m) => m.id as MatchMapId).filter((id) => mapAllowsMode(id, mode));
+      startRoom(mode, maps[randomInt(maps.length)]!, true, { us: found.a.flatMap((e) => e.keys), them: found.b.flatMap((e) => e.keys) }, true);
+    }
   };
 
   const bind = (c: Conn, key: string, token: string): void => {
@@ -163,8 +222,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     if (!key) return;
     c.key = null;
     if (connOf.get(key) === c) connOf.delete(key);
-    roomOf(key)?.leave(key);
+    leaveRoom(key);
+    dropQueue(lobbies.get(key));
     const l = lobbies.disconnect(key);
+    syncInMatch(l);
     touchLobby(l);
     touch(key);
   };
@@ -263,14 +324,21 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
           }
           const old = lobbies.get(key);
           const oldMembers = old ? old.members.map((m) => m.key) : [];
-          lobbies.accept(key, from);
+          const joined = lobbies.accept(key, from);
+          // 일행이 바뀌면 매칭을 다시 눌러야 한다
+          if (old?.id !== joined.id) {
+            dropQueue(old);
+            dropQueue(joined);
+          }
           ok();
           touch(key, ...oldMembers);
           return;
         }
         case 'lobbyLeave': {
           if (roomOf(key)) return fail('in_match');
+          dropQueue(lobbies.get(key));
           const l = lobbies.leave(key);
+          syncInMatch(l);
           lobbies.ensure(key);
           ok();
           touchLobby(l);
@@ -334,18 +402,34 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
         }
         case 'lobbyStart': {
           const l = lobbies.startable(key);
-          const members = l.members.map((m) => ({
-            key: m.key, name: accounts.nickname(m.key) ?? '?', team: m.team === 'A' ? 'us' as const : 'them' as const,
-          }));
-          const room = new MatchRoom(l.mode, members, randomInt(1, 2 ** 31), sendKey, matchMapById(l.map), (k, r) => accounts.addMatch(k, r));
-          rooms.set(l.id, room);
-          lobbies.setInMatch(l.id, true);
+          if (queue.get(l.id)) return fail('in_queue');
+          const side = (t: LobbyTeam): string[] => l.members.filter((m) => m.team === t).map((m) => m.key);
           ok();
-          room.start();
-          touchLobby(l);
-          log(`[room] lobby ${l.id} started ${l.mode} ${l.map} ${members.length / 2}v${members.length / 2}`);
+          startRoom(l.mode, l.map, l.ranked, { us: side('A'), them: side('B') });
           return;
         }
+        case 'lobbyRanked':
+          if (typeof msg.on !== 'boolean') return fail('bad_request');
+          lobbies.setRanked(key, msg.on);
+          ok();
+          touch(key);
+          return;
+        case 'queueJoin': {
+          if (!Number.isInteger(msg.size) || msg.size < 1 || msg.size > LOBBY_MAX / 2) return fail('bad_request');
+          const l = lobbies.queueable(key, msg.size);
+          if (queue.get(l.id)) return fail('in_queue');
+          const keys = l.members.map((m) => m.key);
+          queue.join({ lobbyId: l.id, size: msg.size, since: Date.now(), keys, points: keys.reduce((n, k) => n + accounts.rankOf(k), 0) });
+          ok();
+          tryMatch(msg.size);
+          touchLobby(l);
+          touchQueue(msg.size);
+          return;
+        }
+        case 'queueLeave':
+          dropQueue(lobbies.get(key));
+          ok();
+          return;
         case 'chat': {
           const text = cleanChat(msg.text);
           if (!text || !isChatChannel(msg.ch)) return fail('bad_request');
@@ -406,9 +490,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
           roomOf(key)?.input(key, msg.i);
           return;
         case 'leaveMatch': {
-          const r = roomOf(key);
-          if (r) {
-            r.leave(key);
+          if (leaveRoom(key)) {
             send(c, { t: 'end' });
             touch(key);
           }
@@ -481,13 +563,13 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     last = now;
     while (acc >= dt) {
       acc -= dt;
-      for (const [id, r] of rooms) {
+      for (const r of rooms) {
         r.step(dt);
-        if (r.closed) {
-          rooms.delete(id);
-          lobbies.setInMatch(id, false);
-          for (const k of r.keys()) if (connOf.has(k)) touch(k);
-        }
+        if (!r.closed) continue;
+        rooms.delete(r);
+        for (const k of r.keys()) if (playing.get(k) === r) playing.delete(k);
+        for (const k of r.keys()) syncInMatch(lobbies.get(k));
+        for (const k of r.keys()) if (connOf.has(k)) touch(k);
       }
     }
   }, 4);

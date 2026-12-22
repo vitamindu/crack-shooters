@@ -463,6 +463,8 @@ export function buildOperator(team: Team): OperatorRig {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || m.userData.outline) return;
+    // 벽보다 나중에 그려야 가려진 자리에 스텐실이 남지 않는다(실루엣·테두리가 그 표시를 쓴다)
+    m.renderOrder = 0.5;
     const src = m.material as RigMaterial;
     let c = own.get(src);
     if (!c) {
@@ -591,5 +593,54 @@ export function setOutline(rig: OperatorRig, color: OutlineColor | null): void {
   for (const h of hulls) {
     h.visible = color !== null;
     if (color) h.material = outlineMat(color, h.userData.outline === 'glow');
+  }
+}
+
+// ── 아군 실루엣(1.0.0): 벽·연막에 가려진 부분만 파랗게 ──────────
+
+const ALLY_BLUE = 0x3f9bff;
+
+function silhouetteMaterial(smoke: boolean): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({
+    color: ALLY_BLUE, transparent: true, opacity: 0.5, depthWrite: false, fog: false, toneMapped: false,
+    // 벽: 앞에 무언가 있는 픽셀만. 연막: 연막은 깊이를 남기지 않아서 몸 전체를 그린다
+    depthFunc: smoke ? THREE.AlwaysDepth : THREE.GreaterDepth,
+    // 한 픽셀에 한 번만 칠한다(팔다리가 겹친 곳이 진해지지 않게)
+    stencilWrite: true,
+    stencilRef: smoke ? 2 : 0,
+    stencilFunc: smoke ? THREE.NotEqualStencilFunc : THREE.EqualStencilFunc,
+    stencilZPass: smoke ? THREE.ReplaceStencilOp : THREE.IncrementStencilOp,
+  });
+}
+let silhouetteMats: Record<'wall' | 'smoke', THREE.MeshBasicMaterial> | null = null;
+
+/** 아군 실루엣: off = 숨김, wall = 벽 뒤 부분만, smoke = 연막에 가려져 몸 전체 */
+export function setSilhouette(rig: OperatorRig, mode: 'off' | 'wall' | 'smoke'): void {
+  const list = (rig.root.userData.silhouette ??= []) as THREE.Mesh[];
+  if (list.length === 0) {
+    if (mode === 'off') return;
+    silhouetteMats ??= { wall: silhouetteMaterial(false), smoke: silhouetteMaterial(true) };
+    const body: THREE.Mesh[] = [];
+    rig.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && !m.userData.outline) body.push(m);
+    });
+    for (const m of body) {
+      const h = new THREE.Mesh(m.geometry, silhouetteMats.wall);
+      h.userData.outline = 'silhouette';
+      // 연막(5)보다 나중에
+      h.renderOrder = 6;
+      m.parent?.add(h);
+      h.position.copy(m.position);
+      h.quaternion.copy(m.quaternion);
+      h.scale.copy(m.scale);
+      list.push(h);
+    }
+  }
+  if (rig.root.userData.silhouetteMode === mode) return;
+  rig.root.userData.silhouetteMode = mode;
+  for (const h of list) {
+    h.visible = mode !== 'off';
+    if (mode !== 'off') h.material = silhouetteMats![mode];
   }
 }

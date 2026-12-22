@@ -254,6 +254,8 @@ export class NetMatch {
     const alive = new Set(g.alive.map((id) => this.id(id)));
     const gone = new Set(g.gone.map((id) => this.id(id)));
     for (const b of st.bots) {
+      // 되살아났다: 죽은 자리에서 일어서거나 스폰까지 미끄러지지 않게 예전 위치를 버린다
+      if (!b.p.alive && alive.has(b.id)) for (const old of this.buffer) old.fighters.delete(b.id);
       b.p.alive = alive.has(b.id);
       b.gone = gone.has(b.id);
     }

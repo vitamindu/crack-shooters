@@ -18,7 +18,7 @@ export const THROW = {
   previewTime: 2.5,
 } as const;
 
-export const GRENADE = { name: '수류탄', fuse: 3, maxDamage: 100, radius: 5 } as const;
+export const GRENADE = { name: '수류탄', fuse: 3, maxDamage: 100, radius: 8 } as const;
 export const SMOKE = { name: '연막', fuse: 1.5, radius: 3, duration: 15 } as const;
 export const FLASH = {
   name: '섬광',

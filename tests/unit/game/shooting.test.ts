@@ -207,10 +207,10 @@ describe('투척물 (E1-15)', () => {
     expect(p.z).toBeGreaterThan(-2.8);
   });
 
-  it('수류탄 피해: 가까울수록 크고 5m 밖은 0, 벽 뒤는 0', () => {
+  it('수류탄 피해: 가까울수록 크고 8m 밖은 0, 벽 뒤는 0', () => {
     expect(grenadeDamage([FLOOR], 0, 0.1, 0, 0, 0.9, 0)).toBeGreaterThan(80);
-    expect(grenadeDamage([FLOOR], 0, 0.1, 0, 2.5, 0.1, 0)).toBe(50);
-    expect(grenadeDamage([FLOOR], 0, 0.1, 0, 6, 0.9, 0)).toBe(0);
+    expect(grenadeDamage([FLOOR], 0, 0.1, 0, 4, 0.1, 0)).toBe(50);
+    expect(grenadeDamage([FLOOR], 0, 0.1, 0, 8.1, 0.9, 0)).toBe(0);
     const wall = box(1, 0, -2, 1.2, 3, 2, 'wall');
     expect(grenadeDamage([FLOOR, wall], 0, 0.1, 0, 2, 0.9, 0)).toBe(0);
   });
