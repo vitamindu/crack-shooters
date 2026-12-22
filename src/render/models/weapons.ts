@@ -301,6 +301,89 @@ function buildViperNeonPunk(g: THREE.Group): Built {
   return { muzzleZ: -0.61, muzzleY: 0.008, cycle: 'auto', travel: 0.03 };
 }
 
+// 프라임 바이퍼 시그니처 스킨 전용 재질(모던 럭셔리 블랙·골드·펄 화이트·바이올렛)
+const PRIME_BLACK = new THREE.MeshStandardMaterial({ color: 0x1d2026, metalness: 0.28, roughness: 0.5 });
+const PRIME_GOLD = new THREE.MeshStandardMaterial({ color: 0xe6b84c, emissive: 0x382404, metalness: 0.84, roughness: 0.22 });
+const PRIME_WHITE = new THREE.MeshStandardMaterial({ color: 0xe6ebf2, metalness: 0.26, roughness: 0.3 });
+const PRIME_VIOLET = new THREE.MeshStandardMaterial({ color: 0x4e3672, emissive: 0x160b2b, metalness: 0.24, roughness: 0.44 });
+const PRIME_GLOW = new THREE.MeshStandardMaterial({ color: 0xa694ff, emissive: 0x6b52ff, emissiveIntensity: 1.25, metalness: 0.12, roughness: 0.2 });
+
+/**
+ * 바이퍼 프라임 스킨: 무광 블랙 리시버 + 펄 화이트 상단 컷아웃 슈라우드·곡선 탄창 +
+ * 딥 바이올렛 하단 핸드가드·방아쇠 + 브러시드 골드 총열·트림·오픈 트러스 스톡.
+ */
+function buildViperPrime(g: THREE.Group): Built {
+  // 리시버 본체(무광 블랙 각진 바디 + 상단 골드 프레임 라인)
+  box(g, PRIME_BLACK, 0.058, 0.062, 0.255, 0, -0.006, -0.02);
+  box(g, PRIME_BLACK, 0.05, 0.022, 0.23, 0, 0.031, -0.018);
+  // 리시버 측면 상단 골드 엣지 스트립 & 미세 바이올렛 에너지 라인
+  box(g, PRIME_GOLD, 0.061, 0.007, 0.24, 0, 0.025, -0.025);
+  box(g, PRIME_GLOW, 0.059, 0.004, 0.13, 0, 0.033, -0.045);
+  // 후방 오픈 아치 골드 캐리 브리지(모던 컷아웃 디테일)
+  box(g, PRIME_GOLD, 0.034, 0.008, 0.095, 0, 0.056, 0.038);
+  box(g, PRIME_GOLD, 0.034, 0.024, 0.012, 0, 0.044, -0.006, 0.32);
+  box(g, PRIME_GOLD, 0.034, 0.024, 0.012, 0, 0.044, 0.082, -0.35);
+  // 중앙 상단 로우프로파일 골드 리어 사이트 + 에너지 도트
+  box(g, PRIME_GOLD, 0.038, 0.018, 0.048, 0, 0.05, -0.085);
+  box(g, PRIME_BLACK, 0.026, 0.012, 0.036, 0, 0.052, -0.085);
+  box(g, PRIME_GLOW, 0.01, 0.008, 0.014, 0, 0.055, -0.085);
+  // 우측 골드 장전 손잡이(쏠 때 뒤로 튄다) + 배출구
+  box(part(g, 'bolt'), PRIME_GOLD, 0.026, 0.011, 0.022, 0.04, 0.018, -0.05);
+  ejectionPort(g, 0.03, 0.012, -0.02, 0.055);
+  // 매그웰 상단 골드 립 + 하단 골드 탄창 멈치
+  box(g, PRIME_GOLD, 0.048, 0.014, 0.066, 0, -0.04, -0.095);
+  box(g, PRIME_GOLD, 0.024, 0.018, 0.014, 0, -0.048, -0.048, 0.25);
+
+  // 핸드가드: 하단 무광 블랙 스커트 + 측면 딥 바이올렛 패널 + 상단 펄 화이트 컷아웃 슈라우드
+  box(g, PRIME_BLACK, 0.054, 0.026, 0.215, 0, -0.022, -0.255);
+  box(g, PRIME_VIOLET, 0.058, 0.024, 0.205, 0, -0.005, -0.245);
+  // 상단 펄 화이트 프레임(좌/우 빔 + 전/후 브리지로 컷아웃 느낌 연출)
+  box(g, PRIME_WHITE, 0.054, 0.02, 0.056, 0, 0.024, -0.175);
+  box(g, PRIME_WHITE, 0.014, 0.022, 0.16, -0.021, 0.024, -0.28);
+  box(g, PRIME_WHITE, 0.014, 0.022, 0.16, 0.021, 0.024, -0.28);
+  box(g, PRIME_WHITE, 0.054, 0.018, 0.042, 0, 0.024, -0.355);
+  // 컷아웃 안쪽 골드 코어 레일 & 상단 화이트/골드 에지
+  box(g, PRIME_GOLD, 0.022, 0.01, 0.175, 0, 0.026, -0.27);
+  box(g, PRIME_GOLD, 0.058, 0.005, 0.21, 0, 0.012, -0.255);
+  // 전방 사선 골드 노즈 & 하이테크 프론트 사이트
+  box(g, PRIME_GOLD, 0.05, 0.042, 0.016, 0, 0.008, -0.378, 0.42);
+  box(g, PRIME_GOLD, 0.014, 0.032, 0.016, 0, 0.044, -0.372);
+  box(g, PRIME_GLOW, 0.005, 0.014, 0.006, 0, 0.052, -0.372);
+
+  // 브러시드 골드 총열 + 상단 짧은 골드 가스 튜브
+  cylZ(g, PRIME_GOLD, 0.012, 0.013, 0.22, 10, 0, 0.008, -0.475);
+  cylZ(g, PRIME_GOLD, 0.015, 0.014, 0.036, 10, 0, 0.008, -0.578);
+  cylZ(g, PRIME_GOLD, 0.007, 0.007, 0.095, 8, 0, 0.026, -0.425);
+
+  // 펄 화이트·실버 다단 곡선 바나나 탄창 + 골드 바닥판 & 루프
+  const magPart = part(g, 'mag');
+  curvedMag(magPart, PRIME_WHITE, 0, -0.042, -0.095, 0.035, 0.06, 4, 0.042, 0.14, 0.14);
+  box(magPart, PRIME_GOLD, 0.039, 0.013, 0.066, 0, -0.194, -0.158, 0.42);
+  box(magPart, PRIME_GOLD, 0.024, 0.01, 0.018, 0, -0.204, -0.184, 0.42);
+
+  // 스켈레톤 모던 스톡: 상단 무광 블랙 빔 + 하단 골드 삼각 트러스 + 펄 화이트 물결 버트패드
+  box(g, PRIME_BLACK, 0.046, 0.03, 0.215, 0, 0.008, 0.195, -0.04);
+  box(g, PRIME_GOLD, 0.048, 0.006, 0.195, 0, 0.024, 0.19, -0.04);
+  // 하단 골드 오픈 트러스(경사 하단 빔 + 2개 대각 버팀대)
+  box(g, PRIME_GOLD, 0.034, 0.014, 0.19, 0, -0.034, 0.205, 0.26);
+  box(g, PRIME_GOLD, 0.028, 0.042, 0.012, 0, -0.018, 0.185, -0.45);
+  box(g, PRIME_GOLD, 0.028, 0.056, 0.012, 0, -0.026, 0.255, 0.35);
+  // 펄 화이트 물결 버트패드(4단)
+  box(g, PRIME_BLACK, 0.046, 0.088, 0.016, 0, -0.022, 0.302, -0.04);
+  for (let i = 0; i < 4; i++) {
+    box(g, PRIME_WHITE, 0.044, 0.016, 0.013, 0, 0.012 - i * 0.022, 0.314, 0.25);
+  }
+
+  // 무광 블랙 권총 손잡이 + 골드 엣지/베이스 + 딥 바이올렛 방아쇠 + 골드 방아쇠 울
+  gripAndTrigger(g, PRIME_BLACK, 0.05, -0.04);
+  box(g, PRIME_VIOLET, 0.01, 0.026, 0.01, 0, -0.036, 0.004, 0.35);
+  box(g, PRIME_GOLD, 0.02, 0.008, 0.062, 0, -0.052, 0.005);
+  box(g, PRIME_GOLD, 0.039, 0.012, 0.052, 0, -0.128, 0.075, 0.28);
+  box(g, PRIME_GOLD, 0.04, 0.008, 0.048, 0, -0.05, 0.056, 0.28);
+  leftSupportArm(part(g, 'leftArm'), -0.012, -0.044, -0.24);
+  return { muzzleZ: -0.605, muzzleY: 0.008, cycle: 'auto', travel: 0.03 };
+}
+
 /** 랜서: 전술 카빈(피카티니 레일 + 도트 하우징 + 소염기 + 조절식 스톡) */
 function buildLancer(g: THREE.Group): Built {
   // 상/하 리시버 + 매그웰 테
@@ -767,8 +850,9 @@ export function buildViewModel(id: WeaponId, cls: WeaponClass, skin: SkinId = 'd
   const g = new THREE.Group();
   let res: Built;
 
-  if (id === 'viper') res = skin === 'neon_punk' ? buildViperNeonPunk(g) : buildViper(g);
-  else if (id === 'lancer') res = skin === 'milicon' ? buildLancerMilicon(g) : buildLancer(g);
+  if (id === 'viper') {
+    res = skin === 'neon_punk' ? buildViperNeonPunk(g) : skin === 'prime' ? buildViperPrime(g) : buildViper(g);
+  } else if (id === 'lancer') res = skin === 'milicon' ? buildLancerMilicon(g) : buildLancer(g);
   else if (id === 'buzz') res = buildBuzz(g);
   else if (id === 'longshot') res = buildLongshot(g);
   else if (id === 'breacher') res = buildBreacher(g);

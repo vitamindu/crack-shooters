@@ -4,13 +4,13 @@
  */
 import type { WeaponId } from './weapons';
 
-export type SkinId = 'default' | 'neon_punk' | 'void_karambit' | 'milicon';
+export type SkinId = 'default' | 'neon_punk' | 'void_karambit' | 'milicon' | 'prime';
 /** 총성 */
 export type SkinSoundPreset = 'default' | 'funky_cyber' | 'milicon';
 /** 처치음·에이스음 */
 export type SkinKillSound = 'default' | 'neon' | 'milicon';
-export type SkinMuzzleStyle = 'default' | 'neon_punk' | 'milicon';
-export type SkinAdsReticle = 'default' | 'neon_punk' | 'milicon';
+export type SkinMuzzleStyle = 'default' | 'neon_punk' | 'milicon' | 'prime';
+export type SkinAdsReticle = 'default' | 'neon_punk' | 'milicon' | 'prime';
 
 export interface WeaponSkinDef {
   readonly id: SkinId;
@@ -18,7 +18,7 @@ export interface WeaponSkinDef {
   readonly tagline: string;
   /** 적용 가능한 무기 목록 ('all'이면 전체 무기 공통) */
   readonly weapons: 'all' | readonly WeaponId[];
-  readonly killBanner: 'default' | 'neon_punk' | 'milicon';
+  readonly killBanner: 'default' | 'neon_punk' | 'milicon' | 'prime';
   readonly adsReticle: SkinAdsReticle;
   readonly soundPreset: SkinSoundPreset;
   /** 처치음·에이스음(없으면 기본) */
@@ -86,9 +86,22 @@ export const WEAPON_SKINS: Record<SkinId, WeaponSkinDef> = {
     swatch: ['#23272e', '#646e7a', '#d92638'],
     features: ['전용 3D 카모·소음기', 'NVG 킬 배너', 'NVG ADS 조준', '전용 금속 총성', '베이스 처치음·에이스음', '크림슨 스파크 화염·예광'],
   },
+  prime: {
+    id: 'prime',
+    name: '프라임',
+    tagline: '모던 럭셔리 · 매트 블랙·골드·바이올렛 · 펄 화이트 프레임',
+    weapons: ['viper'],
+    killBanner: 'prime',
+    adsReticle: 'prime',
+    soundPreset: 'default',
+    muzzleStyle: 'prime',
+    tracerColor: 0x9b82ff,
+    swatch: ['#1f2228', '#e2b74a', '#7c5cff'],
+    features: ['전용 3D 모던 프레임', '울프 킬 배너(1~5 막대)', '프라임 ADS 조준', '골드·바이올렛 화염·예광'],
+  },
 };
 
-export const SKIN_ORDER: readonly SkinId[] = ['default', 'neon_punk', 'void_karambit', 'milicon'];
+export const SKIN_ORDER: readonly SkinId[] = ['default', 'neon_punk', 'prime', 'void_karambit', 'milicon'];
 
 export type EquippedSkins = Partial<Record<WeaponId, SkinId>>;
 

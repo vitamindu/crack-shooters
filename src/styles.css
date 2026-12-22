@@ -367,6 +367,13 @@ html, body {
   background: #d92638;
   box-shadow: 0 0 7px #d92638, 0 0 4px #26f2ff;
 }
+.scope-overlay[data-reticle='prime'] .scope-holo {
+  filter: drop-shadow(0 0 3px rgb(230 184 76 / 70%)) drop-shadow(0 0 6px rgb(155 130 255 / 55%));
+}
+.scope-overlay[data-reticle='prime'] .scope-dot {
+  background: #a794ff;
+  box-shadow: 0 0 8px #8c70ff, 0 0 4px #e6b84c;
+}
 
 .flash-overlay { position: fixed; inset: 0; pointer-events: none; background: #fff; opacity: 0; }
 
@@ -1359,6 +1366,16 @@ html, body {
 .kill-banner[data-skin="milicon"].head .kb-ring {
   border-color: rgb(251 191 36 / 95%);
   box-shadow: 0 0 20px rgb(38 242 255 / 80%);
+}
+
+.kill-banner[data-skin="prime"] .kb-ring {
+  border-color: rgb(155 130 255 / 92%);
+  box-shadow: 0 0 18px rgb(123 104 255 / 78%);
+}
+
+.kill-banner[data-skin="prime"].head .kb-ring {
+  border-color: rgb(240 194 82 / 95%);
+  box-shadow: 0 0 20px rgb(155 130 255 / 82%);
 }
 
 .kill-banner.pop .kb-icon {

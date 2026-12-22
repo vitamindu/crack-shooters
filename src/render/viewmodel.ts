@@ -56,11 +56,40 @@ function flashTexture(style: SkinMuzzleStyle): THREE.Texture {
   const cached = flashTexCache.get(style);
   if (cached) return cached;
   const c = document.createElement('canvas');
-  const size = style === 'neon_punk' ? 128 : style === 'milicon' ? 96 : 64;
+  const size = style === 'neon_punk' ? 128 : style === 'milicon' || style === 'prime' ? 96 : 64;
   c.width = c.height = size;
   const g = c.getContext('2d')!;
   const half = size / 2;
-  if (style === 'milicon') {
+  if (style === 'prime') {
+    // 프라임: 골드-화이트 코어 + 바이올렛 에너지 4방 레이저 스파크
+    const outer = g.createRadialGradient(half, half, 0, half, half, half);
+    outer.addColorStop(0, 'rgba(255,255,255,1)');
+    outer.addColorStop(0.24, 'rgba(255,226,132,0.95)');
+    outer.addColorStop(0.55, 'rgba(138,112,255,0.72)');
+    outer.addColorStop(1, 'rgba(90,62,210,0)');
+    g.fillStyle = outer;
+    g.fillRect(0, 0, size, size);
+
+    g.save();
+    g.translate(half, half);
+    for (const angle of [0, Math.PI / 2, Math.PI / 4, (Math.PI * 3) / 4]) {
+      const major = angle === 0 || angle === Math.PI / 2;
+      const len = half * (major ? 0.94 : 0.66);
+      const w = major ? 5 : 3.5;
+      g.save();
+      g.rotate(angle);
+      g.fillStyle = major ? 'rgba(255, 224, 128, 0.94)' : 'rgba(166, 146, 255, 0.88)';
+      g.beginPath();
+      g.moveTo(-len, 0);
+      g.lineTo(0, -w);
+      g.lineTo(len, 0);
+      g.lineTo(0, w);
+      g.closePath();
+      g.fill();
+      g.restore();
+    }
+    g.restore();
+  } else if (style === 'milicon') {
     // 소음기용 절제된 크림슨-주황 전술 스파크 화염
     const outer = g.createRadialGradient(half, half, 0, half, half, half);
     outer.addColorStop(0, 'rgba(255,250,235,1)');

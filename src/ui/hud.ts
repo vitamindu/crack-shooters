@@ -43,6 +43,16 @@ export const ADS_RETICLE_SVG: Record<SkinAdsReticle, string> = {
     <line x1="60" y1="14" x2="60" y2="24" stroke="#d92638" stroke-width="2.2"/>
     <line x1="60" y1="96" x2="60" y2="106" stroke="#d92638" stroke-width="2.2"/>
   </svg>`,
+  prime: `<svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" data-reticle="prime" aria-hidden="true">
+    <path d="M36 22 L22 36 L22 84 L36 98" stroke="#e6b84c" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter"/>
+    <path d="M84 22 L98 36 L98 84 L84 98" stroke="#e6b84c" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter"/>
+    <path d="M39 33 A 34 34 0 0 0 39 87" stroke="#9b82ff" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M81 33 A 34 34 0 0 1 81 87" stroke="#9b82ff" stroke-width="1.5" stroke-linecap="round"/>
+    <line x1="11" y1="60" x2="22" y2="60" stroke="#e6b84c" stroke-width="2.2"/>
+    <line x1="98" y1="60" x2="109" y2="60" stroke="#e6b84c" stroke-width="2.2"/>
+    <line x1="60" y1="14" x2="60" y2="24" stroke="#9b82ff" stroke-width="2.0"/>
+    <line x1="60" y1="96" x2="60" y2="106" stroke="#9b82ff" stroke-width="2.0"/>
+  </svg>`,
 };
 
 /** 화면 효과 시간(화면 전용) */

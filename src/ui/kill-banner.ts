@@ -3,7 +3,7 @@
  * 처치 수(1~5+)에 따라 문양의 윙·스파이크·하단 핍이 단계적으로 진화한다.
  */
 
-export type KillBannerSkinId = 'default' | 'neon_punk' | 'milicon';
+export type KillBannerSkinId = 'default' | 'neon_punk' | 'milicon' | 'prime';
 
 export interface KillBannerSkin {
   readonly id: KillBannerSkinId;
@@ -221,6 +221,90 @@ function renderMiliconBanner(tier: number, head: boolean): string {
   </svg>`;
 }
 
+/** 프라임 상단 아크 막대 각도(1~5킬 1:1 누적) */
+const PRIME_BAR_ANGLES: Record<number, readonly number[]> = {
+  1: [0],
+  2: [-24, 24],
+  3: [-40, 0, 40],
+  4: [-51, -17, 17, 51],
+  5: [-60, -30, 0, 30, 60],
+};
+
+/** 프라임 스킨: 원형 실버 링 + 기하학 로우폴리 울프 엠블럼(바이올렛 발광 눈) + 상단 1~5 발광 아크 막대 */
+function renderPrimeBanner(tier: number, head: boolean): string {
+  const t = clampKillTier(tier);
+  const fxCount = outerEffectCount(t);
+  const angles = PRIME_BAR_ANGLES[fxCount] ?? PRIME_BAR_ANGLES[5]!;
+  const violet = '#7b68ff';
+  const violetGlow = 'rgba(123, 104, 255, 0.72)';
+  const gold = '#f0c252';
+  const eyeColor = head ? gold : violet;
+
+  // 킬 수와 1:1 일치하는 상단 외곽 발광 아크 막대(1킬=1개 → 5킬=5개)
+  const bars: string[] = [];
+  for (let i = 0; i < fxCount; i++) {
+    const deg = angles[i]!;
+    const isAceCenter = t >= 5 && deg === 0;
+    const glow = isAceCenter || head ? 'rgba(240, 194, 82, 0.82)' : violetGlow;
+    const core = isAceCenter ? '#fff4cc' : '#ffffff';
+    bars.push(
+      `<g class="kb-fx" transform="rotate(${deg} 80 70)">`
+      + `<path d="M68 25 Q80 21.5 92 25 L89.5 31.5 Q80 28.8 70.5 31.5 Z" fill="${glow}" stroke="${glow}" stroke-width="4.5" stroke-linejoin="round" opacity="0.55"/>`
+      + `<path d="M69 25.6 Q80 22.4 91 25.6 L89 31 Q80 28.6 71 31 Z" fill="${core}" stroke="${isAceCenter ? gold : '#d8d4ff'}" stroke-width="0.9" stroke-linejoin="round"/>`
+      + `</g>`,
+    );
+  }
+
+  const halo5 = t >= 5
+    ? `<circle cx="80" cy="70" r="39" fill="none" stroke="${gold}" stroke-width="1.5" stroke-dasharray="6 5" opacity="0.9"/>`
+    : '';
+
+  // 하단 1~5개 모던 바 핍
+  const pips: string[] = [];
+  const startX = 80 - ((5 - 1) * 14) / 2;
+  for (let i = 0; i < 5; i++) {
+    const px = startX + i * 14;
+    const on = i < t;
+    const fill = head ? gold : i === 4 ? gold : violet;
+    pips.push(
+      `<rect x="${px - 4.5}" y="114.5" width="9" height="4.5" rx="1.2" `
+      + `fill="${on ? fill : 'rgba(226,232,240,0.22)'}" stroke="${on ? '#ffffff' : 'none'}" stroke-width="0.8"/>`,
+    );
+  }
+
+  return `<svg viewBox="0 0 160 130" fill="none" xmlns="http://www.w3.org/2000/svg" data-fx-count="${fxCount}" data-skin="prime" aria-hidden="true">
+    <g class="kb-burst">${bars.join('')}</g>
+    ${halo5}
+    <!-- 외곽 실버 링 -->
+    <circle cx="80" cy="70" r="33" fill="rgba(16, 19, 27, 0.9)" stroke="rgba(226, 232, 240, 0.32)" stroke-width="4.5"/>
+    <circle cx="80" cy="70" r="31.5" fill="none" stroke="${t >= 5 ? gold : '#d8dee8'}" stroke-width="2.2"/>
+    <!-- 기하학 로우폴리 울프(늑대) 엠블럼: 외곽 실루엣 -->
+    <polygon points="80,52 67,43 60,57 54,68 62,77 67,85 80,95 93,85 98,77 106,68 100,57 93,43" fill="#68707c"/>
+    <!-- 좌/우 2톤 얼굴 면 분할 -->
+    <polygon points="80,54 68,47 64,60 58,69 68,75 80,92" fill="#c7ced8"/>
+    <polygon points="80,54 92,47 96,60 102,69 92,75 80,92" fill="#9ea6b3"/>
+    <!-- 이마 중앙 하이라이트 & 콧등 -->
+    <polygon points="80,53 72,62 80,74 88,62" fill="#dce2ea"/>
+    <polygon points="80,53 88,62 80,74" fill="#b7c0cc"/>
+    <!-- 뾰족한 양 귀 내부 -->
+    <polygon points="69,50 65,59 73,57" fill="#525a66"/>
+    <polygon points="91,50 95,59 87,57" fill="#464d58"/>
+    <!-- 양 볼 하단 음영 -->
+    <polygon points="56,69 68,74 66,82" fill="#5c6470"/>
+    <polygon points="104,69 92,74 94,82" fill="#4f5662"/>
+    <!-- 날카로운 바이올렛 발광 눈 -->
+    <polygon points="67,65 76,68 74,73 66,70" fill="${eyeColor}"/>
+    <polygon points="93,65 84,68 86,73 94,70" fill="${eyeColor}"/>
+    <polygon points="69,67 74,69 73,71.2 68.5,69.5" fill="#ffffff"/>
+    <polygon points="91,67 86,69 87,71.2 91.5,69.5" fill="#ffffff"/>
+    <!-- 코 & 송곳니 턱선 -->
+    <polygon points="75.5,76 84.5,76 82.5,80.5 77.5,80.5" fill="#4b525e"/>
+    <polygon points="73,82 87,82 84,89 80,91.5 76,89" fill="#eef2f8"/>
+    <polygon points="76,83 84,83 82.5,87.5 77.5,87.5" fill="#a8b0bd"/>
+    ${pips.join('')}
+  </svg>`;
+}
+
 export const KILL_BANNER_SKINS: Record<KillBannerSkinId, KillBannerSkin> = {
   default: {
     id: 'default',
@@ -236,6 +320,11 @@ export const KILL_BANNER_SKINS: Record<KillBannerSkinId, KillBannerSkin> = {
     id: 'milicon',
     name: '밀리콘',
     renderSvg: renderMiliconBanner,
+  },
+  prime: {
+    id: 'prime',
+    name: '프라임',
+    renderSvg: renderPrimeBanner,
   },
 };
 
