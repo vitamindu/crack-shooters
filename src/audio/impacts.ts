@@ -1,13 +1,20 @@
 /**
  * 맞고 터지고 밟는 소리(L1): 명중·칼·수류탄·발소리. 총성처럼 미리 구워 재생한다.
  * 또렷한 음('띵')도, 길게 긁는 소리도 넣지 않는다(사용자 의견).
+ * 예외는 머리 명중 하나: 사용자가 '프라이팬에 총알이 튕기는 팅'을 골랐다.
  */
 import { createRng } from '../game/rng';
 import { contact, finish, noiseInto, resonate } from './dsp';
 
 export type ImpactKind = 'body' | 'head' | 'swing' | 'stab' | 'explosion' | 'step';
 
-const LENGTH: Record<ImpactKind, number> = { body: 0.2, head: 0.26, swing: 0.26, stab: 0.26, explosion: 2.6, step: 0.2 };
+const LENGTH: Record<ImpactKind, number> = { body: 0.2, head: 0.75, swing: 0.26, stab: 0.26, explosion: 2.6, step: 0.2 };
+
+/** 프라이팬: 바탕 높이(Hz)와 [배율, 세기, 남는 시간(초)]. 배율이 정수가 아니라서 종·악기가 아닌 쇠판으로 들린다 */
+const PAN_HZ = 610;
+const PAN_MODES = [
+  [1, 0.65, 0.12], [1.73, 1, 0.15], [2.41, 0.9, 0.13], [3.37, 0.6, 0.09], [4.58, 0.4, 0.06], [6.13, 0.25, 0.035], [7.9, 0.15, 0.02],
+] as const;
 
 export function renderImpact(kind: ImpactKind, rate: number, seed: number): Float32Array<ArrayBuffer> {
   const rng = createRng(seed);
@@ -33,14 +40,22 @@ export function renderImpact(kind: ImpactKind, rate: number, seed: number): Floa
       finish(out, rate, 1.8, 0.03);
       break;
     case 'head':
-      // '딱!': 헬멧이 깨지는 날카로운 파열 + 짧게 죽는 껍데기 울림
-      contact(hitForce, rng, rate, 0, 3);
-      contact(hitForce, rng, rate, rng.range(0.0015, 0.0025), 1.6);
-      contact(hitForce, rng, rate, rng.range(0.006, 0.009), 0.7);
-      noiseInto(out, rng, rate, 0, 0.03, 2200, 9000, (t) => 1.5 * fall(0.004, 0.0002)(t));
-      hard(16, 1300, 6200, 0.01, 9);
-      noiseInto(out, rng, rate, 0, 0.09, 150, 900, (t) => 2.6 * fall(0.016, 0.001)(t));
-      finish(out, rate, 2, 0.03);
+      // '팅!': 총알이 무쇠 프라이팬을 때리고 튕겨 나간다. 날카로운 타격 → 배음이 어긋난 쇠판 울림
+      // 판의 각 울림은 거의 같은 높이 둘이 겹쳐 '이잉' 하고 떨리며, 높을수록 먼저 죽는다
+      for (const [ratio, level, tau] of PAN_MODES) {
+        const hz = PAN_HZ * ratio * vary ** 0.4;
+        for (const [detune, share] of [[1, 0.65], [1 + rng.range(0.002, 0.005), 0.35]] as const) {
+          const w = (2 * Math.PI * hz * detune) / rate;
+          const ph = rng.next() * 2 * Math.PI;
+          for (let i = 0; i < n; i++) {
+            const t = i / rate;
+            out[i] = out[i]! + Math.sin(w * i + ph) * level * share * Math.min(1, t / 0.0004) * Math.exp(-t / tau);
+          }
+        }
+      }
+      noiseInto(out, rng, rate, 0, 0.03, 1200, 4500, (t) => 3.5 * fall(0.0035, 0.0002)(t));
+      noiseInto(out, rng, rate, 0, 0.06, 200, 1100, (t) => 5 * fall(0.01, 0.0005)(t));
+      finish(out, rate, 1.6, 0.08);
       break;
     case 'swing': {
       // '휙': 칼날이 공기를 가르며 다가왔다 지나감(가운데서 가장 밝고 세다)

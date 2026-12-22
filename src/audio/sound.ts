@@ -393,7 +393,7 @@ export class SoundEngine {
 
   /**
    * 피격·처치음:
-   * - 명중: 머리 '딱', 몸 '퍽', 칼은 '푹'
+   * - 명중: 머리 '팅'(프라이팬), 몸 '퍽', 칼은 '푹'
    * - 처치(killed): 든 무기 스킨의 처치음. 1~5킬마다 음이 오른다(에이스는 ace()가 이어받는다)
    */
   hit(head: boolean, killed: boolean, streak = 1, killSound: SkinKillSound = 'default', melee = false): void {
