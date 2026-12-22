@@ -380,7 +380,7 @@ function buildViperPrime(g: THREE.Group): Built {
   box(g, PRIME_GOLD, 0.02, 0.008, 0.062, 0, -0.052, 0.005);
   box(g, PRIME_GOLD, 0.039, 0.012, 0.052, 0, -0.128, 0.075, 0.28);
   box(g, PRIME_GOLD, 0.04, 0.008, 0.048, 0, -0.05, 0.056, 0.28);
-  leftSupportArm(part(g, 'leftArm'), -0.012, -0.044, -0.24);
+  supportHand(part(g, 'leftArm'), -0.012, -0.044, -0.24);
   return { muzzleZ: -0.605, muzzleY: 0.008, cycle: 'auto', travel: 0.03 };
 }
 
