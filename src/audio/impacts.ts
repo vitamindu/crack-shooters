@@ -11,7 +11,7 @@ export type ImpactKind = 'body' | 'head' | 'swing' | 'stab' | 'explosion' | 'ste
 const LENGTH: Record<ImpactKind, number> = { body: 0.2, head: 0.75, swing: 0.26, stab: 0.26, explosion: 2.6, step: 0.2 };
 
 /** 프라이팬: 바탕 높이(Hz)와 [배율, 세기, 남는 시간(초)]. 배율이 정수가 아니라서 종·악기가 아닌 쇠판으로 들린다 */
-const PAN_HZ = 490;
+const PAN_HZ = 390;
 const PAN_MODES = [
   [1, 0.75, 0.12], [1.73, 1, 0.145], [2.41, 0.8, 0.12], [3.37, 0.5, 0.08], [4.58, 0.32, 0.055], [6.13, 0.2, 0.035], [7.9, 0.12, 0.02],
 ] as const;
