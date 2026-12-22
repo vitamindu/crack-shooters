@@ -632,7 +632,7 @@ function tick(dt: number): void {
   let events: MatchEvent[];
   if (net) {
     events = net.tick({ ...inp, ...items, bombHeld: controls.isHeld('bomb') }, dt);
-    netClient.sendInputs(net.takeOutbox());
+    netClient.sendInputs(net.takeOutbox(2));
     events.push(...net.takeEvents());
     net.interpolate(performance.now() / 1000);
   } else {
@@ -1069,12 +1069,17 @@ function frame(now: number): void {
   const pitch = p.alive || spectating ? controls.pitch : p.pitch;
   const lift = spectate * spectate * (3 - 2 * spectate);
   const allyPose = ally ? poses.get(ally.id) : undefined;
+  // 온라인: 서버가 내 위치를 고친 만큼을 화면에서 부드럽게 녹인다(v0.10.2)
+  const corr = net ? net.correction(elapsed) : null;
+  const cx = corr && p.alive ? corr.x : 0;
+  const cy = corr && p.alive ? corr.y : 0;
+  const cz = corr && p.alive ? corr.z : 0;
   const cam: CameraPose = ally && allyPose
     ? { x: allyPose.x, y: allyPose.y + eyeHeight(ally.p), z: allyPose.z, yaw: ally.p.yaw, pitch: ally.p.pitch }
     : {
-      x: prev.x + (p.x - prev.x) * a + Math.sin(yaw) * 2.5 * lift,
-      y: prev.y + (p.y - prev.y) * a + shownEye + stepSmoother.offset + 4 * lift,
-      z: prev.z + (p.z - prev.z) * a + Math.cos(yaw) * 2.5 * lift,
+      x: prev.x + (p.x - prev.x) * a + cx + Math.sin(yaw) * 2.5 * lift,
+      y: prev.y + (p.y - prev.y) * a + cy + shownEye + stepSmoother.offset + 4 * lift,
+      z: prev.z + (p.z - prev.z) * a + cz + Math.cos(yaw) * 2.5 * lift,
       yaw: yaw + shownKickYaw,
       pitch: pitch + shownKickPitch,
     };
@@ -1156,6 +1161,8 @@ function frame(now: number): void {
   controls.buttons.fire.classList.toggle('throw-mode', l.throwReady);
   controls.buttons.fire2.classList.toggle('throw-mode', l.throwReady);
   slotBar.setVisible(p.alive);
+  // 데스매치는 투척물을 못 쓴다(v0.10.2)
+  slotBar.setThrowsShown(mode !== 'tdm');
   slotBar.update(l);
   controls.buttons.scope.classList.toggle('on', scoped);
 

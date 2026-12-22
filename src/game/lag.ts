@@ -6,9 +6,9 @@ import type { Body } from './dummies';
 
 export const LAG_COMP = {
   /** 가장 멀리 되돌리는 시간(초, J4-2) */
-  max: 0.2,
+  max: 0.25,
   /** 기록을 남기는 시간(초, J4-4) */
-  keep: 0.25,
+  keep: 0.3,
 } as const;
 
 export interface LagFrame {

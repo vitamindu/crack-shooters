@@ -203,14 +203,17 @@ function emptyBomb(): BombState {
   };
 }
 
-/** 기본 무기(스파크 + 칼). 폭파 모드는 투척물을 사야 하므로 0개(§E-2 E2-7) */
-function defaultLoadout(mode: MatchMode = 'tdm'): Loadout {
+/** 투척물 없음 */
+const NO_THROWABLES = { grenade: 0, smoke: 0, flash: 0 } as const;
+
+/** 기본 무기(스파크 + 칼). 투척물은 0개: 폭파는 사야 하고(§E-2 E2-7), 데스매치는 못 쓴다(v0.10.2) */
+function defaultLoadout(_mode: MatchMode = 'tdm'): Loadout {
   const l = createLoadout(null, 'spark', false);
-  if (mode === 'bomb') l.throwables = { grenade: 0, smoke: 0, flash: 0 };
+  l.throwables = { ...NO_THROWABLES };
   return l;
 }
 
-/** 라운드 사이·부활: 탄을 가득 채운다. 데스매치는 투척물도 다시 준다(D2-11, 폭파는 산 것을 가진다) */
+/** 라운드 사이·부활: 탄을 가득 채운다. 데스매치는 투척물을 없앤다(v0.10.2, 폭파는 산 것을 가진다) */
 function refill(l: Loadout, mode: MatchMode = 'tdm'): void {
   for (const w of [l.primary, l.secondary, l.melee]) {
     if (!w) continue;
@@ -225,7 +228,7 @@ function refill(l: Loadout, mode: MatchMode = 'tdm'): void {
     w.kickPitch = 0;
     w.kickYaw = 0;
   }
-  if (mode === 'tdm') l.throwables = defaultLoadout().throwables;
+  if (mode === 'tdm') l.throwables = { ...NO_THROWABLES };
   l.throwArmed = false;
   l.throwReady = false;
   l.throwCooldown = 0;
@@ -1078,7 +1081,7 @@ function stepTdm(layout: MatchLayout, st: MatchState, all: Fighter[], dt: number
         tdmSpawn(st.player, true);
         st.seenAlive = true;
         st.playerKilledBy = null;
-        refill(st.loadout);
+        refill(st.loadout, 'tdm');
         st.flashLeft = 0;
         out.push({ type: 'respawn' });
       }

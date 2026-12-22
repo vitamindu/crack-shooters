@@ -23,6 +23,7 @@ export class SlotBar {
   private readonly throws: Record<ThrowableId, Cell>;
   private pendingSlot: WeaponSlot | null = null;
   private pendingThrow: ThrowableId | null = null;
+  private throwsShown = true;
 
   constructor(hud: HTMLElement) {
     const b = SLOT_BAR;
@@ -71,6 +72,17 @@ export class SlotBar {
     const t = this.pendingThrow;
     this.pendingThrow = null;
     return t;
+  }
+
+  /** 투척물 칸 보이기(데스매치는 투척물이 없어 숨기고, 무기 칸만 가운데에 둔다) */
+  setThrowsShown(show: boolean): void {
+    if (show === this.throwsShown) return;
+    this.throwsShown = show;
+    const b = SLOT_BAR;
+    for (const t of THROWABLE_ORDER) this.throws[t].el.classList.toggle('hidden', !show);
+    const width = show ? 3 * b.weaponW + 3 * b.throwW + 4 * b.gap + b.groupGap : 3 * b.weaponW + 2 * b.gap;
+    this.root.style.left = `${b.centerX - width / 2}px`;
+    if (!show) this.pendingThrow = null;
   }
 
   setVisible(visible: boolean): void {

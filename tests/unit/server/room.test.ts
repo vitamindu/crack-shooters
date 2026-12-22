@@ -62,6 +62,25 @@ describe('서버 경기 방(§J-3)', () => {
     expect(b.p.gait).not.toBe('idle');
   });
 
+  it('입력이 늦게 오면 그동안 메운 틱 수만큼 건너뛰고, 건너뛴 입력의 점프는 살린다(v0.10.2)', () => {
+    const { r, last } = room(1);
+    r.input('a0', [encodeInput(1, idle({ moveY: 1 }))]);
+    r.step();
+    // 3틱 동안 입력이 안 온다(서버는 지난 입력으로 메운다)
+    r.step();
+    r.step();
+    r.step();
+    const b = r.st.bots[0]!;
+    expect(b.p.grounded).toBe(true);
+    // 늦게 온 2~4번은 이미 메웠으니 건너뛰고, 5번부터 처리한다
+    r.input('a0', [2, 3, 4, 5, 6].map((s) => encodeInput(s, idle({ moveY: 1, jump: s === 3 }))));
+    r.step();
+    r.step();
+    expect(last('a0').ack).toBe(6);
+    // 건너뛴 3번의 점프는 다음 틱에 했다
+    expect(b.p.grounded).toBe(false);
+  });
+
   it('입력 큐가 길면 오래된 것을 버린다', () => {
     const { r, last } = room(1);
     const wires = [];

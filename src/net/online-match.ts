@@ -26,7 +26,10 @@ import { encodeInput, type MatchStartInfo, type NetInput, type SnapFighter, type
 import type { FighterStats } from '../game/stats';
 
 /** 다른 사람을 몇 초 늦게 그리나(스냅샷 30Hz 기준 3장) */
-export const INTERP_DELAY = 0.1;
+/** 다른 사람을 이만큼 늦게 그린다(초). 와이파이에서 스냅샷이 몰려 와도 끊기지 않게 30Hz 스냅샷 4~5개 여유(v0.10.2: 0.1 → 0.15) */
+export const INTERP_DELAY = 0.15;
+/** 내 위치 보정을 화면에서 녹이는 시간(초). 이보다 멀리(m) 어긋나면 바로 옮긴다(부활·순간이동) */
+export const CORRECTION = { smooth: 0.12, snap: 2 } as const;
 const BUFFER = 20;
 const DEATH_CAUSES: readonly string[] = ['fall', 'grenade', 'bomb', 'shot', 'left'];
 
@@ -131,8 +134,21 @@ export class NetMatch {
     return this.predict(inp, dt, true);
   }
 
-  /** 보낼 입력(틱마다 비운다) */
-  takeOutbox(): WireInput[] {
+  /** 화면에만 더하는 내 위치 보정 남은 값(서버가 고친 만큼을 부드럽게 녹인다) */
+  private corr = { x: 0, y: 0, z: 0 };
+
+  /** 화면용 보정 값: dt만큼 줄인 뒤 돌려준다(카메라 위치에 더한다) */
+  correction(dt: number): { x: number; y: number; z: number } {
+    const k = Math.exp(-dt / CORRECTION.smooth);
+    this.corr.x *= k;
+    this.corr.y *= k;
+    this.corr.z *= k;
+    return this.corr;
+  }
+
+  /** 보낼 입력. min개가 모이기 전에는 비운다(2틱씩 묶어 보내 패킷 수를 반으로) */
+  takeOutbox(min = 1): WireInput[] {
+    if (this.outbox.length < min) return [];
     const o = this.outbox;
     this.outbox = [];
     return o;
@@ -212,6 +228,7 @@ export class NetMatch {
     st.time = s.time;
 
     // 내 상태: 서버 값 + 아직 처리 안 된 입력 다시 돌리기
+    const before = { x: st.player.x, y: st.player.y, z: st.player.z, alive: st.player.alive };
     st.player = clone(s.me.p);
     st.loadout = clone(s.me.l);
     st.flashLeft = s.me.flashLeft;
@@ -222,6 +239,16 @@ export class NetMatch {
     this.synced = true;
     this.pending = this.pending.filter((x) => x.seq > s.ack);
     for (const x of this.pending) this.predict(x.input, 1 / SIM.tickRate, false);
+    // 서버가 고친 만큼은 화면에서 천천히 녹인다(작은 어긋남에 시점이 툭 튀지 않게)
+    const p = st.player;
+    const dx = before.x - p.x;
+    const dy = before.y - p.y;
+    const dz = before.z - p.z;
+    if (before.alive && p.alive && Math.hypot(dx, dy, dz) < CORRECTION.snap) {
+      this.corr.x += dx;
+      this.corr.y += dy;
+      this.corr.z += dz;
+    } else this.corr = { x: 0, y: 0, z: 0 };
 
     // 다른 사람
     const alive = new Set(g.alive.map((id) => this.id(id)));
@@ -245,8 +272,11 @@ export class NetMatch {
     }
     this.buffer.push({ time: s.time, fighters });
     if (this.buffer.length > BUFFER) this.buffer.shift();
+    // 서버 시각 맞추기: 일찍 온 스냅샷 쪽으로는 빨리, 늦게 온 것(전파가 잠깐 막힘) 쪽으로는 아주 천천히 따라간다
+    // (늦은 한두 개에 화면 시각이 끌려가면 다른 사람이 멈췄다 빨라졌다 한다)
     const target = s.time - nowSec;
-    this.offset = this.offset === null || Math.abs(target - this.offset) > 1 ? target : this.offset + (target - this.offset) * 0.1;
+    if (this.offset === null || Math.abs(target - this.offset) > 1) this.offset = target;
+    else this.offset += (target - this.offset) * (target > this.offset ? 0.25 : 0.02);
 
     for (const e of s.events) this.serverEvents.push(...this.translate(e, wasAlive));
   }

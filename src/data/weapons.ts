@@ -85,8 +85,9 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   viper: {
     id: 'viper', name: '바이퍼', slot: 'primary', cls: 'rifle', mode: 'auto',
     damage: 38, pellets: 1, rpm: 550, magSize: 25, reserve: 75, reloadTime: 1.7, reloadPerShell: false,
-    rangeMul: 0.98, range: 200, spread: 0.2, spreadPerShot: 0.1, spreadMax: 1.8,
-    recoil: { pitchPerShot: 0.7, climbShots: 7, yawSway: 1.6, swayPeriod: 8 },
+    // v0.10.2 버프: 반동·퍼짐 20% 줄임(0.7→0.56°/발, 흔들림 1.6→1.3, 퍼짐 +0.1→0.08/발·최대 1.8→1.45)
+    rangeMul: 0.98, range: 200, spread: 0.2, spreadPerShot: 0.08, spreadMax: 1.45,
+    recoil: { pitchPerShot: 0.56, climbShots: 7, yawSway: 1.3, swayPeriod: 8 },
     equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.14, scopeSize: 0.24, scopeStyle: 'full',
   },
   buzz: {

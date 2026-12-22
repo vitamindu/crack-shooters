@@ -23,8 +23,13 @@ export const NET = {
   tickRate: SIM.tickRate,
   /** 몇 틱마다 스냅샷을 보내나(60/2 = 30Hz, J3) */
   snapEvery: 2,
-  /** 입력 큐가 이보다 길면 오래된 것을 버린다(지연이 쌓이지 않게) */
-  maxQueue: 8,
+  /** 입력 큐가 이보다 길면 오래된 것을 버린다(지연이 쌓이지 않게). 전파가 잠깐 몰려 와도 버리지 않을 만큼(약 0.2초) */
+  maxQueue: 12,
+  /**
+   * 입력이 늦어 빈 틱을 지난 입력으로 메운 횟수의 상한. 메운 만큼 나중에 온 입력을 건너뛴다
+   * (같은 움직임을 두 번 하지 않게: 이게 없으면 늦게 온 입력이 한꺼번에 더해져 서버 위치가 앞서 나가고, 화면이 뒤로 튄다)
+   */
+  maxDebt: 15,
   /** 경기가 끝나고 방을 닫기까지(초) */
   closeAfter: 8,
 } as const;
@@ -40,6 +45,10 @@ interface Player extends RoomMember {
   queue: { seq: number; input: NetInput }[];
   last: NetInput;
   ack: number;
+  /** 빈 틱을 지난 입력으로 메운 횟수(그만큼 늦게 온 입력을 건너뛴다) */
+  debt: number;
+  /** 건너뛴 입력의 한 번짜리 동작(다음에 처리할 입력에 더한다) */
+  carry: NetInput | null;
   events: MatchEvent[];
   connected: boolean;
 }
@@ -103,7 +112,7 @@ export class MatchRoom {
     ordered.forEach((m, i) => {
       const id = i + 1;
       const b = this.bot(id)!;
-      this.players.set(m.key, { ...m, id, queue: [], last: idle(b.p.yaw, 0), ack: -1, events: [], connected: true });
+      this.players.set(m.key, { ...m, id, queue: [], last: idle(b.p.yaw, 0), ack: -1, debt: 0, carry: null, events: [], connected: true });
     });
   }
 
@@ -152,6 +161,14 @@ export class MatchRoom {
       p.queue.push(d);
     }
     p.queue.sort((a, b) => a.seq - b.seq);
+    // 늦게 온 입력: 그 틱은 이미 지난 입력으로 메웠으니 건너뛴다(누름 같은 한 번짜리 동작과 마지막 상태는 살린다)
+    while (p.debt > 0 && p.queue.length > 0) {
+      const skip = p.queue.shift()!;
+      p.debt--;
+      p.ack = skip.seq;
+      p.last = skip.input;
+      p.carry = p.carry ? mergeOnce(skip.input, p.carry) : skip.input;
+    }
     while (p.queue.length > NET.maxQueue) {
       const drop = p.queue.shift()!;
       p.queue[0]!.input = mergeOnce(p.queue[0]!.input, drop.input);
@@ -203,7 +220,15 @@ export class MatchRoom {
         inp = next.input;
         p.ack = next.seq;
         p.last = inp;
-      } else inp = held(p.last);
+      } else {
+        // 입력이 아직 안 왔다: 지난 입력을 이어 쓰고, 나중에 그 틱 몫의 입력을 건너뛴다
+        inp = held(p.last);
+        p.debt = Math.min(NET.maxDebt, p.debt + 1);
+      }
+      if (p.carry) {
+        inp = mergeOnce(inp, p.carry);
+        p.carry = null;
+      }
       const b = this.bot(p.id);
       // 무기 선택 창(구매 단계·데스매치, D2-11)
       if (inp.pick && b && b.p.alive && canChooseWeapon(this.st)) giveWeapon(b.loadout, inp.pick);

@@ -317,6 +317,22 @@ describe('팀 데스매치 (D2-13)', () => {
     expect(st.player.invulnerable).toBe(0);
   });
 
+  it('투척물을 못 쓴다: 나·봇 모두 0개, 부활해도 0개, 던지기를 눌러도 아무것도 안 나간다(v0.10.2)', () => {
+    const st = createMatch(MAP, 'tdm', 'attack', 1, STILL);
+    const none = { grenade: 0, smoke: 0, flash: 0 };
+    expect(st.loadout.throwables).toEqual(none);
+    expect(st.bots.every((b) => JSON.stringify(b.loadout.throwables) === JSON.stringify(none))).toBe(true);
+    run(st, 0.5, { selectThrow: 'grenade', throwHeld: true });
+    run(st, 0.2);
+    expect(st.projectiles).toHaveLength(0);
+    damagePlayer(st.player, 1000, 'fall');
+    killTeam(st, 'them');
+    run(st, TDM.respawnDelay + 0.1);
+    expect(st.player.alive).toBe(true);
+    expect(st.loadout.throwables).toEqual(none);
+    expect(st.bots.every((b) => JSON.stringify(b.loadout.throwables) === JSON.stringify(none))).toBe(true);
+  });
+
   it('시작부터 방어구 50(시작은 무적 없음)', () => {
     const st = createMatch(MAP, 'tdm', 'attack', 1, STILL);
     expect(st.player.armor).toBe(TDM.armor);

@@ -1,0 +1,65 @@
+/** 온라인 경기 클라이언트(NetMatch): 위치 보정을 화면에서 녹이기, 입력 묶어 보내기(v0.10.2) */
+import { describe, expect, it } from 'vitest';
+import { MatchRoom } from '../../../server/src/room';
+import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
+import { matchWorlds } from '../../../src/game/match';
+import { CORRECTION, NetMatch } from '../../../src/net/online-match';
+import type { MatchStartInfo, NetInput, ServerMsg, Snapshot } from '../../../src/net/protocol';
+
+function idle(): Omit<NetInput, 'pick'> {
+  return {
+    moveX: 0, moveY: 0, yaw: 0, pitch: 0, jump: false, crouch: false, fire: false, reload: false, switchWeapon: false,
+    selectSlot: null, scope: false, throwHeld: false, selectThrow: null, bombHeld: false,
+    buy: null, sell: null, drop: false, dropBomb: false, pickup: false,
+  };
+}
+
+function setup() {
+  const inbox: ServerMsg[] = [];
+  const r = new MatchRoom('tdm', [{ key: 'a', name: '나', team: 'us' }, { key: 'b', name: '너', team: 'them' }], 3, (k, m) => {
+    if (k === 'a') inbox.push(m);
+  }, TWINROOF_MAP, () => undefined);
+  r.start();
+  const start = inbox.find((m) => m.t === 'start') as { t: 'start'; m: MatchStartInfo };
+  const net = new NetMatch(TWINROOF_MAP, matchWorlds(TWINROOF_MAP), start.m);
+  const lastSnap = (): Snapshot => (inbox.filter((m) => m.t === 'snap').at(-1) as { t: 'snap'; s: Snapshot }).s;
+  return { r, net, lastSnap };
+}
+
+describe('NetMatch', () => {
+  it('서버가 내 위치를 조금 고치면 화면 보정 값으로 받아 천천히 0으로 녹인다', () => {
+    const { r, net, lastSnap } = setup();
+    r.step();
+    r.step();
+    net.applySnap(lastSnap(), 0);
+    // 예측이 서버보다 0.5m 앞서 있었다고 치자
+    net.st.player.x += 0.5;
+    r.step();
+    r.step();
+    net.applySnap(lastSnap(), 0.033);
+    const c = net.correction(0);
+    expect(c.x).toBeCloseTo(0.5, 2);
+    const later = net.correction(CORRECTION.smooth * 5);
+    expect(Math.abs(later.x)).toBeLessThan(0.01);
+  });
+
+  it('멀리 어긋나면(순간이동·부활) 보정 없이 바로 옮긴다', () => {
+    const { r, net, lastSnap } = setup();
+    r.step();
+    r.step();
+    net.applySnap(lastSnap(), 0);
+    net.st.player.x += CORRECTION.snap + 1;
+    r.step();
+    r.step();
+    net.applySnap(lastSnap(), 0.033);
+    expect(net.correction(0).x).toBe(0);
+  });
+
+  it('입력은 2틱씩 묶어서 보낸다', () => {
+    const { net } = setup();
+    net.tick(idle());
+    expect(net.takeOutbox(2)).toHaveLength(0);
+    net.tick(idle());
+    expect(net.takeOutbox(2)).toHaveLength(2);
+  });
+});
