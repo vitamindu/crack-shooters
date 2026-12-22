@@ -14,11 +14,11 @@ const canvas = document.createElement('canvas');
 document.body.appendChild(canvas);
 
 /**
- * 꺼내기 연출(v3, 사용자 요청: 한 바퀴 돌리고 반대로 한 바퀴): 손이 손목을 젖히며 올라오고(0~0.28초),
- * 칼이 집게손가락(고리)을 축으로 앞으로 한 바퀴 돌아 멈칫한 뒤 반대로 한 바퀴 돌아온다(0.05~0.7초).
- * 끝에 손가락을 쥐며 낚아채면 살짝 더 넘어갔다 돌아온다(0.7~0.9초)
+ * 꺼내기 연출(v4, 사용자 요청: 시계 방향으로만): 손이 손목을 젖히며 올라오고(0~0.28초),
+ * 칼이 집게손가락(고리)을 축으로 화면에서 보아 시계 방향으로 한 바퀴 돈다(처음 빠르고 점점 느려짐, 0.05~0.6초).
+ * 끝에 손가락을 쥐며 낚아채면 살짝 더 넘어갔다 돌아온다(0.6~0.8초)
  */
-export const DRAW = { rise: 0.28, spinStart: 0.05, spinEnd: 0.7, settle: 0.2 };
+export const DRAW = { rise: 0.28, spinStart: 0.05, spinEnd: 0.6, settle: 0.2 };
 
 const easeOut = (u: number) => 1 - Math.pow(1 - clamp(u), 3);
 const clamp = (u: number) => Math.min(1, Math.max(0, u));
@@ -49,15 +49,14 @@ function pose(t: number): void {
   // 낚아채기: 끝난 뒤 짧게 눌렸다 돌아온다
   const ct = tt - DRAW.spinEnd;
   const catchK = ct > 0 ? Math.sin(Math.min(1, ct / DRAW.settle) * Math.PI) * Math.exp(-ct / 0.12) : 0;
-  // 앞으로 한 바퀴 → 반대로 한 바퀴: 각도 = 2π·sin(π·u). 처음·끝이 빠르고 가운데(한 바퀴 돈 곳)에서 멈칫
+  // 시계 방향 한 바퀴(고리 축 +X가 화면 안쪽을 보므로 +회전이 시계 방향), 갈수록 느려진다
   const su = clamp((tt - DRAW.spinStart) / (DRAW.spinEnd - DRAW.spinStart));
   const spinning = su > 0 && su < 1;
-  const turn = spinning ? Math.sin(Math.PI * su) : 0;
-  // 손목은 칼이 도는 방향으로 튕긴다(앞으로 돌 때 위로, 되돌릴 때 아래로)
-  const flick = spinning ? Math.cos(Math.PI * su) * Math.sin(Math.PI * su) * 0.12 : 0;
+  // 손목은 처음에 한 번 튕겨 칼을 던지고 돌아온다
+  const flick = spinning ? Math.sin(Math.PI * Math.min(1, su * 2)) * 0.1 : 0;
   holder.position.set(0.17 + down * 0.08, -0.12 - down * 0.28 - catchK * 0.012, -0.55 + down * 0.05);
   holder.rotation.set(-down * 0.7 + flick - catchK * 0.06, 0.06 - down * 0.25, down * 0.6 + flick * 0.5);
-  rig.spin.rotation.x = -(turn * Math.PI * 2 - catchK * 0.3);
+  rig.spin.rotation.x = easeOut(su) * Math.PI * 2 + catchK * 0.3;
   // 도는 동안 가운데·약지·새끼를 펴고, 잡을 때 쥔다
   const open = spinning ? Math.min(1, su * 10, (1 - su) * 8) : 0;
   rig.setGrip(1 - open);

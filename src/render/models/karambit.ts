@@ -7,7 +7,7 @@ import * as THREE from 'three';
 
 export const KARAMBIT_RING = new THREE.Vector3(0, 0.058, 0);
 /** 칼·주먹을 얼마나 돌리고 키울지(칼날 옆면이 보이게) */
-export const KARAMBIT_POSE = { yaw: 1.05, roll: 0.22, scale: 1.45 };
+export const KARAMBIT_POSE = { yaw: 1.35, roll: 0.22, scale: 1.45 };
 
 const OBSIDIAN = new THREE.MeshStandardMaterial({ color: 0x0d0b12, metalness: 0.75, roughness: 0.22 });
 const OBSIDIAN_DULL = new THREE.MeshStandardMaterial({ color: 0x1a1522, metalness: 0.5, roughness: 0.45 });
@@ -41,7 +41,7 @@ function limb(g: THREE.Object3D, mat: THREE.Material, a: THREE.Vector3, b: THREE
  * 손잡이 아래 끝(원점)에서 아래로 내려가 앞으로 돌고 다시 위로 말려 올라간다. 오목한 안쪽이 날.
  * (앞 f, 위 v) 좌표, 중심선은 반지름 BLADE.r 원
  */
-export const BLADE = { r: 0.047, sweep: 4.45, width: 0.034, depth: 0.008 };
+export const BLADE = { r: 0.052, sweep: 3.85, width: 0.034, depth: 0.008 };
 /** 손잡이 없이 고리 바로 아래에서 칼날이 시작한다(v3, 사용자 요청) */
 const BLADE_ROOT_Y = 0.058 - 0.021;
 
@@ -156,8 +156,9 @@ export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig
   knife.add(light);
 
   const handRoot = new THREE.Group();
-  // 손등이 화면 쪽: 손을 좌우로 뒤집어 손가락이 화면 쪽에서 고리를 지나 칼날 목을 감게 한다
-  handRoot.scale.x = -1;
+  // 손등이 화면 쪽: 손을 Y축으로 반 바퀴 돌려(오른손 그대로) 손가락이 화면 쪽에서 고리를 지나
+  // 칼날 목을 감고 손끝이 화면 가운데(왼쪽)를 향하게 한다
+  handRoot.rotation.y = Math.PI;
   handRoot.visible = hands;
   g.add(handRoot);
   const armRoot = new THREE.Group();
@@ -197,10 +198,10 @@ export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig
   finger(R.y - 0.019, -0.002, [0.022, 0.016, 0.013], [0.35, 1.45, 1.25], 0.0088, true);
   finger(R.y - 0.036, 0.0, [0.021, 0.015, 0.012], [0.35, 1.45, 1.25], 0.0084, true);
   finger(R.y - 0.051, 0.003, [0.018, 0.013, 0.011], [0.4, 1.4, 1.2], 0.0076, true);
-  // 엄지: 손바닥 앞쪽에서 위로 올라와 고리 옆을 누른다
+  // 엄지: 손바닥 아래쪽에서 나와 감은 손가락 위를 가로질러(손가락과 같은 쪽으로) 덮는다
   const thumb = new THREE.Group();
-  thumb.position.set(0.04, R.y - 0.022, -0.02);
-  thumb.rotation.set(0, 0.5, 0.9);
+  thumb.position.set(0.036, R.y - 0.032, -0.016);
+  thumb.rotation.set(0, Math.PI / 2 - 0.25, 0.3);
   handRoot.add(thumb);
   const t1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.0095, 0.022, 3, 8), GLOVE);
   t1.rotation.z = Math.PI / 2;
@@ -212,7 +213,7 @@ export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig
   thumb.add(t2);
   const setGrip = (k: number) => {
     for (const f of curlers) f.joints.forEach((j, i) => { j.rotation.y = f.rest[i]! * (0.15 + 0.85 * k); });
-    thumb.rotation.z = 0.9 - (1 - k) * 0.5;
+    thumb.rotation.z = 0.3 - (1 - k) * 0.4;
   };
   // 손목: 손바닥 아래 끝(바깥 좌표로 옮겨 팔을 잇는다)
   g.updateMatrix();
