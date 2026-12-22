@@ -2,35 +2,91 @@
  * WebAudio 합성음(L1). 파일 없이 노이즈·사인파로 만든다. 월드 소리는 3D 위치(L2).
  * 첫 터치 뒤에 받은 AudioContext로만 소리를 낸다(브라우저 정책).
  */
-import type { SkinKillSound } from '../data/skins';
-import type { WeaponClass } from '../data/weapons';
+import type { SkinKillSound, SkinSoundPreset } from '../data/skins';
+import type { WeaponId } from '../data/weapons';
 import { createRng } from '../game/rng';
+import { GUN_VOICES, GUNSHOT_RATE, renderGunshot, type GunId } from './gunshot';
 
 type Pos = readonly [number, number, number];
 
-interface ShotVoice {
-  /** 노이즈 저역 통과 주파수, 길이(초), 쿵 소리 시작 주파수, 음량 */
-  lp: number;
-  dur: number;
-  thump: number;
-  gain: number;
+type Points = readonly (readonly [number, number])[];
+
+/** 처치음·에이스음 한 벌. 틀(타격 → 금속 잡음 → 베이스)은 같고 음색만 다르다 */
+interface KillTheme {
+  /** 1~5킬 베이스 음과 에이스 마지막 음(Hz) */
+  notes: readonly [number, number, number, number, number];
+  aceNote: number;
+  /** 에이스 타격 간격(초) */
+  step: number;
+  /** 전체 음량, 눌러 단단하게 하는 정도 */
+  level: number;
+  drive: number;
+  /** '쿵' 시작·끝 주파수와 세기 */
+  thump: readonly [number, number, number];
+  /** '딱' 주파수·세기 */
+  crack: readonly [number, number];
+  /** 타격 뒤 잡음: 주파수·Q·세기·모양 */
+  grit: readonly [number, number, number, Points];
+  /** 가운데 잡음: 주파수·세기·모양 */
+  body: readonly [number, number, Points];
+  bass: {
+    gain: number;
+    /** 처치음·에이스 마지막 길이(초) */
+    dur: number;
+    aceDur: number;
+    /** 저역 통과: 처음 → 0.14초 뒤 → 끝, Q */
+    filter: readonly [number, number, number, number];
+    /** [파형, 배수, 음량] */
+    voices: readonly (readonly [OscillatorType, number, number])[];
+  };
+  /** 타격 뒤에 얹는 짧은 음들: [지난 시간, 베이스 음의 배수, 음량, 길이] */
+  plucks: readonly (readonly [number, number, number, number])[];
 }
 
-const SHOT: Record<Exclude<WeaponClass, 'knife'>, ShotVoice> = {
-  pistol: { lp: 3200, dur: 0.12, thump: 170, gain: 0.55 },
-  rifle: { lp: 2600, dur: 0.18, thump: 115, gain: 0.7 },
-  smg: { lp: 3600, dur: 0.09, thump: 150, gain: 0.5 },
-  sniper: { lp: 2000, dur: 0.5, thump: 70, gain: 0.95 },
-  shotgun: { lp: 1800, dur: 0.32, thump: 85, gain: 0.85 },
+const KILL_THEMES: Record<SkinKillSound, KillTheme> = {
+  // 기본 지급: 군더더기 없는 표준 장비. 짧고 마른 타격, 탄피 같은 '팅' 한 번
+  default: {
+    notes: [98.0, 110.0, 123.47, 130.81, 146.83], aceNote: 196.0, step: 0.3, level: 0.46, drive: 1.5,
+    thump: [185, 58, 1], crack: [4200, 0.95],
+    grit: [1900, 1.2, 0.5, [[0, 0.9], [0.05, 0.6], [0.12, 0.7], [0.2, 0.25], [0.42, 0.03], [0.6, 0]]],
+    body: [700, 0.4, [[0, 0.9], [0.08, 0.7], [0.2, 0.3], [0.45, 0]]],
+    bass: {
+      gain: 0.42, dur: 0.75, aceDur: 1.2, filter: [1500, 520, 320, 1.2],
+      voices: [['triangle', 1, 0.9], ['sawtooth', 1, 0.35], ['sine', 2, 0.18]],
+    },
+    plucks: [[0.13, 16, 0.07, 0.16]],
+  },
+  // 네온 펑크: 전자 킥과 '삐' 하는 디지털 잡음, 튕기는 신스 베이스 + 위로 톡톡 오르는 두 음
+  neon: {
+    notes: [92.5, 110.0, 123.47, 138.59, 164.81], aceNote: 220.0, step: 0.3, level: 0.36, drive: 2.2,
+    thump: [320, 50, 1], crack: [7200, 0.6],
+    grit: [4300, 2.4, 1.3, [[0, 0.8], [0.04, 0.25], [0.1, 0.9], [0.13, 0.2], [0.2, 0.8], [0.24, 0.15], [0.6, 0.04], [0.9, 0]]],
+    body: [1300, 0.32, [[0, 0.8], [0.1, 0.7], [0.25, 0.4], [0.6, 0]]],
+    bass: {
+      gain: 0.46, dur: 1, aceDur: 1.5, filter: [4200, 900, 480, 5],
+      voices: [['square', 1, 0.55], ['sawtooth', 1, 0.4], ['sine', 1, 0.45]],
+    },
+    plucks: [[0.1, 4, 0.13, 0.12], [0.2, 6, 0.13, 0.22]],
+  },
+  // 밀리콘: 무겁고 거친 금속 타격 + 낮고 단단한 베이스(사용자가 3차로 확정)
+  milicon: {
+    notes: [82.41, 87.31, 98.0, 103.83, 110.0], aceNote: 146.83, step: 0.35, level: 0.38, drive: 1.8,
+    thump: [215, 52, 1], crack: [5200, 0.62],
+    grit: [2500, 1.1, 0.8, [[0, 0.7], [0.05, 0.55], [0.13, 1], [0.26, 0.95], [0.34, 0.36], [0.62, 0.15], [1, 0.045], [1.5, 0.004]]],
+    body: [850, 0.42, [[0, 0.7], [0.1, 0.8], [0.28, 0.8], [0.5, 0.35], [0.9, 0.1], [1.4, 0.005]]],
+    bass: {
+      gain: 0.5, dur: 1.15, aceDur: 1.6, filter: [2400, 620, 380, 2.5],
+      voices: [['sawtooth', 1, 0.75], ['sine', 1, 0.6], ['square', 2, 0.12]],
+    },
+    plucks: [],
+  },
 };
 
-/** 밀리콘 베이스 음(1~5킬): E2부터 조금씩 오른다 */
-const MILICON_NOTES = [82.41, 87.31, 98.0, 103.83, 110.0] as const;
-/** 밀리콘 에이스 마지막 음: 5킬 음에서 4도 위(D3) */
-const MILICON_ACE = 146.83;
-
-/** 동시에 울리는 남의 총소리 최대 수 */
+/** 같은 총도 매번 조금 다르게: 미리 굽는 가짓수 */
+const SHOT_VARIANTS = 2;
+/** 동시에 울리는 남의 총소리 최대 수(자리를 차지하는 시간은 SHOT_SLOT초) */
 const MAX_WORLD_SHOTS = 10;
+const SHOT_SLOT = 0.25;
 
 export class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -55,6 +111,9 @@ export class SoundEngine {
     const rng = createRng(4242);
     for (let i = 0; i < len; i++) data[i] = rng.next() * 2 - 1;
     this.noise = buf;
+    this.shots.clear();
+    this.lastOwn = null;
+    this.bakeShots();
   }
 
   get ready(): boolean {
@@ -63,6 +122,7 @@ export class SoundEngine {
 
   /** 듣는 위치·방향(카메라) */
   setListener(x: number, y: number, z: number, yaw: number): void {
+    this.ear = [x, y, z];
     const ctx = this.ctx;
     if (!ctx) return;
     const l = ctx.listener;
@@ -86,6 +146,12 @@ export class SoundEngine {
 
   /** 지금 울리는 남의 총소리 수(교전 중 소리 노드가 끝없이 늘지 않게 묶는다) */
   private worldShots = 0;
+  /** 구워 둔 총성 */
+  private shots = new Map<string, AudioBuffer>();
+  private shotCount = 0;
+  private lastOwn: GainNode | null = null;
+  /** 듣는 위치(먼 총성을 먹먹하게) */
+  private ear: Pos = [0, 0, 0];
 
   /**
    * pos가 없으면 내 소리(위치 없음). 위치 소리는 life초 뒤 패너를 떼어 낸다
@@ -139,57 +205,65 @@ export class SoundEngine {
     o.stop(t + dur + 0.02);
   }
 
-  shot(cls: WeaponClass, pos: Pos | null, preset: 'default' | 'funky_cyber' = 'default'): void {
-    if (!this.ready || cls === 'knife') return;
-    const v = SHOT[cls];
+  private shotBuffer(gun: GunId, preset: SkinSoundPreset, variant: number): AudioBuffer {
+    const key = `${gun}:${preset}:${variant}`;
+    let buf = this.shots.get(key);
+    if (!buf) {
+      const ctx = this.ctx!;
+      const data = renderGunshot(GUN_VOICES[gun], preset, GUNSHOT_RATE, 7001 + variant * 131);
+      buf = ctx.createBuffer(1, data.length, GUNSHOT_RATE);
+      buf.copyToChannel(data, 0);
+      this.shots.set(key, buf);
+    }
+    return buf;
+  }
+
+  /** 첫 발에서 멈칫하지 않게 총성을 틈틈이 하나씩 미리 굽는다 */
+  private bakeShots(): void {
+    const jobs: (() => void)[] = [];
+    for (const gun of Object.keys(GUN_VOICES) as GunId[]) {
+      for (let i = 0; i < SHOT_VARIANTS; i++) jobs.push(() => void this.shotBuffer(gun, 'default', i));
+    }
+    for (let i = 0; i < SHOT_VARIANTS; i++) jobs.push(() => void this.shotBuffer('viper', 'funky_cyber', i));
+    const next = (): void => {
+      jobs.shift()?.();
+      if (jobs.length > 0) setTimeout(next, 60);
+    };
+    setTimeout(next, 200);
+  }
+
+  /** 총성. pos가 없으면 내 총. 멀리서 쏘면 작을 뿐 아니라 먹먹하게 들린다 */
+  shot(weapon: WeaponId, pos: Pos | null, preset: SkinSoundPreset = 'default'): void {
+    if (!this.ready || weapon === 'knife') return;
+    const ctx = this.ctx!;
     if (pos) {
       if (this.worldShots >= MAX_WORLD_SHOTS) return;
       this.worldShots++;
-      setTimeout(() => this.worldShots--, v.dur * 1000);
+      setTimeout(() => this.worldShots--, SHOT_SLOT * 1000);
     }
-    const d = this.out(pos, v.dur);
+    const t = ctx.currentTime;
+    this.shotCount++;
+    const buf = this.shotBuffer(weapon, preset, this.shotCount % SHOT_VARIANTS);
+    const d = this.out(pos, buf.duration * 1.05);
     if (!d) return;
-    const t = this.ctx!.currentTime;
-    if (preset === 'funky_cyber') {
-      this.funkyCyberShot(d, t, v.gain);
-      return;
-    }
-    this.noiseBurst(d, t, v.dur, v.gain, 'lowpass', v.lp);
-    this.noiseBurst(d, t, 0.03, v.gain * 0.6, 'highpass', 4000);
-    this.tone(d, t, v.dur * 0.8, v.gain * 0.9, v.thump, v.thump * 0.4);
-  }
-
-  /** 펑키한 사이버틱 총성: 펀치 서브 킥 + 오토와(wah) 공명 신스 펄스 + 디지털 하이 어택 */
-  private funkyCyberShot(dest: AudioNode, t: number, gain: number): void {
-    const ctx = this.ctx!;
-    // 연사할 때 그루비한 리듬감이 살도록 미세 피치 지터(±2.5%)
-    const jitter = 0.975 + ((t * 137) % 0.05);
-
-    // 1) 묵직한 펀치 서브 킥
-    this.tone(dest, t, 0.095, gain * 0.85, 210 * jitter, 48, 'sine');
-
-    // 2) 펑키 오토와(wah) 공명 신스 펄스 (sawtooth → 공명 bandpass 스윕)
-    const osc = ctx.createOscillator();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(340 * jitter, t);
-    osc.frequency.exponentialRampToValueAtTime(145 * jitter, t + 0.11);
-
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.Q.value = 4.6;
-    bp.frequency.setValueAtTime(2400 * jitter, t);
-    bp.frequency.exponentialRampToValueAtTime(520 * jitter, t + 0.085);
-
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = 0.975 + ((this.shotCount * 0.618) % 1) * 0.05;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(gain * 0.72, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
-    osc.connect(bp).connect(g).connect(dest);
-    osc.start(t);
-    osc.stop(t + 0.13);
-
-    // 3) 사이버 옥타브 칩 하모닉 + 크리스프 디지털 크랙
-    this.tone(dest, t, 0.055, gain * 0.34, 880 * jitter, 320 * jitter, 'triangle');
-    this.noiseBurst(dest, t, 0.028, gain * 0.48, 'highpass', 4800, 1.2);
+    g.gain.value = GUN_VOICES[weapon].gain * (pos ? 1.15 : 1);
+    if (pos) {
+      const dist = Math.hypot(pos[0] - this.ear[0], pos[1] - this.ear[1], pos[2] - this.ear[2]);
+      const air = ctx.createBiquadFilter();
+      air.type = 'lowpass';
+      air.frequency.value = Math.max(1100, 15000 / (1 + dist / 9));
+      src.connect(air).connect(g).connect(d);
+    } else {
+      // 연사하면 앞 발의 꼬리를 줄여 뭉개지지 않게 한다(마지막 발만 끝까지 울린다)
+      if (this.lastOwn) this.lastOwn.gain.setTargetAtTime(this.lastOwn.gain.value * 0.12, t, 0.03);
+      this.lastOwn = g;
+      src.connect(g).connect(d);
+    }
+    src.start(t);
   }
 
   swing(): void {
@@ -232,7 +306,7 @@ export class SoundEngine {
   /**
    * 피격·처치음:
    * - 일반 피격: 머리 맑은 '팅', 몸 짧은 '틱'
-   * - 처치(killed): 1~4킬마다 음정이 단계별로 상승하는 신스-브라스 킬 스팅 (5킬 에이스는 ace()가 피날레 담당)
+   * - 처치(killed): 든 무기 스킨의 처치음. 1~5킬마다 음이 오른다(에이스는 ace()가 이어받는다)
    */
   hit(head: boolean, killed: boolean, streak = 1, killSound: SkinKillSound = 'default'): void {
     if (!this.ready) return;
@@ -245,61 +319,12 @@ export class SoundEngine {
       this.tone(this.master!, t, 0.06, 0.24, 900, 700, 'square');
     }
     if (killed) {
-      if (killSound === 'milicon') this.miliconKill(t + 0.015, Math.max(1, streak), head);
-      else this.playKillSting(t + 0.025, Math.max(1, streak), head);
-    }
-  }
-
-  /** 1~5킬 단계별 피치 상승 킬 사운드 (오리지널 전술 신스-벨 + 서브 임팩트) */
-  private playKillSting(t: number, streak: number, head: boolean): void {
-    const ctx = this.ctx!;
-    const dest = this.master!;
-    // 킬 수가 올라갈수록 긴장감 있게 상승하는 단조 계단 (C4 → D4 → Eb4 → F4 → G4)
-    const roots = [261.63, 293.66, 311.13, 349.23, 392.0];
-    const idx = Math.min(roots.length - 1, streak - 1);
-    const root = roots[idx]!;
-    const fifth = root * 1.498;
-    const oct = root * 2;
-    const dur = 0.42 + idx * 0.05;
-
-    // 1) 묵직한 저음 킬 임팩트
-    this.tone(dest, t, 0.2, 0.46, 145 + idx * 10, 48, 'sine');
-    this.noiseBurst(dest, t, 0.045, 0.24, 'bandpass', 1800 + idx * 280, 1.8);
-
-    // 2) 두꺼운 디튠 신스 브라스-벨 바디 (로우패스 스윕)
-    for (const detune of [-7, 7]) {
-      const osc = ctx.createOscillator();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(root, t);
-      osc.detune.value = detune;
-
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.Q.value = 2.4;
-      lp.frequency.setValueAtTime(2200 + idx * 350, t);
-      lp.frequency.exponentialRampToValueAtTime(520 + idx * 80, t + dur);
-
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(0.16, t + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-
-      osc.connect(lp).connect(g).connect(dest);
-      osc.start(t);
-      osc.stop(t + dur + 0.03);
-    }
-
-    // 3) 맑은 5도 + 옥타브 메탈릭 벨 하모닉 (헤드샷이면 더 선명하게)
-    this.tone(dest, t + 0.01, dur * 0.85, 0.16, fifth, fifth * 0.995, 'triangle');
-    this.tone(dest, t + 0.015, dur * 0.95, head ? 0.2 : 0.13, oct, oct * 1.005, 'sine');
-    if (streak >= 3) {
-      // 3킬 이상부터는 하이 옥타브 스파클 레이어 추가
-      this.tone(dest, t + 0.03, dur * 0.8, 0.09, oct * 1.5, oct * 1.5, 'sine');
+      this.killSting(KILL_THEMES[killSound], t + 0.015, Math.max(1, streak), head);
     }
   }
 
   /** 음량을 [지난 시간, 값] 점들로 잇는다. 첫 점은 바로, 나머지는 지수 곡선 */
-  private shape(g: AudioParam, t: number, pts: readonly (readonly [number, number])[]): void {
+  private shape(g: AudioParam, t: number, pts: Points): void {
     pts.forEach(([dt, v], i) => {
       if (i === 0) g.setValueAtTime(Math.max(0.0001, v), t + dt);
       else g.exponentialRampToValueAtTime(Math.max(0.0001, v), t + dt);
@@ -307,7 +332,7 @@ export class SoundEngine {
   }
 
   /** 모양을 정한 잡음 한 겹 */
-  private noiseLayer(dest: AudioNode, t: number, freq: number, q: number, gain: number, pts: readonly (readonly [number, number])[]): void {
+  private noiseLayer(dest: AudioNode, t: number, freq: number, q: number, gain: number, pts: Points): void {
     const ctx = this.ctx!;
     const end = pts[pts.length - 1]![0];
     const src = ctx.createBufferSource();
@@ -324,55 +349,56 @@ export class SoundEngine {
     src.stop(t + end + 0.02);
   }
 
-  /** 밀리콘 소리가 모이는 곳: 살짝 눌러 단단하게 만들고, 겹쳐도 찢어지지 않게 한다 */
-  private miliconBus(gain: number): AudioNode {
+  /** 처치음이 모이는 곳: 살짝 눌러 단단하게 만들고, 겹쳐도 찢어지지 않게 한다 */
+  private killBus(th: KillTheme): AudioNode {
     const ctx = this.ctx!;
     const drive = ctx.createWaveShaper();
     const curve = new Float32Array(1025);
-    for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh((i / 512 - 1) * 1.8);
+    for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh((i / 512 - 1) * th.drive);
     drive.curve = curve;
     const g = ctx.createGain();
-    g.gain.value = gain;
+    g.gain.value = th.level;
     drive.connect(g).connect(this.master!);
     return drive;
   }
 
-  /** 밀리콘 타격: 딱 → 쿵(빠르게 떨어져 바로 멎음), 그동안 금속 잡음이 빈틈없이 찬다 */
-  private miliconImpact(dest: AudioNode, t: number, power: number, bright: number, grit: number): void {
+  /** 타격: 딱 → 쿵(빠르게 떨어져 바로 멎음), 그동안 잡음이 빈틈없이 찬다 */
+  private killImpact(th: KillTheme, dest: AudioNode, t: number, power: number, bright: number, grit: number): void {
     const ctx = this.ctx!;
+    const [f0, f1, thump] = th.thump;
+    const k = power * thump;
     const o = ctx.createOscillator();
-    o.frequency.setValueAtTime(215, t);
-    o.frequency.setValueAtTime(205, t + 0.03);
-    o.frequency.exponentialRampToValueAtTime(52, t + 0.075);
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.setValueAtTime(f0 * 0.953, t + 0.03);
+    o.frequency.exponentialRampToValueAtTime(f1, t + 0.075);
     const g = ctx.createGain();
-    this.shape(g.gain, t, [[0, 0.5 * power], [0.02, 0.62 * power], [0.1, 0.6 * power], [0.2, 0.1 * power], [0.27, 0]]);
+    this.shape(g.gain, t, [[0, 0.5 * k], [0.02, 0.62 * k], [0.1, 0.6 * k], [0.2, 0.1 * k], [0.27, 0]]);
     o.connect(g).connect(dest);
     o.start(t);
     o.stop(t + 0.3);
-    // 첫 '딱'
-    this.noiseLayer(dest, t, 5200 * bright, 0.6, 0.62 * power, [[0, 1], [0.012, 0.8], [0.04, 0.3], [0.09, 0]]);
-    // 쇳덩이가 갈리는 몸통
-    this.noiseLayer(dest, t, 2500 * bright, 1.1, 0.8 * grit, [[0, 0.7], [0.05, 0.55], [0.13, 1], [0.26, 0.95], [0.34, 0.36], [0.62, 0.15], [1, 0.045], [1.5, 0.004]]);
-    this.noiseLayer(dest, t, 850 * bright, 0.9, 0.42 * grit, [[0, 0.7], [0.1, 0.8], [0.28, 0.8], [0.5, 0.35], [0.9, 0.1], [1.4, 0.005]]);
+    this.noiseLayer(dest, t, th.crack[0] * bright, 0.6, th.crack[1] * power, [[0, 1], [0.012, 0.8], [0.04, 0.3], [0.09, 0]]);
+    this.noiseLayer(dest, t, th.grit[0] * bright, th.grit[1], th.grit[2] * grit, th.grit[3]);
+    this.noiseLayer(dest, t, th.body[0] * bright, 0.9, th.body[1] * grit, th.body[2]);
     this.noiseLayer(dest, t, 260, 0.9, 0.5 * power, [[0, 1], [0.05, 0.7], [0.3, 0.35], [0.7, 0]]);
   }
 
   /**
-   * 밀리콘 베이스: 톱니파 하나를 저역 통과로 '둥' 하고 빠르게 닫아 낮고 단단하게.
+   * 베이스: 저역 통과로 '둥' 하고 빠르게 닫아 단단하게.
    * 음높이는 끝까지 고정, 겹친 음을 어긋나게 하지 않는다(흐물거림·오르간 느낌 방지).
    */
-  private miliconBass(dest: AudioNode, t: number, note: number, gain: number, dur: number): void {
+  private killBass(th: KillTheme, dest: AudioNode, t: number, note: number, gain: number, dur: number): void {
     const ctx = this.ctx!;
+    const [open, mid, end, q] = th.bass.filter;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.Q.value = 2.5;
-    lp.frequency.setValueAtTime(2400, t);
-    lp.frequency.exponentialRampToValueAtTime(620, t + 0.14);
-    lp.frequency.exponentialRampToValueAtTime(380, t + dur);
+    lp.Q.value = q;
+    lp.frequency.setValueAtTime(open, t);
+    lp.frequency.exponentialRampToValueAtTime(mid, t + 0.14);
+    lp.frequency.exponentialRampToValueAtTime(end, t + dur);
     const g = ctx.createGain();
     this.shape(g.gain, t, [[0, 0], [0.006, gain], [0.14, gain * 0.62], [dur * 0.5, gain * 0.3], [dur * 0.85, gain * 0.07], [dur, 0.001]]);
     lp.connect(g).connect(dest);
-    for (const [type, mul, vol] of [['sawtooth', 1, 0.75], ['sine', 1, 0.6], ['square', 2, 0.12]] as const) {
+    for (const [type, mul, vol] of th.bass.voices) {
       const o = ctx.createOscillator();
       o.type = type;
       o.frequency.value = note * mul;
@@ -384,84 +410,37 @@ export class SoundEngine {
     }
   }
 
-  /** 밀리콘 처치음: 단단한 타격 + 킬마다 조금씩 오르는 베이스 */
-  private miliconKill(t: number, streak: number, head: boolean): void {
-    const idx = Math.min(MILICON_NOTES.length - 1, streak - 1);
-    const dest = this.miliconBus(0.38);
-    const bright = 1 + idx * 0.04 + (head ? 0.08 : 0);
-    this.miliconImpact(dest, t, 1, bright, 1);
-    this.miliconBass(dest, t + 0.05, MILICON_NOTES[idx]!, 0.5, 1.15);
+  private killPlucks(th: KillTheme, dest: AudioNode, t: number, note: number): void {
+    for (const [dt, mul, gain, dur] of th.plucks) this.tone(dest, t + dt, dur, gain, note * mul, note * mul, 'triangle');
+  }
+
+  /** 처치음: 단단한 타격 + 킬마다 조금씩 오르는 베이스 */
+  private killSting(th: KillTheme, t: number, streak: number, head: boolean): void {
+    const idx = Math.min(th.notes.length - 1, streak - 1);
+    const note = th.notes[idx]!;
+    const dest = this.killBus(th);
+    this.killImpact(th, dest, t, 1, 1 + idx * 0.04 + (head ? 0.08 : 0), 1);
+    this.killBass(th, dest, t + 0.05, note, th.bass.gain, th.bass.dur);
+    this.killPlucks(th, dest, t, note);
   }
 
   /**
-   * 밀리콘 에이스: 5킬 처치음에 이어 같은 간격으로 두드리다가,
+   * 에이스: 5킬 처치음에 이어 같은 간격으로 두드리다가,
    * 마지막 타격에서 음이 위로 뛰어 단단하게 버티며 끝난다(내려가는 음 없음).
    */
-  private miliconAce(t: number): void {
-    const dest = this.miliconBus(0.38);
-    const step = 0.35;
-    this.miliconImpact(dest, t + step, 0.75, 1.1, 0.55);
-    this.miliconImpact(dest, t + step * 2, 0.85, 1.2, 0.65);
-    const fin = t + step * 3;
-    // 마지막 타격 직전에 조여 드는 잡음
-    this.noiseLayer(dest, fin - 0.2, 4200, 1.2, 0.8, [[0, 0.05], [0.19, 1], [0.21, 0]]);
-    this.miliconImpact(dest, fin, 1.1, 1.15, 1);
-    this.miliconBass(dest, fin + 0.03, MILICON_ACE, 0.6, 1.6);
-  }
-
-  /** 5킬 에이스 전용 사운드: 리드미컬 더블 퍼커션 → 시네마틱 베이스 드롭 + 웅장한 화음 스웰 */
   ace(killSound: SkinKillSound = 'default'): void {
     if (!this.ready) return;
-    if (killSound === 'milicon') {
-      this.miliconAce(this.ctx!.currentTime);
-      return;
-    }
-    const ctx = this.ctx!;
-    const dest = this.master!;
-    const t = ctx.currentTime;
-
-    // 1) 리드미컬 2연타 퍼커시브 히트 (t+0.12, t+0.25)
-    for (const [offset, f0] of [[0.12, 196.0], [0.25, 233.08]] as const) {
-      const hitT = t + offset;
-      this.tone(dest, hitT, 0.14, 0.42, 165, 55, 'sine');
-      this.noiseBurst(dest, hitT, 0.05, 0.28, 'bandpass', 2400, 2.0);
-      this.tone(dest, hitT, 0.18, 0.22, f0 * 2, f0 * 1.98, 'triangle');
-    }
-
-    // 2) 에이스 피날레 대폭발 (t+0.39): 웅장한 서브 베이스 드롭 + 파워 화음 스웰 (C3 + G3 + C4 + E4 + G4 + C5)
-    const fin = t + 0.39;
-    this.tone(dest, fin, 1.55, 0.56, 130.81, 41.2, 'sine');
-    this.noiseBurst(dest, fin, 0.16, 0.34, 'lowpass', 1900, 0.9);
-    this.noiseBurst(dest, fin, 0.08, 0.26, 'highpass', 3600, 1.0);
-
-    const chord = [130.81, 196.0, 261.63, 329.63, 392.0, 523.25];
-    for (let i = 0; i < chord.length; i++) {
-      const freq = chord[i]!;
-      const osc = ctx.createOscillator();
-      osc.type = i < 3 ? 'sawtooth' : 'triangle';
-      osc.frequency.setValueAtTime(freq, fin);
-      osc.detune.value = (i % 2 === 0 ? -6 : 6);
-
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.Q.value = 1.6;
-      lp.frequency.setValueAtTime(3600, fin);
-      lp.frequency.exponentialRampToValueAtTime(680, fin + 1.6);
-
-      const g = ctx.createGain();
-      const peak = i < 2 ? 0.14 : 0.11;
-      g.gain.setValueAtTime(0.001, fin);
-      g.gain.linearRampToValueAtTime(peak, fin + 0.045);
-      g.gain.exponentialRampToValueAtTime(0.0001, fin + 1.65);
-
-      osc.connect(lp).connect(g).connect(dest);
-      osc.start(fin);
-      osc.stop(fin + 1.7);
-    }
-
-    // 3) 반짝이는 하이 벨 잔향(에이스 피날레 테일)
-    this.tone(dest, fin + 0.04, 1.35, 0.14, 1046.5, 1046.5, 'sine');
-    this.tone(dest, fin + 0.12, 1.25, 0.09, 1567.98, 1567.98, 'sine');
+    const th = KILL_THEMES[killSound];
+    const t = this.ctx!.currentTime;
+    const dest = this.killBus(th);
+    this.killImpact(th, dest, t + th.step, 0.75, 1.1, 0.55);
+    this.killImpact(th, dest, t + th.step * 2, 0.85, 1.2, 0.65);
+    const fin = t + th.step * 3;
+    // 마지막 타격 직전에 조여 드는 잡음
+    this.noiseLayer(dest, fin - 0.2, th.grit[0] * 1.68, 1.2, th.grit[2], [[0, 0.05], [0.19, 1], [0.21, 0]]);
+    this.killImpact(th, dest, fin, 1.1, 1.15, 1);
+    this.killBass(th, dest, fin + 0.03, th.aceNote, th.bass.gain * 1.2, th.bass.aceDur);
+    this.killPlucks(th, dest, fin, th.aceNote);
   }
 
   footstep(pos: Pos | null, gain = 0.18): void {

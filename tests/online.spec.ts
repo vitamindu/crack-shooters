@@ -122,9 +122,16 @@ test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 �
   await expect(a.locator('.game-chat-panel')).toBeHidden();
 
   // a가 나가면(두 번 눌러 탈주) b가 이긴다
-  await a.locator('.exit-btn').tap();
-  await a.locator('.exit-btn').tap();
-  await expect(a.locator('#online')).toBeVisible({ timeout: 15_000 });
+  // 3초 안에 두 번 눌러야 하는데 화면 두 개를 그리는 느린 환경에서는 locator.tap()이 안정될 때까지
+  // 기다리다 3초를 넘긴다. 자리를 먼저 재고 바로 두 번 누른다(그래도 늦으면 다시)
+  const exit = (await a.locator('.exit-btn').boundingBox())!;
+  await expect(async () => {
+    if (!(await a.locator('#online').isVisible())) {
+      await a.touchscreen.tap(exit.x + exit.width / 2, exit.y + exit.height / 2);
+      await a.touchscreen.tap(exit.x + exit.width / 2, exit.y + exit.height / 2);
+    }
+    await expect(a.locator('#online')).toBeVisible({ timeout: 4_000 });
+  }).toPass({ timeout: 25_000 });
   await expect(b.locator('.match-result')).toBeVisible({ timeout: 10_000 });
   await expect(b.locator('.match-result')).toContainText('승리');
   await b.screenshot({ path: 'test-results/online-win.png' });

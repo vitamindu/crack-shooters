@@ -174,7 +174,7 @@ const armoryScreen = new ArmoryScreen({
     needWarm = true;
   },
   onPreviewSound: (weapon, skin) => {
-    sound.shot(WEAPONS[weapon].cls, null, skin.soundPreset);
+    sound.shot(weapon, null, skin.soundPreset);
   },
 });
 menu.armoryButton.addEventListener('pointerup', (e) => {
@@ -729,7 +729,7 @@ function handle(e: MatchEvent): void {
     case 'shot': {
       const skin = equippedSkinFor(equippedSkins, e.weapon);
       viewModel.fire();
-      sound.shot(WEAPONS[e.weapon].cls, null, skin.soundPreset);
+      sound.shot(e.weapon, null, skin.soundPreset);
       viewModel.muzzleWorld(view.camera, muzzle);
       e.pellets.forEach((pl, i) => {
         for (const h of pl.holes) effects.addImpact(h.point, h.normal);
@@ -820,9 +820,9 @@ function handle(e: MatchEvent): void {
       const enemy = m?.bots.find((b) => b.id === e.id)?.team === 'them';
       if (isSpectated) {
         viewModel.fire();
-        sound.shot(WEAPONS[e.weapon].cls, null);
+        sound.shot(e.weapon, null);
       } else {
-        sound.shot(WEAPONS[e.weapon].cls, e.origin);
+        sound.shot(e.weapon, e.origin);
         effects.addMuzzleFlash(e.origin, enemy);
       }
       muzzle.set(e.origin[0], e.origin[1], e.origin[2]);

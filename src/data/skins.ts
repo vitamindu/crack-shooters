@@ -5,9 +5,10 @@
 import type { WeaponId } from './weapons';
 
 export type SkinId = 'default' | 'neon_punk' | 'void_karambit';
-export type SkinSoundPreset = 'default' | 'funky_cyber';
+/** 총성. 'milicon'은 밀리콘 스킨용(스킨 본체를 넣을 때 soundPreset·killSound로 지정) */
+export type SkinSoundPreset = 'default' | 'funky_cyber' | 'milicon';
 /** 처치음·에이스음. 'milicon'은 밀리콘 스킨용(스킨 본체는 따로 작업 중, 넣을 때 killSound만 지정) */
-export type SkinKillSound = 'default' | 'milicon';
+export type SkinKillSound = 'default' | 'neon' | 'milicon';
 export type SkinMuzzleStyle = 'default' | 'neon_punk';
 export type SkinAdsReticle = 'default' | 'neon_punk';
 
@@ -52,10 +53,11 @@ export const WEAPON_SKINS: Record<SkinId, WeaponSkinDef> = {
     killBanner: 'neon_punk',
     adsReticle: 'neon_punk',
     soundPreset: 'funky_cyber',
+    killSound: 'neon',
     muzzleStyle: 'neon_punk',
     tracerColor: 0xff42dc,
     swatch: ['#d926c4', '#06d6e6', '#e8b954'],
-    features: ['전용 3D 모델', '네온 킬 배너', '네온 ADS 조준', '펑키 사이버 총성', '네온 화염·예광'],
+    features: ['전용 3D 모델', '네온 킬 배너', '네온 ADS 조준', '펑키 사이버 총성', '네온 처치음·에이스음', '네온 화염·예광'],
   },
   void_karambit: {
     id: 'void_karambit',
