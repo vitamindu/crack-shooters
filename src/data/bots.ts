@@ -62,7 +62,7 @@ export const BOT = {
   /** 조준이 이 각도(도) 안이면 쏜다 */
   fireCone: 2.5,
   /** 걸으며 쏠 때 조이스틱 크기(걷기 속도) */
-  walkStick: 0.5,
+  walkStick: 0.2,
   /** 섬광에 이만큼(초) 이상 남으면 아무것도 못 본다 */
   blindAt: 0.3,
 } as const;

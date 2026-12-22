@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BOT } from '../../../src/data/bots';
 import { FALL_DAMAGE, MOVEMENT, PLAYER_SHAPE, fallDamage } from '../../../src/data/movement';
 import { box } from '../../../src/game/map';
 import { DT, player, run, world } from './helpers';
@@ -14,10 +15,23 @@ describe('속도 단계 (F1-2, F1-3)', () => {
     expect(s.gait).toBe('run');
   });
 
-  it('60% 이하로 밀면 걷기', () => {
+  it('30%를 넘게만 밀면 달리기(뛰기가 기본)', () => {
     const w = world([]);
     const s = player();
-    run(w, s, 0.5, { moveY: 0.5 });
+    run(w, s, 0.5, { moveY: 0.35 });
+    expect(speedOf(s)).toBeCloseTo(MOVEMENT.runSpeed, 5);
+    expect(s.gait).toBe('run');
+  });
+
+  it('봇이 걸을 때 미는 정도는 걷기 범위 안이다', () => {
+    expect(BOT.walkStick).toBeGreaterThan(MOVEMENT.stickDeadzone);
+    expect(BOT.walkStick).toBeLessThanOrEqual(MOVEMENT.walkThreshold);
+  });
+
+  it('30% 이하로 밀면 걷기', () => {
+    const w = world([]);
+    const s = player();
+    run(w, s, 0.5, { moveY: 0.25 });
     expect(speedOf(s)).toBeCloseTo(MOVEMENT.walkSpeed, 5);
     expect(s.gait).toBe('walk');
   });

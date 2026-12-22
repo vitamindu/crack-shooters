@@ -23,8 +23,8 @@ export const MOVEMENT = {
   runSpeed: 5.5,
   walkSpeed: 2.9,
   crouchSpeed: 1.9,
-  /** 조이스틱을 이 비율보다 많이 밀면 달리기 */
-  walkThreshold: 0.6,
+  /** 조이스틱을 이 비율보다 많이 밀면 달리기(v1.0.2: 0.6 → 0.3, 뛰기가 기본) */
+  walkThreshold: 0.3,
   /** 이 비율 이하는 입력 없음 */
   stickDeadzone: 0.12,
   /** 땅 가감속(m/s²): 5.5 / 55 = 0.1초에 최고 속도 */
