@@ -3,8 +3,9 @@
  * 첫 터치 뒤에 받은 AudioContext로만 소리를 낸다(브라우저 정책).
  */
 import type { SkinKillSound, SkinSoundPreset } from '../data/skins';
-import type { WeaponId } from '../data/weapons';
+import type { FireMode, WeaponId } from '../data/weapons';
 import { createRng } from '../game/rng';
+import { FOLEY, renderFoley, type FoleyKind } from './foley';
 import { GUN_VOICES, GUNSHOT_RATE, renderGunshot, type GunId } from './gunshot';
 
 type Pos = readonly [number, number, number];
@@ -82,6 +83,10 @@ const KILL_THEMES: Record<SkinKillSound, KillTheme> = {
   },
 };
 
+/** 총 만지는 소리의 높낮이: 작은 총은 가볍게, 큰 총은 묵직하게 */
+const FOLEY_PITCH: Record<GunId, number> = {
+  spark: 1.16, hammer: 1, hornet: 1.18, buzz: 1.1, blitz: 1.06, lancer: 1, viper: 0.95, scatter: 0.98, breacher: 0.88, falcon: 0.94, longshot: 0.84,
+};
 /** 같은 총도 매번 조금 다르게: 미리 굽는 가짓수 */
 const SHOT_VARIANTS = 2;
 /** 동시에 울리는 남의 총소리 최대 수(자리를 차지하는 시간은 SHOT_SLOT초) */
@@ -112,6 +117,7 @@ export class SoundEngine {
     for (let i = 0; i < len; i++) data[i] = rng.next() * 2 - 1;
     this.noise = buf;
     this.shots.clear();
+    this.foleys.clear();
     this.lastOwn = null;
     this.bakeShots();
   }
@@ -149,6 +155,10 @@ export class SoundEngine {
   /** 구워 둔 총성 */
   private shots = new Map<string, AudioBuffer>();
   private shotCount = 0;
+  private foleys = new Map<FoleyKind, AudioBuffer>();
+  private foleyCount = 0;
+  /** 예약해 둔 노리쇠 소리(무기를 바꾸면 멈춘다) */
+  private pendingFoley = new Set<AudioBufferSourceNode>();
   private lastOwn: GainNode | null = null;
   /** 듣는 위치(먼 총성을 먹먹하게) */
   private ear: Pos = [0, 0, 0];
@@ -220,7 +230,7 @@ export class SoundEngine {
 
   /** 첫 발에서 멈칫하지 않게 총성을 틈틈이 하나씩 미리 굽는다 */
   private bakeShots(): void {
-    const jobs: (() => void)[] = [];
+    const jobs: (() => void)[] = (Object.keys(FOLEY) as FoleyKind[]).map((k) => () => void this.foleyBuffer(k));
     for (const gun of Object.keys(GUN_VOICES) as GunId[]) {
       for (let i = 0; i < SHOT_VARIANTS; i++) jobs.push(() => void this.shotBuffer(gun, 'default', i));
     }
@@ -290,17 +300,50 @@ export class SoundEngine {
     this.click(900, 0.2);
   }
 
-  reloadStart(): void {
-    if (!this.ready) return;
-    const t = this.ctx!.currentTime;
-    this.noiseBurst(this.master!, t, 0.08, 0.25, 'bandpass', 1500, 3);
+  private foleyBuffer(kind: FoleyKind): AudioBuffer {
+    let buf = this.foleys.get(kind);
+    if (!buf) {
+      const data = renderFoley(kind, GUNSHOT_RATE, 311);
+      buf = this.ctx!.createBuffer(1, data.length, GUNSHOT_RATE);
+      buf.copyToChannel(data, 0);
+      this.foleys.set(kind, buf);
+    }
+    return buf;
   }
 
-  reloadEnd(): void {
-    if (!this.ready) return;
-    const t = this.ctx!.currentTime;
-    this.tone(this.master!, t, 0.05, 0.25, 1200, 600, 'square');
-    this.noiseBurst(this.master!, t + 0.05, 0.06, 0.25, 'bandpass', 2200, 4);
+  /** 총 만지는 소리(탄창·노리쇠·펌프·탄). 큰 총일수록 낮고 무겁다. delay초 뒤에 낸다 */
+  foley(kind: FoleyKind, weapon: WeaponId, delay = 0): void {
+    if (!this.ready || weapon === 'knife') return;
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.foleyBuffer(kind);
+    this.foleyCount++;
+    src.playbackRate.value = FOLEY_PITCH[weapon] * (0.98 + ((this.foleyCount * 0.618) % 1) * 0.04);
+    const g = ctx.createGain();
+    g.gain.value = FOLEY[kind].gain;
+    src.connect(g).connect(this.master!);
+    src.start(ctx.currentTime + delay);
+    if (delay > 0) {
+      this.pendingFoley.add(src);
+      src.onended = () => this.pendingFoley.delete(src);
+    }
+  }
+
+  /** 쏜 뒤 손으로 당기는 총(볼트·펌프): 화면의 손동작에 맞춰 철컥 */
+  cycleAction(weapon: WeaponId, mode: FireMode): void {
+    if (mode === 'bolt') {
+      this.foley('boltBack', weapon, 0.27);
+      this.foley('boltForward', weapon, 0.43);
+    } else if (mode === 'pump') {
+      this.foley('boltBack', weapon, 0.12);
+      this.foley('boltForward', weapon, 0.28);
+    }
+  }
+
+  /** 무기를 바꾸면 아직 안 난 노리쇠 소리를 거둔다 */
+  cancelFoley(): void {
+    for (const src of this.pendingFoley) src.stop();
+    this.pendingFoley.clear();
   }
 
   /**

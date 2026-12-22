@@ -8,6 +8,7 @@ import './ui/online-lobby.css';
 import './ui/collection.css';
 
 import * as THREE from 'three';
+import { ReloadCues } from './audio/reload-cues';
 import { SoundEngine } from './audio/sound';
 import { GAME_TITLE, GAME_VERSION } from './config';
 import { VIEW } from './data/controls';
@@ -148,6 +149,7 @@ const hud = new Hud(hudRoot, (id) => {
 });
 const killBanner = new KillBanner(hudRoot);
 let killStreak = 0;
+const reloadCues = new ReloadCues();
 /** 방금 내가 쓰러뜨린 상대들(에이스가 내 것인지 판단). 킬 처리 때 뺀다 */
 const myKills = new Set<number>();
 const aceTracker = new AceTracker();
@@ -730,6 +732,7 @@ function handle(e: MatchEvent): void {
       const skin = equippedSkinFor(equippedSkins, e.weapon);
       viewModel.fire();
       sound.shot(e.weapon, null, skin.soundPreset);
+      sound.cycleAction(e.weapon, WEAPONS[e.weapon].mode);
       viewModel.muzzleWorld(view.camera, muzzle);
       e.pellets.forEach((pl, i) => {
         for (const h of pl.holes) effects.addImpact(h.point, h.normal);
@@ -776,14 +779,24 @@ function handle(e: MatchEvent): void {
     case 'empty':
       sound.empty();
       break;
-    case 'reloadStart':
-      sound.reloadStart();
-      break;
-    case 'reloadEnd':
     case 'shellIn':
-      sound.reloadEnd();
+      sound.foley('shell', e.weapon);
       break;
+    case 'reloadStart':
+      break;
+    case 'reloadEnd': {
+      // 탄창식은 동작에 맞춰 이미 났다(reloadCues). 한 발씩 넣는 총은 다 채웠을 때 펌프를 한 번 당긴다
+      const w = currentWeapon(st.loadout);
+      if (WEAPONS[e.weapon].reloadPerShell && w.id === e.weapon && (w.mag >= WEAPONS[e.weapon].magSize || w.reserve <= 0)) {
+        sound.foley('boltBack', e.weapon, 0.08);
+        sound.foley('boltForward', e.weapon, 0.24);
+      }
+      break;
+    }
     case 'switch':
+      sound.cancelFoley();
+      sound.click();
+      break;
     case 'throwSelect':
       sound.click();
       break;
@@ -1148,6 +1161,11 @@ function frame(now: number): void {
     ally ? { p: ally.p, loadout: ally.loadout, plantingProgress: allyPlanting ? m.bomb.plantProgress / BOMB_MODE.plantTime : null } : null,
     equippedSkins,
   );
+  // 장전 소리는 화면의 손동작 진행에 맞춘다(내가 죽어 관전 중이면 안 낸다)
+  for (const cue of reloadCues.update({
+    weapon: vmPose.weapon, reloading: p.alive && vmPose.reloading, progress: vmPose.reloadProgress ?? 0,
+    empty: vmPose.reloadEmpty ?? false, perShell: vmPose.reloadPerShell ?? false,
+  })) sound.foley(cue, vmPose.weapon);
   viewModel.update(vmPose, view.camera, window.innerWidth / Math.max(1, window.innerHeight), simElapsed);
   if (needWarm) {
     needWarm = false;
