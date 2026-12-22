@@ -1,9 +1,10 @@
 /**
  * 인게임 지도: 왼쪽 위에 상시 미니맵을 띄우고, 미니맵을 누르면 큰 전체 지도를 열고 닫는다.
  * 맵 데이터로 그리고(렌더는 데이터를 읽는다), 내 위치·바라보는 방향, 살아 있는 아군, 폭파 지점, 떨어진·설치된 폭탄을 표시한다.
- * 적 위치는 보여 주지 않는다.
+ * 적은 우리 팀이 보고 있으면 빨간 점, 놓치면 마지막으로 본 자리에 '?'(game/spotting.ts).
  */
 import type { MapData, Vec3 } from '../game/map';
+import type { Spot } from '../game/spotting';
 
 const BIG = { w: 760, h: 600, pad: 20 };
 /** 상시 미니맵 캔버스 내부 해상도(CSS 204×204의 2배 레티나) */
@@ -22,6 +23,8 @@ export interface MapMarkers {
   player: { x: number; z: number; yaw: number; alive: boolean };
   /** 살아 있는 아군 */
   allies: readonly { x: number; z: number; name: string }[];
+  /** 보이는 적과 마지막으로 본 자리 */
+  enemies: readonly Spot[];
   bomb: Vec3 | null;
 }
 
@@ -157,6 +160,31 @@ function drawMapMarks(canvas: HTMLCanvasElement, vp: Viewport, m: MapMarkers, mi
     if (!mini) {
       g.fillStyle = '#ffffff';
       g.fillText(a.name, ax, az - 10);
+    }
+  }
+
+  for (const e of m.enemies) {
+    const ex = px(vp, e.x);
+    const ez = pz(vp, e.z);
+    if (e.seen) {
+      g.fillStyle = '#ff3b3b';
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = mini ? 2.5 : 2;
+      g.beginPath();
+      g.arc(ex, ez, mini ? 9 : 7, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    } else {
+      g.font = `900 ${mini ? 34 : 26}px sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.lineJoin = 'round';
+      g.lineWidth = mini ? 7 : 5;
+      g.strokeStyle = 'rgba(20, 8, 8, 0.9)';
+      g.strokeText('?', ex, ez);
+      g.fillStyle = '#ff6a5a';
+      g.fillText('?', ex, ez);
+      g.textBaseline = 'alphabetic';
     }
   }
 

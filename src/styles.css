@@ -1595,7 +1595,23 @@ html, body {
 .set-split .set-label { width: 190px; }
 
 /* 점수판 표(§J-5 J5-3) */
-.scoreboard { pointer-events: auto; }
+/* 위쪽 점수 칸은 톱니와 겹치므로 누를 수 없다. 점수표는 오른쪽 위 버튼으로 연다 */
+.scoreboard { pointer-events: none; }
+.score-btn {
+  position: absolute;
+  right: 174px;
+  top: 20px;
+  width: 50px;
+  height: 50px;
+  border-radius: 8px;
+  border: 2px solid rgb(255 255 255 / 55%);
+  background: rgb(0 0 0 / 35%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+.score-btn svg { width: 28px; height: 28px; }
 .score-table { display: flex; gap: 18px; font-family: 'Noto Sans KR', sans-serif; }
 .st-team { width: 540px; border-radius: 10px; overflow: hidden; background: rgb(10 14 22 / 70%); }
 .st-team.us { border: 2px solid rgb(80 150 255 / 70%); }

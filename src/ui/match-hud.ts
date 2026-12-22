@@ -5,6 +5,7 @@ import { aliveCount, teamCount, type KillEntry, type MatchState } from '../game/
 import type { DeathCause } from '../game/player';
 import { renderWeaponPhoto } from '../render/weapon-thumbnail';
 import { setText } from './dom';
+import { ICON } from './icons';
 import type { FighterStats } from '../game/stats';
 import type { RankChange } from '../net/protocol';
 import { rankChangeLine } from './rank-badge';
@@ -150,7 +151,7 @@ export class MatchHud {
   private endingTitle: HTMLDivElement;
   private endingScore: HTMLDivElement;
   private onEndingSkip: (() => void) | null = null;
-  /** 경기 중 점수판(점수를 누르면 열린다, §J-5 J5-3) */
+  /** 경기 중 점수판(오른쪽 위 점수표 버튼으로 연다, §J-5 J5-3) */
   private tablePanel: HTMLDivElement;
   private tableBody: HTMLDivElement;
   private tableSource: (() => { list: readonly FighterStats[]; myId: number }) | null = null;
@@ -162,7 +163,10 @@ export class MatchHud {
   constructor(hud: HTMLElement, onRetry: () => void, onMenu: () => void) {
     this.root = div(hud, 'match-hud hidden');
     const board = div(this.root, 'scoreboard');
-    board.addEventListener('pointerup', (e) => {
+    const tableBtn = div(this.root, 'score-btn');
+    tableBtn.setAttribute('aria-label', '점수표');
+    tableBtn.innerHTML = ICON.scores;
+    tableBtn.addEventListener('pointerup', (e) => {
       e.stopPropagation();
       this.toggleTable();
     });

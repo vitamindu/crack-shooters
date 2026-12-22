@@ -77,6 +77,9 @@ const GEAR = `<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><rect x="1
 const FULLSCREEN_ENTER = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>`;
 const FULLSCREEN_EXIT = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>`;
 
+/** 점수표(시상대) */
+const SCORES = `<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><rect x="2" y="12" width="6" height="9" rx="1"/><rect x="9" y="6" width="6" height="15" rx="1"/><rect x="16" y="15" width="6" height="6" rx="1"/></svg>`;
+
 export const ICON = {
   bullet: BULLET,
   reload: RELOAD,
@@ -84,6 +87,7 @@ export const ICON = {
   vestHeavy: VEST_HEAVY,
   bomb: BOMB,
   gear: GEAR,
+  scores: SCORES,
   fullscreenEnter: FULLSCREEN_ENTER,
   fullscreenExit: FULLSCREEN_EXIT,
 } as const;

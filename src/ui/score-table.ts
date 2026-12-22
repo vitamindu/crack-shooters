@@ -1,6 +1,6 @@
 /**
  * 점수판 표(§J-5 J5-3): 우리 팀(파랑)과 상대 팀(빨강) 두 표. 이름·킬·데스·어시스트·피해·점수, 내 줄 강조, MVP 별.
- * 결과 화면과 경기 중 점수판(점수를 누르면)에서 같이 쓴다.
+ * 결과 화면과 경기 중 점수판(점수표 버튼)에서 같이 쓴다.
  */
 import type { Team } from '../game/score';
 import { ranked, statsScore, type FighterStats } from '../game/stats';

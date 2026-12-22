@@ -197,13 +197,13 @@ function lineOpen(world: World, smokes: readonly Smoke[], a: Vec3, b: Vec3): boo
 }
 
 /** 눈에서 상대가 보이는가. fov면 시야각 안만 */
-export function canSee(world: World, smokes: readonly Smoke[], eye: Vec3, lookYaw: number, t: PlayerState, fov: boolean): boolean {
+export function canSee(world: World, smokes: readonly Smoke[], eye: Vec3, lookYaw: number, t: PlayerState, fov: boolean, fovDeg: number = BOT.fovDeg, range: number = BOT.sightRange): boolean {
   if (!t.alive) return false;
   const d = Math.hypot(t.x - eye[0], t.z - eye[2]);
-  if (d > BOT.sightRange) return false;
+  if (d > range) return false;
   if (fov && d > 1.5) {
     const diff = Math.abs(wrap(yawTo(eye[0], eye[2], t.x, t.z) - lookYaw));
-    if (diff > (BOT.fovDeg / 2) * DEG) return false;
+    if (diff > (fovDeg / 2) * DEG) return false;
   }
   return lineOpen(world, smokes, eye, aimPoint(t, true)) || lineOpen(world, smokes, eye, aimPoint(t, false));
 }

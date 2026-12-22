@@ -10,7 +10,7 @@ test('맵 선택: 메뉴에서 SUNSHRINE을 고르면 그 맵으로 경기가 �
   await enter(page);
   await openPlay(page);
   await page.locator('.play-chip[data-map="sunshrine"]').tap();
-  await expect(page.locator('#menu .lobby-map-tag')).toHaveText('SUNSHRINE');
+  await expect(page.locator('.play-chip.on[data-map]')).toHaveAttribute('data-map', 'sunshrine');
   await page.locator('.play-chip[data-size="1"]').tap();
   await page.locator('.play-start-btn').tap();
   await expect(page.locator('#menu')).toBeHidden();
@@ -27,7 +27,6 @@ test('맵 선택: 메뉴에서 SUNSHRINE을 고르면 그 맵으로 경기가 �
 
   await page.reload();
   await enter(page);
-  await expect(page.locator('#menu .lobby-map-tag')).toHaveText('SUNSHRINE');
   await openPlay(page);
   await expect(page.locator('.play-chip[data-map="sunshrine"]')).toHaveClass(/on/);
   expect(errors).toEqual([]);
@@ -48,9 +47,9 @@ test('새 맵: 데스매치 전용 맵은 폭파에서 숨고, 세 맵 모두 �
   // 데스매치: 보인다. 고른 뒤 폭파로 돌아가면 기본 맵으로 바뀐다
   await page.locator('.play-mode-card[data-choice="tdm"]').tap();
   await page.locator('.play-chip[data-map="tideworks"]').tap();
-  await expect(page.locator('#menu .lobby-map-tag')).toHaveText('TIDEWORKS');
+  await expect(page.locator('.play-chip.on[data-map]')).toHaveAttribute('data-map', 'tideworks');
   await page.locator('.play-mode-card[data-choice="bomb-defend"]').tap();
-  await expect(page.locator('#menu .lobby-map-tag')).toHaveText('TWINROOF');
+  await expect(page.locator('.play-chip.on[data-map]')).toHaveAttribute('data-map', 'twinroof');
   await expect(page.locator('.play-chip[data-map="twinroof"]')).toHaveClass(/on/);
 
   const shots: { choice: 'tdm' | 'bomb-attack'; map: string; look: [number, number, number, number] }[] = [

@@ -114,12 +114,12 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   longshot: {
     id: 'longshot', name: '롱샷', slot: 'primary', cls: 'sniper', mode: 'bolt',
     // v0.10.5: 몸 115 → 150(사용자 요청)
-    damage: 150, pellets: 1, rpm: 60, magSize: 5, reserve: 20, reloadTime: 2.3, reloadPerShell: false,
+    damage: 150, pellets: 1, rpm: 48, magSize: 5, reserve: 20, reloadTime: 2.3, reloadPerShell: false,
     // v0.10.7: 저격총은 거리 감쇠 없음(사용자 요청)
     rangeMul: 1, range: 300, spread: 6.0, spreadPerShot: 0, spreadMax: 6.0,
     recoil: { pitchPerShot: 5.0, climbShots: 1, yawSway: 0, swayPeriod: 1 },
-    // v1.0.0: 발사 간격 1초, 조준은 약 0.75초에 제자리로
-    recoverDelay: 0.45,
+    // v1.0.3(너프): 발사 간격과 조준이 제자리로 오는 시간 모두 1.25초
+    recoverDelay: 0.95,
     equipTime: 0.8, scopeZoom: [2.5, 6], scopedSpread: 0.03, scopeSize: 0.97, scopeStyle: 'sniper',
   },
   breacher: {

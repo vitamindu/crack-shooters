@@ -19,16 +19,17 @@ function run(l: Loadout, seconds: number, input: Partial<CombatInput> = {}, p = 
 const fires = (a: WeaponAction[]) => a.filter((x) => x.type === 'fire').length;
 
 describe('1.0.0 사격 조정 (O-4·O-5)', () => {
-  it('롱샷: 1초마다 쏠 수 있고, 쏜 뒤 0.75초면 조준이 거의 제자리', () => {
+  it('롱샷: 쏘는 간격도, 조준이 거의 제자리로 오는 시간도 1.25초(v1.0.3)', () => {
     const l = createLoadout('longshot', 'spark', false);
     run(l, 1);
     run(l, DT, { fire: true });
     expect(currentWeapon(l).kickPitch).toBeGreaterThan(0.08);
-    run(l, 0.75);
-    expect(currentWeapon(l).kickPitch).toBeLessThan(0.006);
-    run(l, 0.2);
+    run(l, 0.9);
+    expect(currentWeapon(l).kickPitch).toBeGreaterThan(0.08);
+    run(l, 0.3);
     expect(fires(run(l, DT, { fire: true }))).toBe(0);
-    run(l, 0.06);
+    run(l, 0.05);
+    expect(currentWeapon(l).kickPitch).toBeLessThan(0.006);
     expect(fires(run(l, DT, { fire: true }))).toBe(1);
   });
 

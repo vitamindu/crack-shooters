@@ -23,6 +23,8 @@ import { PRACTICE } from './data/practice';
 import { WEAPONS, type WeaponId } from './data/weapons';
 import { AllyCover, type Cover } from './render/ally-cover';
 import { throughSmoke, type Bot } from './game/bots';
+import { EnemySpotter, type Watcher } from './game/spotting';
+import { BOT } from './data/bots';
 import { GRENADE } from './data/throwables';
 import { worldFromMap, type MapData, type Vec3, type World } from './game/map';
 import {
@@ -231,6 +233,8 @@ function applyGraphics(): void {
   view.setQuality(low ? GRAPHICS.lowPixelRatio : g === 'auto' ? autoPr : GRAPHICS.highPixelRatio, !low);
   needWarm = true;
 }
+const spotter = new EnemySpotter();
+let spotRound = -1;
 const mapOverlay = new MapOverlay(hudRoot);
 mapOverlay.setMap(map);
 const matchHud = new MatchHud(
@@ -504,6 +508,7 @@ function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void
   hud.closeWeaponPanel();
   mapOverlay.setMap(map);
   mapOverlay.close();
+  spotter.reset();
   matchHud.setVisible(mode !== 'practice');
   matchHud.setOnline(false);
   matchHud.setAvatars(null);
@@ -625,6 +630,7 @@ function startOnline(info: MatchStartInfo): void {
   hud.closeWeaponPanel();
   mapOverlay.setMap(map);
   mapOverlay.close();
+  spotter.reset();
   matchHud.setVisible(true);
   matchHud.setOnline(true, info.matched);
   matchHud.setAvatars((name) => avatarEl(onlineScreen.avatars, name, 'st-av'));
@@ -1342,7 +1348,16 @@ function frame(now: number): void {
 
   const bombShown = m && (m.bomb.status === 'dropped' || m.bomb.status === 'planted') ? m.bomb.pos : null;
   const allies = m ? m.bots.filter((b) => b.team === 'us' && b.p.alive).map((b) => ({ x: b.p.x, z: b.p.z, name: b.name })) : [];
-  mapOverlay.update({ player: { x: p.x, z: p.z, yaw: controls.yaw, alive: p.alive }, allies, bomb: bombShown });
+  // 우리 팀이 보는 적만 지도에 찍는다. 라운드가 바뀌면 기억을 지운다
+  if (!m || m.round !== spotRound) {
+    spotter.reset();
+    spotRound = m ? m.round : -1;
+  }
+  const enemies = m ? spotter.update(now / 1000, world, st.smokes, [
+    { p, yaw: controls.yaw, fovDeg: 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * view.camera.aspect) * (180 / Math.PI), blind: st.flashLeft > 0.7 },
+    ...m.bots.filter((b) => b.team === 'us').map((b): Watcher => ({ p: b.p, yaw: b.p.yaw, fovDeg: BOT.fovDeg, blind: b.flashLeft > 0 })),
+  ], m.bots.filter((b) => b.team === 'them')) : [];
+  mapOverlay.update({ player: { x: p.x, z: p.z, yaw: controls.yaw, alive: p.alive }, allies, enemies, bomb: bombShown });
 
   healFx.update(elapsed);
   if (damageFresh) damageFresh = false;

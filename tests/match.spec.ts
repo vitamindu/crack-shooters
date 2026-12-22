@@ -72,8 +72,13 @@ test('폭파(공격): 구매 단계 → 지점에서 설치 버튼 3초 → 폭�
 test('팀 데스매치: 목표 킬이면 결과 화면, 다시 하기로 새 경기, 나가기로 메뉴', async ({ page }) => {
   await start(page, 'tdm');
   await expect(page.locator('.sb-round')).toContainText('팀 데스매치');
-  // 경기 중 점수판: 점수를 누르면 두 팀 표, 다시 누르면 닫힌다(§J-5 J5-3)
-  await page.locator('.scoreboard').tap();
+  // 경기 중에도 톱니는 설정을 연다(위쪽 점수 칸이 덮지 않는다)
+  await page.locator('.settings-btn').tap();
+  await expect(page.locator('#settings')).toBeVisible();
+  await expect(page.locator('.score-panel')).toBeHidden();
+  await page.locator('.set-close').tap();
+  // 점수표 버튼: 누르면 두 팀 표, 다시 누르면 닫힌다(§J-5 J5-3)
+  await page.locator('.score-btn').tap();
   await expect(page.locator('.score-panel')).toBeVisible();
   await expect(page.locator('.score-panel .st-team.us .st-row.me')).toContainText('나');
   await page.screenshot({ path: 'test-results/score-panel.png' });
@@ -83,6 +88,7 @@ test('팀 데스매치: 목표 킬이면 결과 화면, 다시 하기로 새 경
     const m = window.__cs!.match()!;
     m.stats.byId[0]!.kills = 7;
     m.score.us = 50;
+    m.score.them = 0;
   });
   await expect(page.locator('.match-result .mr-title')).toHaveText('승리');
   await expect(page.locator('.match-result .mr-sub')).toHaveText('50 : 0 킬');
@@ -116,4 +122,30 @@ test('지도 버튼: 열면 맵과 내 위치, 누르면 닫힌다', async ({ pa
   expect(painted[1]).toBeGreaterThan(50);
   await page.locator('.map-panel').tap();
   await expect(page.locator('.map-panel')).toBeHidden();
+});
+
+test('지도: 보이는 적은 빨간 점, 놓치면 마지막 자리에 ? (D2-16)', async ({ page }) => {
+  await start(page, 'tdm', '1');
+  /** 미니맵 표시 층에서 그 색에 가까운 점의 수 */
+  const count = (rgb: [number, number, number]) => page.evaluate(([r, g, b]) => {
+    const c = document.querySelectorAll<HTMLCanvasElement>('.minimap canvas')[1]!;
+    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3]! > 250 && Math.abs(d[i]! - r) + Math.abs(d[i + 1]! - g) + Math.abs(d[i + 2]! - b) < 12) n++;
+    return n;
+  }, rgb);
+  // 적을 내 앞 10m에 세워 둔다(remote = 봇이 스스로 움직이지 않는다)
+  await page.evaluate(() => {
+    const cs = window.__cs!;
+    const foe = cs.bots().find((b) => b.team === 'them')!;
+    foe.remote = true;
+    for (const [p, z] of [[cs.player(), 15], [foe.p, 5]] as const) Object.assign(p, { x: 0, y: 0, z, vx: 0, vz: 0, invulnerable: 1e9 });
+    cs.controls.yaw = 0;
+  });
+  await expect.poll(() => count([255, 59, 59])).toBeGreaterThan(50);
+  await page.screenshot({ path: 'test-results/map-enemy-seen.png' });
+  await page.evaluate(() => { window.__cs!.controls.yaw = Math.PI; });
+  await expect.poll(() => count([255, 106, 90])).toBeGreaterThan(20);
+  expect(await count([255, 59, 59])).toBe(0);
+  await page.screenshot({ path: 'test-results/map-enemy-lost.png' });
 });

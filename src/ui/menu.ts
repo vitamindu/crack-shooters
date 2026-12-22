@@ -69,7 +69,6 @@ export class Menu {
   /** 로그아웃을 누르면 */
   onLogout: () => void = () => undefined;
   readonly options: MenuOptions = load();
-  private mapTag!: HTMLSpanElement;
   private readonly playPanel: HTMLDivElement;
   private readonly playDetail: HTMLDivElement;
   private readonly playModeTitle: HTMLDivElement;
@@ -180,11 +179,8 @@ export class Menu {
     this.headerRightSlot = document.createElement('div');
     this.headerRightSlot.className = 'lobby-corner-meta';
     this.headerRightSlot.innerHTML = `
-      <span class="lobby-map-tag"></span>
       <span class="lobby-ver-tag">v${GAME_VERSION}</span>
     `;
-    this.mapTag = this.headerRightSlot.querySelector('.lobby-map-tag')!;
-    this.mapTag.textContent = MAP_INFO[this.options.map].name;
 
     // 독립 친구 창 열기 버튼
     this.friendsButton = document.createElement('div');
@@ -278,7 +274,6 @@ export class Menu {
       this.options.map,
       (v) => {
         this.options.map = v as MatchMapId;
-        this.mapTag.textContent = MAP_INFO[this.options.map].name;
       },
     );
     this.row(
@@ -352,7 +347,6 @@ export class Menu {
     // 데스매치 전용 맵은 폭파 모드에서 숨기고, 골라져 있었으면 기본 맵으로 돌린다
     const mode = id === 'tdm' ? 'tdm' : 'bomb';
     this.options.map = mapForMode(this.options.map, mode);
-    this.mapTag.textContent = MAP_INFO[this.options.map].name;
     for (const c of this.playOptsBox.querySelectorAll<HTMLDivElement>('.play-chip-group.map .play-chip')) {
       const m = c.dataset.map ?? '';
       c.classList.toggle('hidden', !mapAllowsMode(m, mode));
