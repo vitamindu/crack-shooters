@@ -127,7 +127,7 @@ const COLOR = {
 };
 
 /** 격자 한 칸(미터) */
-const CELL = 0.0033;
+const CELL = 0.0042;
 const MIN: P3 = [-0.075, -0.05, -0.075];
 const MAX: P3 = [0.062, 0.2, 0.034];
 
@@ -184,8 +184,16 @@ export function handGeometry(pose: HandPose, style: HandStyle): THREE.BufferGeom
   const n = [0, 1, 2].map((i) => Math.ceil((MAX[i]! - MIN[i]!) / CELL) + 1) as [number, number, number];
   const at = (i: number, j: number, k: number): number => i + n[0] * (j + n[1] * k);
   const v = new Float32Array(n[0] * n[1] * n[2]);
-  for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) {
-    v[at(i, j, k)] = field(MIN[0] + i * CELL, MIN[1] + j * CELL, MIN[2] + k * CELL);
+  // 4칸 덩어리의 가운데가 면에서 멀면 덩어리 전체를 그 값으로 채운다(계산을 크게 줄인다)
+  const B = 4;
+  const far = CELL * B * 0.5 * Math.sqrt(3) + CELL * 2 + 0.004;
+  for (let k0 = 0; k0 < n[2]; k0 += B) for (let j0 = 0; j0 < n[1]; j0 += B) for (let i0 = 0; i0 < n[0]; i0 += B) {
+    const mid = (B - 1) / 2;
+    const c = field(MIN[0] + (i0 + mid) * CELL, MIN[1] + (j0 + mid) * CELL, MIN[2] + (k0 + mid) * CELL);
+    const skip = Math.abs(c) > far;
+    for (let k = k0; k < Math.min(k0 + B, n[2]); k++) for (let j = j0; j < Math.min(j0 + B, n[1]); j++) for (let i = i0; i < Math.min(i0 + B, n[0]); i++) {
+      v[at(i, j, k)] = skip ? c : field(MIN[0] + i * CELL, MIN[1] + j * CELL, MIN[2] + k * CELL);
+    }
   }
 
   const pos: number[] = [];

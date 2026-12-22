@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { handGeometry, type HandPose } from '../../../src/render/models/hand';
+import * as THREE from 'three';
+import { hookPose, karambitHand } from '../../../src/render/models/arms';
+import { fingerPoints, handGeometry, type HandPose } from '../../../src/render/models/hand';
 
 const FIST: HandPose = {
   index: [16, 26, 30], middle: [78, 98, 62], ring: [80, 100, 64], pinky: [82, 98, 62],
@@ -33,6 +35,22 @@ describe('손 모양(O-15)', () => {
     const b = g.boundingBox!;
     expect(b.max.x - b.min.x).toBeGreaterThan(0.07);
     expect(b.max.x - b.min.x).toBeLessThan(0.12);
-    expect(idx.count / 3).toBeLessThan(16_000);
+    expect(idx.count / 3).toBeLessThan(11_000);
+  });
+
+  it('카람빗: 집게손가락이 고리를 바깥(앞)에서 몸 쪽으로 지난다', () => {
+    const g2 = new THREE.Group();
+    const ring = new THREE.Vector3(0, 0.08, 0);
+    karambitHand(g2, ring);
+    g2.updateMatrixWorld(true);
+    const hand = g2.children[0]!;
+    const [, p1, p2, tip] = fingerPoints('index', hookPose(1).index).map((p) => new THREE.Vector3(...p).applyMatrix4(hand.matrixWorld));
+    // +Z = 몸 쪽: 둘째 관절은 고리 너머, 손가락 끝은 고리보다 몸 쪽
+    expect(p1!.z).toBeLessThan(ring.z);
+    expect(tip!.z).toBeGreaterThan(ring.z);
+    expect(tip!.z).toBeGreaterThan(p2!.z);
+    // 가운데 마디가 고리 구멍(반지름 약 0.016) 안을 지난다
+    const seg = new THREE.Line3(p1!, p2!);
+    expect(seg.closestPointToPoint(ring, true, new THREE.Vector3()).distanceTo(ring)).toBeLessThan(0.006);
   });
 });

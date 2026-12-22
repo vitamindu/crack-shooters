@@ -3,6 +3,7 @@
  * 반환 그룹에는 총구 위치를 나타내는 'muzzle' 자식이 있다.
  */
 import * as THREE from 'three';
+import { bombLeftHand, bombRightHand, gripHand, knifeHand, pistolSupportHand, supportHand } from './arms';
 import { buildKarambitVoid } from './karambit';
 import type { SkinId } from '../../data/skins';
 import type { WeaponClass, WeaponId } from '../../data/weapons';
@@ -17,12 +18,6 @@ const TACTICAL_SLATE = new THREE.MeshStandardMaterial({ color: 0x465b6e, metalne
 const SHELL_RED = new THREE.MeshStandardMaterial({ color: 0xb9382c, metalness: 0.1, roughness: 0.5 });
 const BRASS = new THREE.MeshStandardMaterial({ color: 0xc9a24b, metalness: 0.75, roughness: 0.3 });
 const LENS = new THREE.MeshStandardMaterial({ color: 0x1b5685, emissive: 0x0b253d, metalness: 0.9, roughness: 0.12 });
-const GLOVE = new THREE.MeshStandardMaterial({ color: 0x2a2d33, metalness: 0.05, roughness: 0.86 });
-const KNUCKLE = new THREE.MeshStandardMaterial({ color: 0x3e444f, metalness: 0.18, roughness: 0.6 });
-const SKIN = new THREE.MeshStandardMaterial({ color: 0xd8a380, metalness: 0.0, roughness: 0.82 });
-const SLEEVE = new THREE.MeshStandardMaterial({ color: 0x263c59, metalness: 0.04, roughness: 0.88 });
-const CUFF = new THREE.MeshStandardMaterial({ color: 0x1c222b, metalness: 0.08, roughness: 0.78 });
-for (const m of [GLOVE, KNUCKLE, SKIN, SLEEVE, CUFF]) m.userData.isHand = true;
 
 // 네온 펑크 시그니처 스킨 전용 재질
 const NP_CARBON = new THREE.MeshStandardMaterial({ color: 0x171a22, metalness: 0.32, roughness: 0.42 });
@@ -120,56 +115,6 @@ function curvedMag(
   box(g, DARK_METAL, w + 0.008, 0.014, d + 0.01, x, cy - 0.005, cz - 0.003, -(angle - stepAngle));
 }
 
-/** 두 점(a → b) 사이를 잇는 로우폴리 전완(팔뚝) 세그먼트 */
-function limbSegment(
-  g: THREE.Group, mat: THREE.Material,
-  ax: number, ay: number, az: number,
-  bx: number, by: number, bz: number,
-  w: number, h: number,
-): THREE.Mesh {
-  const a = new THREE.Vector3(ax, ay, az);
-  const b = new THREE.Vector3(bx, by, bz);
-  const mid = a.clone().add(b).multiplyScalar(0.5);
-  const dir = b.clone().sub(a);
-  const len = dir.length();
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, len), mat);
-  m.position.copy(mid);
-  m.lookAt(b);
-  g.add(m);
-  return m;
-}
-
-/** 오른손(방아쇠 손) + 오른팔 전술 소매 */
-function rightHandAndArm(g: THREE.Group, z: number, y: number): void {
-  // 손바닥·손등 장갑 + 너클 패드
-  box(g, GLOVE, 0.056, 0.064, 0.072, 0.008, y - 0.036, z + 0.018, 0.25);
-  box(g, KNUCKLE, 0.022, 0.046, 0.048, 0.032, y - 0.03, z + 0.008, 0.25);
-  // 감아 쥔 손가락(반장갑 끝 살색)
-  box(g, SKIN, 0.048, 0.042, 0.024, -0.006, y - 0.045, z - 0.012, 0.25);
-  // 방아쇠 위 검지
-  box(g, SKIN, 0.014, 0.016, 0.042, 0.022, y - 0.01, z - 0.026, 0.08);
-  // 엄지(손잡이 안쪽 감싸기)
-  box(g, GLOVE, 0.018, 0.02, 0.042, -0.024, y - 0.014, z + 0.01, 0.1);
-  // 손목 + 밴드 + 오른팔 전완(오른쪽 아래 뒤로 이어짐)
-  limbSegment(g, SKIN, 0.02, y - 0.055, z + 0.045, 0.055, y - 0.095, z + 0.11, 0.058, 0.052);
-  limbSegment(g, CUFF, 0.052, y - 0.092, z + 0.105, 0.075, y - 0.115, z + 0.155, 0.072, 0.066);
-  limbSegment(g, SLEEVE, 0.072, y - 0.112, z + 0.15, 0.24, y - 0.27, z + 0.52, 0.092, 0.086);
-}
-
-/** 왼손(핸드가드/포엔드 받침 손) + 왼팔 전술 소매 */
-function leftSupportArm(g: THREE.Group, x: number, y: number, z: number): void {
-  // 핸드가드 아래를 받치는 손바닥 + 너클
-  box(g, GLOVE, 0.064, 0.042, 0.078, x, y, z, 0.08, 0.18, -0.15);
-  box(g, KNUCKLE, 0.054, 0.018, 0.05, x - 0.01, y - 0.018, z - 0.005, 0.08, 0.18, -0.15);
-  // 손가락(오른쪽 위로 감아 쥠) + 엄지(왼쪽 위)
-  box(g, SKIN, 0.02, 0.042, 0.054, x + 0.032, y + 0.022, z - 0.004, 0.05);
-  box(g, SKIN, 0.02, 0.036, 0.036, x - 0.03, y + 0.022, z + 0.012, 0.12);
-  // 손목 + 밴드 + 왼팔 전완(왼쪽 아래 뒤로 자연스럽게 뻗음)
-  limbSegment(g, SKIN, x - 0.02, y - 0.015, z + 0.035, x - 0.07, y - 0.055, z + 0.11, 0.058, 0.052);
-  limbSegment(g, CUFF, x - 0.068, y - 0.052, z + 0.105, x - 0.105, y - 0.08, z + 0.16, 0.072, 0.066);
-  limbSegment(g, SLEEVE, x - 0.102, y - 0.078, z + 0.155, x - 0.36, y - 0.24, z + 0.56, 0.094, 0.086);
-}
-
 /**
  * 움직이는 부품(§H1-6): name으로 찾는 회전축(pivot) 그룹을 만들고, 안쪽 그룹을 돌려준다.
  * 안쪽 그룹은 축 위치만큼 되돌려 두어서, 부품 좌표를 총 기준 그대로 쓸 수 있다.
@@ -212,7 +157,7 @@ function gripAndTrigger(g: THREE.Group, gripMat: THREE.Material, z: number, y = 
   box(g, gripMat, 0.036, 0.105, 0.046, 0, y - 0.04, z + 0.012, 0.28);
   for (let i = 0; i < 3; i++) box(g, POLYMER, 0.038, 0.006, 0.01, 0, y - 0.02 - i * 0.025, z - 0.008 + i * 0.007, 0.28);
   box(g, gripMat, 0.03, 0.014, 0.03, 0, y + 0.012, z + 0.04, -0.3);
-  rightHandAndArm(g, z, y);
+  gripHand(g, z, y);
 }
 
 /** 고리(멜빵 고정) */
@@ -271,7 +216,7 @@ function buildViper(g: THREE.Group): Built {
   slingLoop(g, 0, -0.06, 0.24);
 
   gripAndTrigger(g, wood, 0.05, -0.04);
-  leftSupportArm(part(g, 'leftArm'), -0.012, -0.044, -0.24);
+  supportHand(part(g, 'leftArm'), -0.012, -0.044, -0.24);
   return { muzzleZ: -0.6, muzzleY: 0.006, cycle: 'auto', travel: 0.03 };
 }
 
@@ -352,7 +297,7 @@ function buildViperNeonPunk(g: THREE.Group): Built {
   gripAndTrigger(g, NP_CARBON, 0.05, -0.04);
   box(g, NP_GOLD, 0.04, 0.014, 0.05, 0, -0.05, 0.056, 0.28);
   box(g, NP_CYAN_GLOW, 0.038, 0.012, 0.048, 0, -0.125, 0.075, 0.28);
-  leftSupportArm(part(g, 'leftArm'), -0.012, -0.044, -0.24);
+  supportHand(part(g, 'leftArm'), -0.012, -0.044, -0.24);
   return { muzzleZ: -0.61, muzzleY: 0.008, cycle: 'auto', travel: 0.03 };
 }
 
@@ -397,7 +342,7 @@ function buildLancer(g: THREE.Group): Built {
   slingLoop(g, -0.024, -0.04, 0.26);
 
   gripAndTrigger(g, POLYMER, 0.05, -0.045);
-  leftSupportArm(part(g, 'leftArm'), -0.012, -0.038, -0.25);
+  supportHand(part(g, 'leftArm'), -0.012, -0.038, -0.25);
   return { muzzleZ: -0.585, muzzleY: 0.01, cycle: 'auto', travel: 0.028 };
 }
 
@@ -504,7 +449,7 @@ function buildLancerMilicon(g: THREE.Group): Built {
   // 권총 손잡이 + 크림슨 방아쇠
   gripAndTrigger(g, MILICON_DARK, 0.05, -0.045);
   box(g, MILICON_RED, 0.008, 0.024, 0.008, 0, -0.052, -0.02);
-  leftSupportArm(part(g, 'leftArm'), -0.012, -0.038, -0.26);
+  supportHand(part(g, 'leftArm'), -0.012, -0.038, -0.26);
   return { muzzleZ: -0.635, muzzleY: 0.01, cycle: 'auto', travel: 0.028 };
 }
 
@@ -535,7 +480,7 @@ function buildBuzz(g: THREE.Group): Built {
   box(g, POLYMER, 0.042, 0.088, 0.022, 0, -0.01, 0.245);
 
   gripAndTrigger(g, POLYMER, 0.04, -0.045);
-  leftSupportArm(part(g, 'leftArm'), -0.018, -0.068, -0.145);
+  supportHand(part(g, 'leftArm'), -0.018, -0.068, -0.145);
   return { muzzleZ: -0.33, muzzleY: 0.012, cycle: 'auto', travel: 0.022 };
 }
 
@@ -574,7 +519,7 @@ function buildLongshot(g: THREE.Group): Built {
   slingLoop(g, 0, -0.06, 0.25);
 
   gripAndTrigger(g, POLYMER, 0.075, -0.045);
-  leftSupportArm(part(g, 'leftArm'), -0.012, -0.052, -0.2);
+  supportHand(part(g, 'leftArm'), -0.012, -0.052, -0.2);
   return { muzzleZ: -0.7, muzzleY: 0.018, cycle: 'bolt', travel: 0.07 };
 }
 
@@ -607,7 +552,7 @@ function buildBreacher(g: THREE.Group): Built {
   slingLoop(g, 0, -0.07, 0.25);
 
   gripAndTrigger(g, wood, 0.08, -0.042);
-  leftSupportArm(part(pump, 'leftArm'), -0.012, -0.042, -0.28);
+  supportHand(part(pump, 'leftArm'), -0.012, -0.042, -0.28);
   return { muzzleZ: -0.51, muzzleY: 0.024, cycle: 'pump', travel: 0.07, shell: true };
 }
 
@@ -641,14 +586,9 @@ function buildPistol(g: THREE.Group, heavy: boolean): Built {
   box(mag, DARK_METAL, heavy ? 0.03 : 0.026, 0.1, 0.04, 0, -0.06, 0.034, 0.24);
   box(mag, DARK_METAL, heavy ? 0.044 : 0.038, 0.014, 0.056, 0, -0.11, 0.045, 0.24);
   // 오른손 파지 + 오른팔
-  rightHandAndArm(g, 0.026, -0.018);
+  gripHand(g, 0.026, -0.018);
   // 왼손 보조 파지(오른손 바깥을 감싸고 왼쪽 뒤로 뻗는 왼팔)
-  const left = part(g, 'leftArm');
-  box(left, GLOVE, 0.042, 0.062, 0.068, -0.032, -0.058, 0.034, 0.22);
-  box(left, SKIN, 0.034, 0.038, 0.026, -0.008, -0.072, 0.002, 0.22);
-  limbSegment(left, SKIN, -0.038, -0.075, 0.065, -0.088, -0.11, 0.13, 0.056, 0.05);
-  limbSegment(left, CUFF, -0.084, -0.108, 0.125, -0.115, -0.13, 0.175, 0.07, 0.064);
-  limbSegment(left, SLEEVE, -0.112, -0.128, 0.17, -0.34, -0.28, 0.54, 0.09, 0.084);
+  pistolSupportHand(part(g, 'leftArm'), 0.026, -0.018);
   return { muzzleZ: -0.04 - slideLen / 2 - 0.025, muzzleY: 0.026, cycle: 'slide', travel: heavy ? 0.035 : 0.028 };
 }
 
@@ -684,13 +624,8 @@ function buildScatter(g: THREE.Group): Built {
   box(g, STEEL, 0.006, 0.02, 0.007, 0, -0.006, 0.006, 0.3);
   box(g, wood, 0.042, 0.11, 0.054, 0, -0.05, 0.058, 0.3);
   box(g, DARK_METAL, 0.044, 0.012, 0.056, 0, -0.104, 0.075, 0.3);
-  rightHandAndArm(g, 0.05, -0.014);
-  const left = part(g, 'leftArm');
-  box(left, GLOVE, 0.042, 0.062, 0.068, -0.032, -0.056, 0.06, 0.26);
-  box(left, SKIN, 0.034, 0.038, 0.026, -0.008, -0.07, 0.028, 0.26);
-  limbSegment(left, SKIN, -0.038, -0.073, 0.09, -0.088, -0.108, 0.155, 0.056, 0.05);
-  limbSegment(left, CUFF, -0.084, -0.106, 0.15, -0.115, -0.128, 0.2, 0.07, 0.064);
-  limbSegment(left, SLEEVE, -0.112, -0.126, 0.195, -0.34, -0.28, 0.56, 0.09, 0.084);
+  gripHand(g, 0.05, -0.014);
+  pistolSupportHand(part(g, 'leftArm'), 0.05, -0.014);
   return { muzzleZ: -0.235, muzzleY: 0.027, cycle: 'slide', travel: 0.016, shell: true };
 }
 
@@ -748,7 +683,7 @@ function buildFalcon(g: THREE.Group): Built {
   slingLoop(g, 0, -0.06, 0.12);
 
   gripAndTrigger(g, POLYMER, 0.07, -0.045);
-  leftSupportArm(part(g, 'leftArm'), -0.012, -0.05, -0.17);
+  supportHand(part(g, 'leftArm'), -0.012, -0.05, -0.17);
   return { muzzleZ: -0.525, muzzleY: 0.016, cycle: 'bolt', travel: 0.06 };
 }
 
@@ -784,7 +719,7 @@ function buildBlitz(g: THREE.Group): Built {
   box(g, POLYMER, 0.044, 0.084, 0.026, 0, -0.002, 0.245);
 
   gripAndTrigger(g, POLYMER, 0.04, -0.045);
-  leftSupportArm(part(g, 'leftArm'), -0.016, -0.066, -0.15);
+  supportHand(part(g, 'leftArm'), -0.016, -0.066, -0.15);
   return { muzzleZ: -0.375, muzzleY: 0.012, cycle: 'auto', travel: 0.02 };
 }
 
@@ -805,13 +740,7 @@ function buildKnife(g: THREE.Group): Built {
     box(blade, DARK_METAL, 0.027, 0.037, 0.008, 0, 0.012, -0.002 + i * 0.022);
   }
   box(blade, GUNMETAL, 0.026, 0.036, 0.016, 0, 0.012, 0.09);
-  // 오른손 + 손가락 + 오른팔 소매
-  box(g, GLOVE, 0.056, 0.058, 0.078, 0.008, 0.004, 0.036);
-  box(g, KNUCKLE, 0.022, 0.042, 0.05, 0.032, 0.01, 0.03);
-  box(g, SKIN, 0.046, 0.032, 0.06, -0.01, -0.008, 0.028);
-  limbSegment(g, SKIN, 0.02, -0.01, 0.072, 0.065, -0.055, 0.145, 0.058, 0.052);
-  limbSegment(g, CUFF, 0.062, -0.052, 0.14, 0.09, -0.08, 0.195, 0.072, 0.066);
-  limbSegment(g, SLEEVE, 0.088, -0.078, 0.19, 0.27, -0.25, 0.56, 0.094, 0.086);
+  knifeHand(g);
   return { muzzleZ: -0.24, muzzleY: 0.02, cycle: 'none', travel: 0 };
 }
 
@@ -919,26 +848,13 @@ export function buildBombViewModel(): THREE.Group {
 
   g.add(bomb);
 
-  // 왼손: 폭탄 왼쪽·아래를 단단히 받쳐 듦 + 왼팔 소매
-  box(g, GLOVE, 0.062, 0.056, 0.095, -0.165, -0.032, 0.015, 0.35, 0.18, -0.12);
-  box(g, KNUCKLE, 0.022, 0.042, 0.058, -0.194, -0.024, 0.012, 0.35, 0.18, -0.12);
-  box(g, SKIN, 0.026, 0.024, 0.055, -0.145, 0.008, -0.02, 0.35, 0.15, 0);
-  limbSegment(g, SKIN, -0.175, -0.052, 0.06, -0.22, -0.105, 0.14, 0.058, 0.052);
-  limbSegment(g, CUFF, -0.218, -0.102, 0.135, -0.25, -0.135, 0.19, 0.072, 0.066);
-  limbSegment(g, SLEEVE, -0.248, -0.132, 0.185, -0.44, -0.32, 0.56, 0.094, 0.086);
+  // 왼손: 폭탄 왼쪽·아래를 단단히 받쳐 듦
+  bombLeftHand(g);
 
   // 오른손: 키패드 위를 누르는 타이핑용 독립 그룹 + 오른팔 소매
   const rightHand = new THREE.Group();
   rightHand.name = 'bombRightHand';
-  box(rightHand, GLOVE, 0.062, 0.046, 0.078, 0.045, 0.092, 0.055, -0.28, -0.22, 0.12);
-  box(rightHand, KNUCKLE, 0.05, 0.016, 0.046, 0.048, 0.114, 0.052, -0.28, -0.22, 0.12);
-  // 뻗은 검지(키패드를 톡톡 누르는 손가락)
-  box(rightHand, SKIN, 0.016, 0.016, 0.058, 0.012, 0.076, 0.005, 0.42, 0.18, 0);
-  // 접은 나머지 손가락
-  box(rightHand, SKIN, 0.036, 0.024, 0.034, 0.044, 0.074, 0.026, 0.2, -0.15, 0);
-  limbSegment(rightHand, SKIN, 0.068, 0.075, 0.095, 0.125, 0.02, 0.175, 0.058, 0.052);
-  limbSegment(rightHand, CUFF, 0.122, 0.023, 0.17, 0.155, -0.01, 0.225, 0.072, 0.066);
-  limbSegment(rightHand, SLEEVE, 0.152, -0.008, 0.22, 0.36, -0.22, 0.58, 0.094, 0.086);
+  bombRightHand(rightHand);
   g.add(rightHand);
 
   return g;

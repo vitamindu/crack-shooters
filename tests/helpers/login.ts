@@ -30,6 +30,8 @@ function fetchToken(): Promise<string> {
         ws.close();
         resolve(m.token);
       } else if (m.rid === 1) send({ t: 'signup', rid: 2, username: USER, password: PASS, nickname: NICK });
+      // 다른 작업(worker)이 먼저 가입했으면 다시 로그인한다
+      else if (m.rid === 2) send({ t: 'login', rid: 3, username: USER, password: PASS });
       else {
         clearTimeout(timer);
         ws.close();

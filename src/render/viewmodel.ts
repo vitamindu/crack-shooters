@@ -18,7 +18,9 @@ const SCALE = 0.75;
  */
 const KARAMBIT_DRAW = { spinStart: 0.05, spinEnd: 0.6, settle: 0.2 };
 /** 카람빗은 조금 더 높고 가깝게 든다(BASE에 더함) */
-const KARAMBIT_OFFSET = new THREE.Vector3(-0.03, 0.08, 0.07);
+const KARAMBIT_OFFSET = new THREE.Vector3(-0.01, 0.06, 0.12);
+/** 카람빗을 들 때 빈 왼손 자리(카메라 좌표) */
+const KARAMBIT_LEFT = new THREE.Vector3(-0.215, -0.15, -0.46);
 /** 무기 교체(§H1-6): 꺼내는 시간 앞부분은 이전 총을 내리고, 나머지에 새 총을 올린다 */
 const SWAP_SPLIT = 0.35;
 /** 탄피: 개수(돌려 쓰기)·수명·중력(카메라 좌표) */
@@ -202,6 +204,7 @@ export class ViewModel {
   private shellCasings: Casing[] = [];
   private shellNext = 0;
   private tmp = new THREE.Vector3();
+  private leftM = new THREE.Matrix4();
 
   constructor() {
     this.scene.add(new THREE.HemisphereLight(0xdfeeff, 0x7c6248, 1.35));
@@ -458,6 +461,16 @@ export class ViewModel {
     kr.spin.rotation.x = (1 - Math.pow(1 - su, 3)) * Math.PI * 2 + catchK * 0.3;
     kr.setGrip(1 - (spinning ? Math.min(1, su * 10, (1 - su) * 8) : 0));
     kr.animate(dt);
+    if (kr.left) {
+      // 왼손은 휘두르는 칼을 따라가지 않게 카메라 자리에 둔다. 꺼낼 때 아래에서 올라온다
+      const up = lowering ? 0 : smooth(t / 0.35);
+      this.leftM.makeScale(SCALE, SCALE, SCALE).setPosition(
+        KARAMBIT_LEFT.x - Math.sin(this.bobPhase) * 0.008, KARAMBIT_LEFT.y - (1 - up) * 0.25 - this.lowerBlend * 0.25 + catchK * 0.006, KARAMBIT_LEFT.z,
+      );
+      h.updateMatrix();
+      kr.left.matrix.copy(h.matrix).invert().multiply(this.leftM);
+      kr.left.matrixWorldNeedsUpdate = true;
+    }
   }
 
   /** 움직이는 부품(§H1-6): 노리쇠·슬라이드·펌프, 탄창, 왼팔, 칼날 */
