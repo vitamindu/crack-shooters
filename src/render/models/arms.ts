@@ -98,6 +98,8 @@ interface Hold {
   to: V3;
   /** 팔꿈치 쪽 끝 */
   elbow: V3;
+  /** 있으면 팔꿈치에서 꺾여 이쪽(어깨)으로 간다(칼을 들 때) */
+  shoulder?: V3;
 }
 
 /** 손 하나와 소매를 g에 붙이고 손 그룹을 돌려준다 */
@@ -119,8 +121,21 @@ function attach(g: THREE.Object3D, name: string, pose: HandPose, h: Hold): { han
   const w1 = new THREE.Vector3(0, -0.03, -0.001).applyMatrix4(hand.matrix);
   const elbow = new THREE.Vector3(...h.elbow);
   const w2 = w1.clone().addScaledVector(y, -0.03).lerp(elbow, 0.08);
-  g.add(taper(w1, w2, 0.035, 0.04, CUFF), taper(w2.clone().lerp(w1, 0.25), elbow, 0.043, 0.062, SLEEVE));
+  const from = h.shoulder ? w2.clone().addScaledVector(y, -0.018) : w2.clone().lerp(w1, 0.25);
+  // 팔꿈치가 화면 안에 있으면 그 자리는 조금 가늘게
+  const re = h.shoulder ? 0.054 : 0.062;
+  g.add(taper(w1, w2, 0.035, 0.04, CUFF), taper(from, elbow, 0.043, re, SLEEVE));
+  if (h.shoulder) {
+    // 꺾이는 두 곳(소매 끝, 팔꿈치)은 공으로 메워 이음매가 보이지 않게 한다
+    g.add(ball(from, 0.043), ball(elbow, re), taper(elbow, new THREE.Vector3(...h.shoulder), re, 0.07, SLEEVE));
+  }
   return { hand, mesh };
+}
+
+function ball(at: THREE.Vector3, r: number): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), SLEEVE);
+  m.position.copy(at);
+  return m;
 }
 
 /** a에서 b로 굵어지는 둥근 통(소매) */
@@ -148,7 +163,7 @@ export function pistolSupportHand(g: THREE.Object3D, z: number, y: number): void
 
 /** 오른손: 칼 손잡이 */
 export function knifeHand(g: THREE.Object3D): void {
-  attach(g, 'fist', FIST, { aim: [-0.62, 0.42, -0.66], back: [0.75, 0.55, -0.3], at: [0, 0.078, -0.03], to: [0, 0.012, 0.036], elbow: [0.27, -0.27, 0.54] });
+  attach(g, 'fist', FIST, { aim: [-0.62, 0.42, -0.66], back: [0.75, 0.55, -0.3], at: [0, 0.078, -0.03], to: [0, 0.012, 0.036], elbow: [0.215, -0.085, 0.14], shoulder: [0.34, -0.36, 0.34] });
 }
 
 /** 폭탄을 받친 왼손 */
@@ -164,7 +179,7 @@ export function bombRightHand(g: THREE.Object3D): void {
 
 /** 카람빗을 들 때 비어 있는 왼손: 손등이 보이고 손가락은 오른쪽 위로 느슨하게 편다. g 좌표 = 카메라 좌표(왼손이 원점) */
 export function openLeftHand(g: THREE.Object3D): void {
-  attach(g, 'open', OPEN, { left: true, aim: [0.74, 0.6, -0.28], back: [-0.25, 0.25, 0.95], at: [0, 0.07, 0], to: [0, 0, 0], elbow: [-0.34, -0.3, 0.3] });
+  attach(g, 'open', OPEN, { left: true, aim: [0.74, 0.6, -0.28], back: [-0.25, 0.25, 0.95], at: [0, 0.07, 0], to: [0, 0, 0], elbow: [-0.2, -0.1, 0.05], shoulder: [-0.29, -0.36, 0.2] });
 }
 
 /** 카람빗을 든 오른손. ring = 고리 한가운데 */
@@ -173,7 +188,7 @@ export function karambitHand(g: THREE.Object3D, ring: THREE.Vector3): { setGrip(
   const at = new THREE.Vector3(...p[1]!).lerp(new THREE.Vector3(...p[2]!), 0.45);
   const steps = [0, 0.5, 1];
   const { hand, mesh } = attach(g, 'hook2', hookPose(1), {
-    aim: [-0.14, 0.16, -1], back: [1, 0.05, -0.1], at: [at.x, at.y, at.z], to: [ring.x, ring.y, ring.z], elbow: [0.26, -0.24, 0.52],
+    aim: [-0.14, 0.16, -1], back: [1, 0.05, -0.1], at: [at.x, at.y, at.z], to: [ring.x, ring.y, ring.z], elbow: [0.205, -0.055, 0.12], shoulder: [0.33, -0.33, 0.3],
   });
   const all = steps.map((k, i) => {
     if (k === 1) return mesh;
