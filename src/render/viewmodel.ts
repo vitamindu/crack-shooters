@@ -5,12 +5,20 @@ import { WEAPONS, type WeaponId } from '../data/weapons';
 import type { PlayerState } from '../game/player';
 import { currentWeapon, type Loadout } from '../game/weapons';
 import { buildBombViewModel, buildCasing, buildViewModel, type GunRig } from './models/weapons';
+import type { KarambitRig } from './models/karambit';
 
 const BASE = new THREE.Vector3(0.2, -0.2, -0.62);
 const ADS_BASE = new THREE.Vector3(0, -0.092, -0.41);
 const BOMB_BASE = new THREE.Vector3(0, -0.17, -0.5);
 /** 모델 크기 배율(화면 전용) */
 const SCALE = 0.75;
+/**
+ * 어둠 카람빗 꺼내기(사용자가 시제품 4차로 고름): 손이 올라오는 동안 칼이 집게손가락(고리)을 축으로
+ * 화면에서 보아 시계 방향으로 한 바퀴(점점 느려짐), 끝에 손가락을 쥐며 낚아챈다. 시간은 꺼낸 뒤부터(초)
+ */
+const KARAMBIT_DRAW = { spinStart: 0.05, spinEnd: 0.6, settle: 0.2 };
+/** 카람빗은 조금 더 높고 가깝게 든다(BASE에 더함) */
+const KARAMBIT_OFFSET = new THREE.Vector3(-0.03, 0.08, 0.07);
 /** 무기 교체(§H1-6): 꺼내는 시간 앞부분은 이전 총을 내리고, 나머지에 새 총을 올린다 */
 const SWAP_SPLIT = 0.35;
 /** 탄피: 개수(돌려 쓰기)·수명·중력(카메라 좌표) */
@@ -155,6 +163,8 @@ export class ViewModel {
   private bobPhase = 0;
   /** 연사·권총: 노리쇠·슬라이드가 뒤로 간 정도(1→0) */
   private boltKick = 0;
+  /** 지금 무기를 꺼낸 뒤 지난 시간(초, 카람빗 돌리기용) */
+  private drawT = 0;
   /** 볼트·펌프: 쏜 뒤 지난 시간(-1이면 쉬는 중) */
   private cycleT = -1;
   private cycleEjected = true;
@@ -324,7 +334,9 @@ export class ViewModel {
       m.getObjectByName('muzzle')?.add(this.flash);
       this.cycleT = -1;
       this.boltKick = 0;
+      this.drawT = 0;
     }
+    this.drawT += dt;
     // 내리는 정도(0..1): 이전 총은 앞부분 동안 내려가고, 새 총은 나머지 동안 올라온다
     const down = lowering ? span(1 - e, 0, SWAP_SPLIT) : span(e, 0, 1 - SWAP_SPLIT);
     const downS = smooth(down);
@@ -371,6 +383,8 @@ export class ViewModel {
       0.06 * (1 - this.adsBlend) + sw.ry,
       this.reloadBlend * 0.45 + sw.rz + downS * 0.25,
     );
+    const kr = this.shown()?.userData.karambit as KarambitRig | undefined;
+    if (kr) this.animateKarambit(kr, lowering, dt);
     this.animateParts(pose, lowering ? 0 : down, dt);
     h.visible = pose.visible && !pose.scoped && !planting;
 
@@ -397,6 +411,24 @@ export class ViewModel {
     this.flashLeft -= dt;
     this.flash.visible = this.flashLeft > 0 && h.visible;
     this.stepCasings(dt);
+  }
+
+  /** 어둠 카람빗: 자리, 꺼낼 때 시계 방향 한 바퀴·손가락 펴기·낚아채기, 연기 */
+  private animateKarambit(kr: KarambitRig, lowering: boolean, dt: number): void {
+    const h = this.holder;
+    h.position.add(KARAMBIT_OFFSET);
+    const t = lowering ? 9 : this.drawT;
+    const su = Math.min(1, Math.max(0, (t - KARAMBIT_DRAW.spinStart) / (KARAMBIT_DRAW.spinEnd - KARAMBIT_DRAW.spinStart)));
+    const spinning = su > 0 && su < 1;
+    const ct = t - KARAMBIT_DRAW.spinEnd;
+    const catchK = ct > 0 ? Math.sin(Math.min(1, ct / KARAMBIT_DRAW.settle) * Math.PI) * Math.exp(-ct / 0.12) : 0;
+    const flick = spinning ? Math.sin(Math.PI * Math.min(1, su * 2)) * 0.1 : 0;
+    h.position.y -= catchK * 0.012;
+    h.rotation.x += flick - catchK * 0.06;
+    h.rotation.z += flick * 0.5;
+    kr.spin.rotation.x = (1 - Math.pow(1 - su, 3)) * Math.PI * 2 + catchK * 0.3;
+    kr.setGrip(1 - (spinning ? Math.min(1, su * 10, (1 - su) * 8) : 0));
+    kr.animate(dt);
   }
 
   /** 움직이는 부품(§H1-6): 노리쇠·슬라이드·펌프, 탄창, 왼팔, 칼날 */

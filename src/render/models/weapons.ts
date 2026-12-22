@@ -3,6 +3,7 @@
  * 반환 그룹에는 총구 위치를 나타내는 'muzzle' 자식이 있다.
  */
 import * as THREE from 'three';
+import { buildKarambitVoid } from './karambit';
 import type { SkinId } from '../../data/skins';
 import type { WeaponClass, WeaponId } from '../../data/weapons';
 import { neonPunkMagTexture, neonPunkTexture, woodGrainTexture } from '../textures';
@@ -741,7 +742,11 @@ export function buildViewModel(id: WeaponId, cls: WeaponClass, skin: SkinId = 'd
   else if (id === 'hornet') res = buildHornet(g);
   else if (id === 'falcon') res = buildFalcon(g);
   else if (id === 'blitz') res = buildBlitz(g);
-  else if (cls === 'knife') res = buildKnife(g);
+  else if (cls === 'knife' && skin === 'void_karambit') {
+    // 카람빗: 꺼낼 때 고리 축 회전·손가락·연기는 viewmodel.ts가 userData.karambit으로 움직인다
+    g.userData.karambit = buildKarambitVoid(g);
+    res = { muzzleZ: -0.1, muzzleY: -0.02, cycle: 'none', travel: 0 };
+  } else if (cls === 'knife') res = buildKnife(g);
   else res = buildLancer(g);
 
   const muzzle = new THREE.Object3D();

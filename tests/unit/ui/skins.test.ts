@@ -58,3 +58,12 @@ describe('무기 스킨 시스템 & 바이퍼 네온 펑크', () => {
     expect(pose.skin).toBe('neon_punk');
   });
 });
+
+describe('어둠 카람빗(H1-8, v0.10.4)', () => {
+  it('칼에만 낄 수 있고 칼에 기본 장착된다', async () => {
+    const { canEquipSkin, loadEquippedSkins, equippedSkinFor } = await import('../../../src/data/skins');
+    expect(canEquipSkin('void_karambit', 'knife')).toBe(true);
+    expect(canEquipSkin('void_karambit', 'viper')).toBe(false);
+    expect(equippedSkinFor(loadEquippedSkins(null), 'knife').id).toBe('void_karambit');
+  });
+});

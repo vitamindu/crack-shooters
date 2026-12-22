@@ -79,6 +79,10 @@ export function renderWeaponPhoto(id: WeaponId, skin: SkinId, width = 440, heigh
   pivot.rotation.y = -Math.PI / 2 + 0.14;
   pivot.rotation.x = 0.07;
   pivot.rotation.z = def.cls === 'knife' ? 0.35 : -0.04;
+  if (model.userData.karambit) {
+    // 카람빗은 원형 칼날 옆면이 정면을 보게(모델 안에서 이미 옆으로 돌아가 있다)
+    pivot.rotation.set(0.05, 0.22, 0);
+  }
 
   scene.add(pivot);
   pivot.updateMatrixWorld(true);

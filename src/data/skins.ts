@@ -4,7 +4,7 @@
  */
 import type { WeaponId } from './weapons';
 
-export type SkinId = 'default' | 'neon_punk';
+export type SkinId = 'default' | 'neon_punk' | 'void_karambit';
 export type SkinSoundPreset = 'default' | 'funky_cyber';
 export type SkinMuzzleStyle = 'default' | 'neon_punk';
 export type SkinAdsReticle = 'default' | 'neon_punk';
@@ -53,15 +53,29 @@ export const WEAPON_SKINS: Record<SkinId, WeaponSkinDef> = {
     swatch: ['#d926c4', '#06d6e6', '#e8b954'],
     features: ['전용 3D 모델', '네온 킬 배너', '네온 ADS 조준', '펑키 사이버 총성', '네온 화염·예광'],
   },
+  void_karambit: {
+    id: 'void_karambit',
+    name: '어둠 카람빗',
+    tagline: '어둠의 힘에 휩싸인 원형 카람빗 · 보라 빛 칼날 · 꺼낼 때 손가락으로 한 바퀴',
+    weapons: ['knife'],
+    killBanner: 'default',
+    adsReticle: 'default',
+    soundPreset: 'default',
+    muzzleStyle: 'default',
+    tracerColor: null,
+    swatch: ['#1a0d2b', '#5b1f9c', '#c58bff'],
+    features: ['전용 3D 카람빗', '어둠 연기·보라 빛', '꺼낼 때 시계 방향 한 바퀴'],
+  },
 };
 
-export const SKIN_ORDER: readonly SkinId[] = ['default', 'neon_punk'];
+export const SKIN_ORDER: readonly SkinId[] = ['default', 'neon_punk', 'void_karambit'];
 
 export type EquippedSkins = Partial<Record<WeaponId, SkinId>>;
 
 /** 신규 시그니처 스킨을 바로 체험할 수 있도록 바이퍼는 네온 펑크를 기본 장착한다 */
 export const DEFAULT_EQUIPPED_SKINS: EquippedSkins = {
   viper: 'neon_punk',
+  knife: 'void_karambit',
 };
 
 const STORE_KEY = 'cs.skins.v1';

@@ -18,6 +18,8 @@ const KNUCKLE = new THREE.MeshStandardMaterial({ color: 0x4d5360, metalness: 0.1
 const SKIN = new THREE.MeshStandardMaterial({ color: 0xd8a380, roughness: 0.82 });
 const SLEEVE = new THREE.MeshStandardMaterial({ color: 0x1e1a26, metalness: 0.04, roughness: 0.88 });
 const CUFF = new THREE.MeshStandardMaterial({ color: 0x15121b, metalness: 0.08, roughness: 0.78 });
+// 무기 사진(무기고)에서 손·팔을 빼도록 표시
+for (const m of [GLOVE, KNUCKLE, SKIN, SLEEVE, CUFF]) m.userData.isHand = true;
 
 function box(g: THREE.Object3D, mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -114,7 +116,7 @@ export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig
   g.scale.setScalar(KARAMBIT_POSE.scale);
   outer.add(g);
   const pivot = new THREE.Group();
-  pivot.name = 'blade';
+  pivot.name = 'karambitSpin';
   pivot.position.copy(KARAMBIT_RING);
   const knife = new THREE.Group();
   knife.position.copy(KARAMBIT_RING).multiplyScalar(-1);
@@ -235,6 +237,8 @@ export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig
       blending: glow ? THREE.AdditiveBlending : THREE.NormalBlending, opacity: 0,
     });
     const s = new THREE.Sprite(mat);
+    // 처음엔 크기 0(움직이기 전 무기 사진의 테두리 계산에 안 잡히게)
+    s.scale.set(0, 0, 0);
     g.add(s);
     wisps.push({ s, glow, phase: i / 34, speed: 0.6 + ((i * 37) % 10) / 14, anchor: ((i * 0.618) % 1), side: i % 2 ? 1 : -1 });
   }
