@@ -7,7 +7,7 @@ import * as THREE from 'three';
 
 export const KARAMBIT_RING = new THREE.Vector3(0, 0.058, 0);
 /** 칼·주먹을 얼마나 돌리고 키울지(칼날 옆면이 보이게) */
-export const KARAMBIT_POSE = { yaw: 0.95, roll: 0.12, scale: 1.3 };
+export const KARAMBIT_POSE = { yaw: 1.3, roll: 0.22, scale: 1.45 };
 
 const OBSIDIAN = new THREE.MeshStandardMaterial({ color: 0x0d0b12, metalness: 0.75, roughness: 0.22 });
 const OBSIDIAN_DULL = new THREE.MeshStandardMaterial({ color: 0x1a1522, metalness: 0.5, roughness: 0.45 });
@@ -38,10 +38,24 @@ function limb(g: THREE.Object3D, mat: THREE.Material, a: THREE.Vector3, b: THREE
   g.add(m);
 }
 
-/** 칼날 단면 곡선(앞 f, 위 v). 손잡이 아래 끝이 원점. 등(바깥) → 날 끝 → 날(안쪽, 오목) 순서 */
-const SPINE: [number, number][] = [[-0.009, 0.002], [-0.011, -0.028], [-0.002, -0.058], [0.022, -0.084], [0.058, -0.099], [0.098, -0.091]];
-const EDGE: [number, number][] = [[0.098, -0.091], [0.072, -0.079], [0.046, -0.069], [0.026, -0.053], [0.015, -0.03], [0.012, 0.002]];
+/**
+ * 칼날: 거의 원에 가까운 초승달(v2, 사용자 요청: 두껍게, 더 구부려 원 느낌).
+ * 손잡이 아래 끝(원점)에서 아래로 내려가 앞으로 돌고 다시 위로 말려 올라간다. 오목한 안쪽이 날.
+ * (앞 f, 위 v) 좌표, 중심선은 반지름 BLADE.r 원
+ */
+export const BLADE = { r: 0.047, sweep: 4.45, width: 0.034, depth: 0.008 };
 const BLADE_ROOT_Y = -0.045;
+
+/** u(0 뿌리..1 끝)에서 중심선 각도와 폭 */
+function bladeAt(u: number): { a: number; w: number } {
+  return { a: Math.PI + u * BLADE.sweep, w: BLADE.width * Math.pow(1 - u, 0.7) };
+}
+/** u, 안팎(o: +1 바깥 등, -1 안쪽 날, 0 중심선) → (f, v) */
+function bladeFV(u: number, o: number): [number, number] {
+  const { a, w } = bladeAt(u);
+  const rr = BLADE.r + (o * w) / 2;
+  return [BLADE.r + Math.cos(a) * rr, Math.sin(a) * rr];
+}
 
 /** (f, v) → 모델 좌표 */
 function bladePoint(f: number, v: number, x = 0): THREE.Vector3 {
@@ -50,13 +64,13 @@ function bladePoint(f: number, v: number, x = 0): THREE.Vector3 {
 
 function bladeMesh(): THREE.Mesh {
   const s = new THREE.Shape();
-  s.moveTo(SPINE[0]![0], SPINE[0]![1]);
-  const spine = new THREE.SplineCurve(SPINE.map(([a, b]) => new THREE.Vector2(a, b)));
-  const edge = new THREE.SplineCurve(EDGE.map(([a, b]) => new THREE.Vector2(a, b)));
-  for (const p of spine.getPoints(24)) s.lineTo(p.x, p.y);
-  for (const p of edge.getPoints(24)) s.lineTo(p.x, p.y);
-  const depth = 0.004;
-  const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: 0.0016, bevelSize: 0.0016, bevelSegments: 1, curveSegments: 4 });
+  const N = 40;
+  const [f0, v0] = bladeFV(0, 1);
+  s.moveTo(f0, v0);
+  for (let i = 1; i <= N; i++) s.lineTo(...bladeFV(i / N, 1));
+  for (let i = N; i >= 0; i--) s.lineTo(...bladeFV(i / N, -1));
+  const depth = BLADE.depth;
+  const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.0018, bevelSegments: 2, curveSegments: 4 });
   geo.translate(0, 0, -depth / 2);
   const m = new THREE.Mesh(geo, OBSIDIAN);
   m.rotation.y = Math.PI / 2; // 모양의 +x(앞) → 모델 -z
@@ -110,17 +124,20 @@ export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig
 
   // 칼날 + 빛나는 날 + 등 홈 + 균열
   knife.add(bladeMesh());
-  const edgePts = new THREE.SplineCurve(EDGE.map(([a, b]) => new THREE.Vector2(a, b))).getPoints(16).map((p) => bladePoint(p.x, p.y));
-  knife.add(tube(edgePts, 0.0024, VOID_GLOW));
-  const mid = SPINE.map(([a, b], i) => {
-    const e = EDGE[EDGE.length - 1 - i]!;
-    return bladePoint(a * 0.55 + e[0] * 0.45, b * 0.55 + e[1] * 0.45);
-  }).slice(0, 5);
-  for (const side of [-1, 1]) knife.add(tube(mid.map((p) => p.clone().setX(side * 0.0036)), 0.0011, VOID_DIM));
-  // 균열(룬): 칼날 면 위 짧은 빛줄
-  const cracks: [number, number, number][] = [[0.004, -0.02, 0.5], [0.012, -0.045, -0.4], [0.03, -0.068, 0.9], [0.05, -0.083, 0.2]];
-  for (const [f, v, rot] of cracks) {
-    for (const side of [-1, 1]) box(knife, VOID_GLOW, 0.0008, 0.0016, 0.011, side * 0.0038, BLADE_ROOT_Y + v, -f, rot);
+  const edgePts: THREE.Vector3[] = [];
+  for (let i = 0; i <= 30; i++) edgePts.push(bladePoint(...bladeFV(Math.min(0.985, i / 30), -0.92)));
+  knife.add(tube(edgePts, 0.0026, VOID_GLOW));
+  const half = BLADE.depth / 2 + 0.0019;
+  for (const side of [-1, 1]) {
+    const mid: THREE.Vector3[] = [];
+    for (let i = 0; i <= 20; i++) mid.push(bladePoint(...bladeFV(0.04 + i * 0.036, 0.35), side * half));
+    knife.add(tube(mid, 0.0012, VOID_DIM));
+    // 균열(룬): 등 쪽에서 날 쪽으로 갈라지는 짧은 빛줄
+    for (const u of [0.12, 0.27, 0.42, 0.57, 0.72]) {
+      const a = bladePoint(...bladeFV(u, 0.75), side * half);
+      const b = bladePoint(...bladeFV(u + 0.03, -0.2), side * half);
+      knife.add(tube([a, a.clone().lerp(b, 0.5).add(new THREE.Vector3(0, 0.0015, 0)), b], 0.0007, VOID_GLOW));
+    }
   }
   // 손잡이(아래 → 위) + 감은 띠 + 보라 상감
   box(knife, WRAP, 0.017, 0.088, 0.024, 0, -0.002, 0.002, -0.08);
@@ -165,10 +182,6 @@ export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig
   // 어둠 연기: 검은 연기 + 보라 빛 알갱이가 칼날을 따라 피어오른다
   const tex = smokeTexture();
   const wisps: Wisp[] = [];
-  const blades = new THREE.SplineCurve(SPINE.map(([a, b], i) => {
-    const e = EDGE[EDGE.length - 1 - i]!;
-    return new THREE.Vector2((a + e[0]) / 2, (b + e[1]) / 2);
-  }));
   for (let i = 0; i < 34; i++) {
     const glow = i % 3 === 0;
     const mat = new THREE.SpriteMaterial({
@@ -189,8 +202,7 @@ export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig
       g.updateMatrixWorld(true);
       for (const w of wisps) {
         const life = (t * w.speed * 0.9 + w.phase) % 1;
-        const p = blades.getPoint(w.anchor);
-        tmp.copy(bladePoint(p.x, p.y, w.side * 0.004));
+        tmp.copy(bladePoint(...bladeFV(w.anchor * 0.95, 0), w.side * 0.005));
         knife.localToWorld(tmp);
         g.worldToLocal(tmp);
         const drift = life * 0.06;

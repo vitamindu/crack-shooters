@@ -13,11 +13,15 @@ document.body.style.cssText = 'margin:0;overflow:hidden;background:#000';
 const canvas = document.createElement('canvas');
 document.body.appendChild(canvas);
 
-/** 꺼내기 연출 길이(초): 올라오며 고리를 축으로 두 바퀴 */
-export const DRAW = { time: 0.75, rise: 0.3, spins: 2 };
+/**
+ * 꺼내기 연출(v2): 손이 아래에서 손목을 젖히며 올라오고(0~0.28초), 그 힘으로 칼이 집게손가락(고리)을 축으로
+ * 두 바퀴 돈다(점점 느려짐, 0.05~0.62초). 끝에 손가락을 닫아 낚아채면 칼이 살짝 더 넘어갔다 돌아오고
+ * 손도 살짝 눌린다(0.62~0.85초)
+ */
+export const DRAW = { rise: 0.28, spinStart: 0.05, spinEnd: 0.62, settle: 0.23, spins: 2 };
 
-const ease = (u: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, u)), 3);
-const smooth = (u: number) => { const c = Math.min(1, Math.max(0, u)); return c * c * (3 - 2 * c); };
+const easeOut = (u: number) => 1 - Math.pow(1 - clamp(u), 3);
+const clamp = (u: number) => Math.min(1, Math.max(0, u));
 
 const W = window.innerWidth;
 const H = window.innerHeight;
@@ -38,17 +42,25 @@ const rig = buildKarambitVoid(model, view !== 'close');
 
 let last = 0;
 function pose(t: number): void {
-  // t초: 0에서 꺼내기 시작. 손은 아래에서 올라오고, 칼은 고리를 축으로 돈다
-  const tt = t < 0 ? DRAW.time : t;
-  const down = 1 - smooth(tt / DRAW.rise);
-  holder.position.set(0.17, -0.165 - down * 0.3, -0.6);
-  holder.rotation.set(-down * 0.55, 0.06, down * 0.25);
-  const spinU = ease(tt / DRAW.time);
-  rig.spin.rotation.x = -spinU * Math.PI * 2 * DRAW.spins;
-  // 도는 동안 손가락을 편다
-  const open = Math.sin(Math.min(1, tt / (DRAW.time * 0.85)) * Math.PI);
-  rig.fingers.position.set(open * 0.018, -open * 0.01, 0);
-  rig.fingers.rotation.z = open * 0.5;
+  const tt = t < 0 ? 5 : t;
+  // 올라오기: 아래·바깥에서 손목을 젖힌 채 올라와 자리 잡는다
+  const up = easeOut(tt / DRAW.rise);
+  const down = 1 - up;
+  // 낚아채기: 끝난 뒤 짧게 눌렸다 돌아온다
+  const ct = tt - DRAW.spinEnd;
+  const catchK = ct > 0 ? Math.sin(Math.min(1, ct / DRAW.settle) * Math.PI) * Math.exp(-ct / 0.12) : 0;
+  // 돌리는 동안 손목을 위아래로 튕긴다
+  const su = clamp((tt - DRAW.spinStart) / (DRAW.spinEnd - DRAW.spinStart));
+  const flick = Math.sin(su * Math.PI * 2 * DRAW.spins) * (1 - su) * 0.08;
+  holder.position.set(0.17 + down * 0.08, -0.12 - down * 0.28 - catchK * 0.012, -0.55 + down * 0.05);
+  holder.rotation.set(-down * 0.7 + flick - catchK * 0.06, 0.06 - down * 0.25, down * 0.6 + flick * 0.5);
+  // 칼: 고리를 축으로 두 바퀴, 갈수록 느려지고, 잡을 때 조금 더 넘어갔다 돌아온다
+  const spin = easeOut(su) * Math.PI * 2 * DRAW.spins + catchK * 0.35;
+  rig.spin.rotation.x = -spin;
+  // 도는 동안 손가락을 펴고, 잡을 때 쥔다
+  const open = su > 0 && su < 1 ? Math.min(1, su * 8, (1 - su) * 6) : 0;
+  rig.fingers.position.set(open * 0.02, -open * 0.012, open * 0.006);
+  rig.fingers.rotation.z = open * 0.6;
   rig.animate(Math.max(0, t - last) || 1 / 30);
   last = t;
 }
