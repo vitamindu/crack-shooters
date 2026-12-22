@@ -4,13 +4,13 @@
  */
 import type { WeaponId } from './weapons';
 
-export type SkinId = 'default' | 'neon_punk' | 'void_karambit';
-/** 총성. 'milicon'은 밀리콘 스킨용(스킨 본체를 넣을 때 soundPreset·killSound로 지정) */
+export type SkinId = 'default' | 'neon_punk' | 'void_karambit' | 'milicon';
+/** 총성 */
 export type SkinSoundPreset = 'default' | 'funky_cyber' | 'milicon';
-/** 처치음·에이스음. 'milicon'은 밀리콘 스킨용(스킨 본체는 따로 작업 중, 넣을 때 killSound만 지정) */
+/** 처치음·에이스음 */
 export type SkinKillSound = 'default' | 'neon' | 'milicon';
-export type SkinMuzzleStyle = 'default' | 'neon_punk';
-export type SkinAdsReticle = 'default' | 'neon_punk';
+export type SkinMuzzleStyle = 'default' | 'neon_punk' | 'milicon';
+export type SkinAdsReticle = 'default' | 'neon_punk' | 'milicon';
 
 export interface WeaponSkinDef {
   readonly id: SkinId;
@@ -18,7 +18,7 @@ export interface WeaponSkinDef {
   readonly tagline: string;
   /** 적용 가능한 무기 목록 ('all'이면 전체 무기 공통) */
   readonly weapons: 'all' | readonly WeaponId[];
-  readonly killBanner: 'default' | 'neon_punk';
+  readonly killBanner: 'default' | 'neon_punk' | 'milicon';
   readonly adsReticle: SkinAdsReticle;
   readonly soundPreset: SkinSoundPreset;
   /** 처치음·에이스음(없으면 기본) */
@@ -72,16 +72,31 @@ export const WEAPON_SKINS: Record<SkinId, WeaponSkinDef> = {
     swatch: ['#1a0d2b', '#5b1f9c', '#c58bff'],
     features: ['전용 3D 카람빗', '어둠 연기·보라 빛', '꺼낼 때 시계 방향 한 바퀴'],
   },
+  milicon: {
+    id: 'milicon',
+    name: '밀리콘',
+    tagline: '다크 어반 카모 · 일체형 소음기 · NVG 전술 리콘',
+    weapons: ['lancer'],
+    killBanner: 'milicon',
+    adsReticle: 'milicon',
+    soundPreset: 'milicon',
+    killSound: 'milicon',
+    muzzleStyle: 'milicon',
+    tracerColor: 0xff3b4d,
+    swatch: ['#23272e', '#646e7a', '#d92638'],
+    features: ['전용 3D 카모·소음기', 'NVG 킬 배너', 'NVG ADS 조준', '전용 금속 총성', '베이스 처치음·에이스음', '크림슨 스파크 화염·예광'],
+  },
 };
 
-export const SKIN_ORDER: readonly SkinId[] = ['default', 'neon_punk', 'void_karambit'];
+export const SKIN_ORDER: readonly SkinId[] = ['default', 'neon_punk', 'void_karambit', 'milicon'];
 
 export type EquippedSkins = Partial<Record<WeaponId, SkinId>>;
 
-/** 신규 시그니처 스킨을 바로 체험할 수 있도록 바이퍼는 네온 펑크를 기본 장착한다 */
+/** 신규 시그니처 스킨을 바로 체험할 수 있도록 바이퍼·칼·랜서는 시그니처 스킨을 기본 장착한다 */
 export const DEFAULT_EQUIPPED_SKINS: EquippedSkins = {
   viper: 'neon_punk',
   knife: 'void_karambit',
+  lancer: 'milicon',
 };
 
 const STORE_KEY = 'cs.skins.v1';

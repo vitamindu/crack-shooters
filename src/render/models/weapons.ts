@@ -401,6 +401,113 @@ function buildLancer(g: THREE.Group): Built {
   return { muzzleZ: -0.585, muzzleY: 0.01, cycle: 'auto', travel: 0.028 };
 }
 
+let cachedMiliconCamo: THREE.MeshStandardMaterial | null = null;
+function miliconCamoMat(): THREE.MeshStandardMaterial {
+  if (cachedMiliconCamo) return cachedMiliconCamo;
+  if (typeof document === 'undefined') {
+    cachedMiliconCamo = new THREE.MeshStandardMaterial({ color: 0x30363e, roughness: 0.58, metalness: 0.35 });
+    return cachedMiliconCamo;
+  }
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    // 어반 카모 베이스(차콜 블랙)
+    ctx.fillStyle = '#242930';
+    ctx.fillRect(0, 0, 256, 256);
+    // 다크 그레이 / 라이트 그레이 / 크림슨 레드 각진 어반 위장 패치
+    const patches: [string, number, number, number, number][] = [
+      ['#3d444e', 8, 12, 62, 34], ['#5b6470', 84, 6, 48, 28], ['#2c3138', 148, 20, 74, 42],
+      ['#c92238', 54, 38, 34, 24], ['#48505a', 14, 72, 78, 38], ['#6e7782', 112, 64, 54, 32],
+      ['#c92238', 184, 76, 42, 26], ['#1d2127', 74, 108, 66, 40], ['#525b66', 162, 114, 72, 36],
+      ['#c92238', 22, 134, 40, 28], ['#6b7480', 96, 154, 58, 34], ['#39404a', 176, 162, 64, 42],
+      ['#c92238', 132, 198, 46, 26], ['#525b66', 16, 192, 68, 38], ['#2b3038', 194, 212, 52, 34],
+      ['#78828e', 78, 214, 48, 28], ['#b01c30', 202, 14, 32, 22], ['#5a636f', 0, 118, 28, 30],
+    ];
+    for (const [color, x, y, w, h] of patches) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x, y + h * 0.25);
+      ctx.lineTo(x + w * 0.35, y);
+      ctx.lineTo(x + w, y + h * 0.18);
+      ctx.lineTo(x + w * 0.85, y + h);
+      ctx.lineTo(x + w * 0.18, y + h * 0.88);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedMiliconCamo = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.56, metalness: 0.34 });
+  return cachedMiliconCamo;
+}
+
+const MILICON_RED = new THREE.MeshStandardMaterial({ color: 0xd6243a, roughness: 0.38, metalness: 0.45 });
+const MILICON_DARK = new THREE.MeshStandardMaterial({ color: 0x1e2228, roughness: 0.62, metalness: 0.42 });
+const MILICON_NVG_LENS = new THREE.MeshStandardMaterial({ color: 0x2de8e0, emissive: 0x169c98, emissiveIntensity: 0.85, roughness: 0.15, metalness: 0.2 });
+
+/** 랜서 밀리콘 스킨: 다크 어반 카모 + 크림슨 포인트 + 일체형 소음기 + 스켈레톤 전술 스톡 */
+function buildLancerMilicon(g: THREE.Group): Built {
+  const camo = miliconCamoMat();
+  // 상·하 리시버(카모 본체 + 하단 다크 프레임 + 크림슨 악센트 스트립)
+  box(g, camo, 0.058, 0.054, 0.25, 0, 0.008, -0.03);
+  box(g, MILICON_DARK, 0.052, 0.032, 0.22, 0, -0.025, -0.03);
+  box(g, MILICON_DARK, 0.046, 0.022, 0.072, 0, -0.044, -0.095);
+  // 리시버 좌우 크림슨 포인트(셀렉터·하단 스트라이프·후면 슬링 마운트)
+  box(g, MILICON_RED, 0.062, 0.007, 0.09, 0, -0.018, -0.075);
+  box(g, MILICON_RED, 0.062, 0.012, 0.022, 0, 0.006, -0.06);
+  box(g, MILICON_RED, 0.062, 0.014, 0.026, 0, 0.006, 0.065);
+  ejectionPort(g, 0.03, 0.008, -0.03, 0.055);
+
+  // 상단 피카티니 레일 + 홈
+  box(g, MILICON_DARK, 0.028, 0.011, 0.39, 0, 0.04, -0.145);
+  for (let i = 0; i < 14; i++) box(g, POLYMER, 0.03, 0.004, 0.006, 0, 0.047, 0.03 - i * 0.026);
+  // 로우프로파일 NVG 전술 도트 사이트(시안 틴트 렌즈 + 크림슨 노브)
+  box(g, MILICON_DARK, 0.04, 0.034, 0.062, 0, 0.062, -0.052);
+  box(g, MILICON_NVG_LENS, 0.028, 0.022, 0.008, 0, 0.062, -0.082);
+  box(g, MILICON_RED, 0.046, 0.01, 0.014, 0, 0.062, -0.046);
+
+  // T자 장전 손잡이(쏠 때 뒤로 왕복)
+  const bolt = part(g, 'bolt');
+  box(bolt, MILICON_DARK, 0.012, 0.01, 0.05, 0, 0.035, 0.08);
+  box(bolt, MILICON_RED, 0.052, 0.01, 0.012, 0, 0.035, 0.105);
+
+  // 각진 카모 핸드가드 + 측면 M-LOK 레일 + 크림슨 사이드 클립
+  box(g, camo, 0.054, 0.056, 0.22, 0, 0.006, -0.265);
+  box(g, MILICON_DARK, 0.06, 0.014, 0.16, 0, 0.004, -0.265);
+  box(g, MILICON_RED, 0.062, 0.01, 0.034, 0, 0.024, -0.285);
+  box(g, MILICON_DARK, 0.044, 0.012, 0.18, 0, -0.024, -0.265);
+
+  // 일체형 긴 카모 소음기 + 고정 칼라 + 배플 홈 + 크림슨 링
+  cylZ(g, MILICON_DARK, 0.019, 0.021, 0.04, 10, 0, 0.01, -0.39);
+  cylZ(g, camo, 0.022, 0.022, 0.21, 12, 0, 0.01, -0.51);
+  cylZ(g, MILICON_RED, 0.023, 0.023, 0.012, 12, 0, 0.01, -0.43);
+  cylZ(g, MILICON_DARK, 0.023, 0.023, 0.014, 12, 0, 0.01, -0.61);
+
+  // 직선 전술 탄창(하단 크림슨 범퍼 플레이트)
+  const mag = part(g, 'mag');
+  box(mag, MILICON_DARK, 0.034, 0.135, 0.064, 0, -0.105, -0.095);
+  box(mag, camo, 0.036, 0.05, 0.066, 0, -0.082, -0.095);
+  box(mag, MILICON_RED, 0.038, 0.016, 0.07, 0, -0.175, -0.095);
+
+  // 버퍼 튜브 + 스켈레톤 컷아웃 전술 스톡 + 크림슨 조절 레버
+  cylZ(g, MILICON_DARK, 0.016, 0.016, 0.18, 8, 0, 0.012, 0.17);
+  box(g, camo, 0.042, 0.038, 0.15, 0, 0.012, 0.245);
+  box(g, MILICON_DARK, 0.038, 0.02, 0.12, 0, -0.048, 0.255);
+  box(g, MILICON_DARK, 0.044, 0.098, 0.026, 0, -0.014, 0.312);
+  box(g, MILICON_RED, 0.046, 0.014, 0.045, 0, -0.014, 0.22);
+  slingLoop(g, -0.024, -0.04, 0.26);
+
+  // 권총 손잡이 + 크림슨 방아쇠
+  gripAndTrigger(g, MILICON_DARK, 0.05, -0.045);
+  box(g, MILICON_RED, 0.008, 0.024, 0.008, 0, -0.052, -0.02);
+  leftSupportArm(part(g, 'leftArm'), -0.012, -0.038, -0.26);
+  return { muzzleZ: -0.635, muzzleY: 0.01, cycle: 'auto', travel: 0.028 };
+}
+
 /** 버즈: 컴팩트 SMG(긴 직선 탄창 + 통합 소음기 배럴 + 와이어 스톡) */
 function buildBuzz(g: THREE.Group): Built {
   box(g, TACTICAL_SLATE, 0.054, 0.068, 0.24, 0, 0.004, -0.04);
@@ -732,7 +839,7 @@ export function buildViewModel(id: WeaponId, cls: WeaponClass, skin: SkinId = 'd
   let res: Built;
 
   if (id === 'viper') res = skin === 'neon_punk' ? buildViperNeonPunk(g) : buildViper(g);
-  else if (id === 'lancer') res = buildLancer(g);
+  else if (id === 'lancer') res = skin === 'milicon' ? buildLancerMilicon(g) : buildLancer(g);
   else if (id === 'buzz') res = buildBuzz(g);
   else if (id === 'longshot') res = buildLongshot(g);
   else if (id === 'breacher') res = buildBreacher(g);

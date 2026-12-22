@@ -54,11 +54,40 @@ function flashTexture(style: SkinMuzzleStyle): THREE.Texture {
   const cached = flashTexCache.get(style);
   if (cached) return cached;
   const c = document.createElement('canvas');
-  const size = style === 'neon_punk' ? 128 : 64;
+  const size = style === 'neon_punk' ? 128 : style === 'milicon' ? 96 : 64;
   c.width = c.height = size;
   const g = c.getContext('2d')!;
   const half = size / 2;
-  if (style === 'neon_punk') {
+  if (style === 'milicon') {
+    // 소음기용 절제된 크림슨-주황 전술 스파크 화염
+    const outer = g.createRadialGradient(half, half, 0, half, half, half);
+    outer.addColorStop(0, 'rgba(255,250,235,1)');
+    outer.addColorStop(0.26, 'rgba(255,155,70,0.92)');
+    outer.addColorStop(0.58, 'rgba(220,38,62,0.72)');
+    outer.addColorStop(1, 'rgba(180,20,40,0)');
+    g.fillStyle = outer;
+    g.fillRect(0, 0, size, size);
+
+    g.save();
+    g.translate(half, half);
+    for (const angle of [0, Math.PI / 2, Math.PI / 4, (Math.PI * 3) / 4]) {
+      const major = angle === 0 || angle === Math.PI / 2;
+      const len = half * (major ? 0.88 : 0.62);
+      const w = major ? 5.5 : 4;
+      g.save();
+      g.rotate(angle);
+      g.fillStyle = major ? 'rgba(255, 84, 96, 0.9)' : 'rgba(255, 190, 110, 0.85)';
+      g.beginPath();
+      g.moveTo(-len, 0);
+      g.lineTo(0, -w);
+      g.lineTo(len, 0);
+      g.lineTo(0, w);
+      g.closePath();
+      g.fill();
+      g.restore();
+    }
+    g.restore();
+  } else if (style === 'neon_punk') {
     // 외곽 마젠타 네온 글로우
     const outer = g.createRadialGradient(half, half, 0, half, half, half);
     outer.addColorStop(0, 'rgba(255,255,255,1)');

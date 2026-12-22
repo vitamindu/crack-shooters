@@ -3,7 +3,7 @@
  * 처치 수(1~5+)에 따라 문양의 윙·스파이크·하단 핍이 단계적으로 진화한다.
  */
 
-export type KillBannerSkinId = 'default' | 'neon_punk';
+export type KillBannerSkinId = 'default' | 'neon_punk' | 'milicon';
 
 export interface KillBannerSkin {
   readonly id: KillBannerSkinId;
@@ -147,6 +147,80 @@ function renderNeonPunkBanner(tier: number, head: boolean): string {
   </svg>`;
 }
 
+/** 밀리콘 스킨: 3안 NVG 전술 헬멧 + 크림슨 이마 마름모 + 시안 홀로 아크 + 원형 레이더 링 + 1~5킬 락온 이펙트 */
+function renderMiliconBanner(tier: number, head: boolean): string {
+  const t = clampKillTier(tier);
+  const fxCount = outerEffectCount(t);
+  const angles = FX_ANGLES[fxCount] ?? FX_ANGLES[5]!;
+  const cyan = '#26f2ff';
+  const crimson = '#d92638';
+  const gold = '#fbbf24';
+  const lensCore = head ? gold : cyan;
+
+  // 킬 수와 1:1 일치하는 겉면 전술 락온 스파이크(시안/크림슨)
+  const bursts: string[] = [];
+  for (let i = 0; i < fxCount; i++) {
+    const deg = angles[i]!;
+    const center = deg === 0;
+    const primary = t >= 5 && center ? gold : center ? crimson : cyan;
+    const tipY = center ? 8 : 13;
+    bursts.push(
+      `<g class="kb-fx" transform="rotate(${deg} 80 68)">`
+      + `<polygon points="80,${tipY} 76,27 80,24 84,27" fill="${primary}" stroke="#e2e8f0" stroke-width="0.85"/>`
+      + `<line x1="80" y1="${tipY - 5}" x2="80" y2="${tipY + 4}" stroke="#ffffff" stroke-width="1.5" opacity="0.9"/>`
+      + `</g>`,
+    );
+  }
+
+  const halo5 = t >= 5
+    ? `<circle cx="80" cy="68" r="42" fill="none" stroke="${gold}" stroke-width="1.6" stroke-dasharray="7 5" opacity="0.92"/>`
+    : '';
+
+  // 하단 1~5개 전술 시안·크림슨 핍
+  const pips: string[] = [];
+  const startX = 80 - ((5 - 1) * 14) / 2;
+  for (let i = 0; i < 5; i++) {
+    const px = startX + i * 14;
+    const on = i < t;
+    const c = head ? gold : i === 2 ? crimson : cyan;
+    pips.push(
+      `<circle cx="${px}" cy="117" r="3.6" fill="${on ? c : 'rgba(226,232,240,0.22)'}" `
+      + `stroke="${on ? '#ffffff' : 'none'}" stroke-width="0.9"/>`,
+    );
+  }
+
+  return `<svg viewBox="0 0 160 130" fill="none" xmlns="http://www.w3.org/2000/svg" data-fx-count="${fxCount}" data-skin="milicon" aria-hidden="true">
+    <g class="kb-burst">${bursts.join('')}</g>
+    ${halo5}
+    <!-- 외곽 레이더 원형 링 & 상단 십자 조준 표식 -->
+    <circle cx="80" cy="68" r="36" fill="rgba(12, 16, 22, 0.86)" stroke="rgba(226, 232, 240, 0.45)" stroke-width="1.4"/>
+    <circle cx="80" cy="68" r="29" fill="none" stroke="rgba(226, 232, 240, 0.65)" stroke-width="1.6"/>
+    <path d="M54 36 A 39 39 0 0 1 106 36" stroke="#e2e8f0" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M56 102 A 39 39 0 0 0 104 102" stroke="#e2e8f0" stroke-width="1.6" stroke-linecap="round"/>
+    <line x1="72" y1="22" x2="88" y2="22" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>
+    <line x1="80" y1="16" x2="80" y2="27" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>
+    <!-- 좌우 발광 시안 홀로 아크 -->
+    <path d="M46 53 A 37 37 0 0 0 46 83" stroke="${cyan}" stroke-width="4.2" stroke-linecap="round"/>
+    <path d="M114 53 A 37 37 0 0 1 114 83" stroke="${cyan}" stroke-width="4.2" stroke-linecap="round"/>
+    <path d="M40 68 L48 68 M112 68 L120 68" stroke="${cyan}" stroke-width="2" stroke-linecap="round"/>
+    <!-- 전술 헬멧 실루엣 -->
+    <path d="M62 72 L62 60 C62 49 70 43 80 43 C90 43 98 49 98 60 L98 72 L95 76 L94 67 L66 67 L65 76 Z" fill="#8b929c" stroke="#1e242c" stroke-width="1.3"/>
+    <!-- 이마 크림슨 마름모 표식 -->
+    <polygon points="80,46 86,52 80,58 74,52" fill="${crimson}" stroke="#ff9aa2" stroke-width="0.9"/>
+    <polygon points="80,49.2 82.8,52 80,54.8 77.2,52" fill="#ffffff" opacity="0.85"/>
+    <!-- 하단 얼굴·마스크 턱선 -->
+    <path d="M67 73 L69 83 L80 91 L91 83 L93 73 Z" fill="#6b727d" stroke="#1e242c" stroke-width="1.2"/>
+    <path d="M76 83 L80 86 L84 83" stroke="#1e242c" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- 3안 NVG 고글 프레임 + 중앙 시안 렌즈 + 좌우 다크 렌즈 -->
+    <rect x="65" y="64" width="30" height="10" rx="5" fill="#e5e9ef" stroke="#1e242c" stroke-width="1.2"/>
+    <circle cx="72" cy="73" r="5" fill="#1d2229" stroke="#d1d5db" stroke-width="1.4"/>
+    <circle cx="88" cy="73" r="5" fill="#1d2229" stroke="#d1d5db" stroke-width="1.4"/>
+    <circle cx="80" cy="67.5" r="4.2" fill="${lensCore}" stroke="#1d2229" stroke-width="1.3"/>
+    <circle cx="80" cy="67.5" r="1.6" fill="#ffffff"/>
+    ${pips.join('')}
+  </svg>`;
+}
+
 export const KILL_BANNER_SKINS: Record<KillBannerSkinId, KillBannerSkin> = {
   default: {
     id: 'default',
@@ -157,6 +231,11 @@ export const KILL_BANNER_SKINS: Record<KillBannerSkinId, KillBannerSkin> = {
     id: 'neon_punk',
     name: '네온 펑크',
     renderSvg: renderNeonPunkBanner,
+  },
+  milicon: {
+    id: 'milicon',
+    name: '밀리콘',
+    renderSvg: renderMiliconBanner,
   },
 };
 

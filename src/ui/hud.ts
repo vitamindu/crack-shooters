@@ -32,6 +32,16 @@ export const ADS_RETICLE_SVG: Record<SkinAdsReticle, string> = {
     <line x1="60" y1="14" x2="60" y2="23" stroke="#f0c252" stroke-width="2.0"/>
     <line x1="60" y1="97" x2="60" y2="106" stroke="#f0c252" stroke-width="2.0"/>
   </svg>`,
+  milicon: `<svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" data-reticle="milicon" aria-hidden="true">
+    <path d="M35 24 A 44 44 0 0 0 35 96" stroke="#26f2ff" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M85 24 A 44 44 0 0 1 85 96" stroke="#26f2ff" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M40 34 A 34 34 0 0 0 40 86" stroke="#d92638" stroke-width="1.4" stroke-dasharray="6 4"/>
+    <path d="M80 34 A 34 34 0 0 1 80 86" stroke="#d92638" stroke-width="1.4" stroke-dasharray="6 4"/>
+    <line x1="12" y1="60" x2="26" y2="60" stroke="#26f2ff" stroke-width="2.2"/>
+    <line x1="94" y1="60" x2="108" y2="60" stroke="#26f2ff" stroke-width="2.2"/>
+    <line x1="60" y1="14" x2="60" y2="24" stroke="#d92638" stroke-width="2.2"/>
+    <line x1="60" y1="96" x2="60" y2="106" stroke="#d92638" stroke-width="2.2"/>
+  </svg>`,
 };
 
 /** 화면 효과 시간(화면 전용) */

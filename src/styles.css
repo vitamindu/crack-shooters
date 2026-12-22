@@ -360,6 +360,13 @@ html, body {
   background: #2cf2ff;
   box-shadow: 0 0 8px #2cf2ff, 0 0 4px #f032d2;
 }
+.scope-overlay[data-reticle='milicon'] .scope-holo {
+  filter: drop-shadow(0 0 3px rgb(38 242 255 / 65%)) drop-shadow(0 0 5px rgb(217 38 56 / 45%));
+}
+.scope-overlay[data-reticle='milicon'] .scope-dot {
+  background: #d92638;
+  box-shadow: 0 0 7px #d92638, 0 0 4px #26f2ff;
+}
 
 .flash-overlay { position: fixed; inset: 0; pointer-events: none; background: #fff; opacity: 0; }
 
@@ -1342,6 +1349,16 @@ html, body {
 .kill-banner[data-skin="neon_punk"].head .kb-ring {
   border-color: rgb(240 194 82 / 95%);
   box-shadow: 0 0 20px rgb(44 242 255 / 80%);
+}
+
+.kill-banner[data-skin="milicon"] .kb-ring {
+  border-color: rgb(38 242 255 / 92%);
+  box-shadow: 0 0 18px rgb(217 38 56 / 75%);
+}
+
+.kill-banner[data-skin="milicon"].head .kb-ring {
+  border-color: rgb(251 191 36 / 95%);
+  box-shadow: 0 0 20px rgb(38 242 255 / 80%);
 }
 
 .kill-banner.pop .kb-icon {
