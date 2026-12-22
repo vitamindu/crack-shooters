@@ -33,7 +33,7 @@ describe('총성 굽기(L1)', () => {
     const v = GUN_VOICES.viper;
     const base = shots.get('viper')!;
     expect(renderGunshot(v, 'default', GUNSHOT_RATE, 7001)).toEqual(base);
-    for (const preset of ['funky_cyber', 'milicon'] as const) {
+    for (const preset of ['funky_cyber', 'milicon', 'prime'] as const) {
       const skin = renderGunshot(v, preset, GUNSHOT_RATE, 7001);
       expect(skin.every((x) => Number.isFinite(x) && Math.abs(x) <= 0.951), preset).toBe(true);
       // 덧입힌 정도가 아니라 확실히 다른 소리: 기본과 닮은 정도(상관)가 낮다

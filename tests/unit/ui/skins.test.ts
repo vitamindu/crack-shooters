@@ -35,6 +35,7 @@ describe('무기 스킨 시스템 & 바이퍼 네온 펑크·프라임 · 랜서
     expect(equippedSkinFor(DEFAULT_EQUIPPED_SKINS, 'viper').id).toBe('neon_punk');
     expect(equippedSkinFor(DEFAULT_EQUIPPED_SKINS, 'lancer').id).toBe('milicon');
     // 전용 총성·처치음이 스킨에 연결돼 있다
+    expect(equippedSkinFor({ viper: 'prime' }, 'viper')).toMatchObject({ soundPreset: 'prime', killSound: 'prime' });
     expect(equippedSkinFor(DEFAULT_EQUIPPED_SKINS, 'lancer')).toMatchObject({ soundPreset: 'milicon', killSound: 'milicon' });
   });
 

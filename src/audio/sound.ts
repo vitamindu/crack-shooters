@@ -82,6 +82,18 @@ const KILL_THEMES: Record<SkinKillSound, KillTheme> = {
     },
     plucks: [],
   },
+  // 프라임: 탱탱하게 튕기는 타격 + 공명으로 '쫩' 닫히는 쫀득한 베이스 + 금빛 종 두 음(옥타브 → 5도 위)
+  prime: {
+    notes: [98.0, 110.0, 130.81, 146.83, 164.81], aceNote: 196.0, step: 0.3, level: 0.4, drive: 2,
+    thump: [380, 54, 1.1], crack: [5200, 0.45],
+    grit: [3000, 1.6, 0.3, [[0, 0.9], [0.03, 0.3], [0.09, 0.5], [0.16, 0.08], [0.3, 0]]],
+    body: [620, 0.5, [[0, 0.9], [0.07, 0.75], [0.15, 0.15], [0.3, 0]]],
+    bass: {
+      gain: 0.5, dur: 0.62, aceDur: 1.1, filter: [3400, 480, 260, 7],
+      voices: [['sawtooth', 1, 0.5], ['square', 1, 0.25], ['sine', 1, 0.6]],
+    },
+    plucks: [[0.09, 8, 0.24, 0.3], [0.09, 21.6, 0.04, 0.12], [0.18, 12, 0.22, 0.45], [0.18, 32.4, 0.03, 0.18]],
+  },
 };
 
 /** 맞고 터지고 밟는 소리: 미리 굽는 가짓수(같은 소리가 되풀이되지 않게) */
@@ -247,7 +259,7 @@ export class SoundEngine {
     for (const gun of Object.keys(GUN_VOICES) as GunId[]) {
       for (let i = 0; i < SHOT_VARIANTS; i++) jobs.push(() => void this.shotBuffer(gun, 'default', i));
     }
-    for (let i = 0; i < SHOT_VARIANTS; i++) jobs.push(() => void this.shotBuffer('viper', 'funky_cyber', i));
+    for (let i = 0; i < SHOT_VARIANTS; i++) jobs.push(() => void this.shotBuffer('viper', 'funky_cyber', i), () => void this.shotBuffer('viper', 'prime', i));
     const next = (): void => {
       jobs.shift()?.();
       if (jobs.length > 0) setTimeout(next, 60);

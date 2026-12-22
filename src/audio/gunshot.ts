@@ -67,6 +67,7 @@ export function renderGunshot(voice: GunVoice, preset: SkinSoundPreset, rate: nu
   // 스킨 총성은 덧입히지 않고 몸통을 갈아 끼운다(기본과 확실히 다르게, 사용자 요청)
   const neon = preset === 'funky_cyber';
   const heavy = preset === 'milicon';
+  const prime = preset === 'prime';
   let v = voice;
   if (heavy) {
     // 밀리콘: 고음을 덜고 한참 낮고 무겁게
@@ -75,6 +76,10 @@ export function renderGunshot(voice: GunVoice, preset: SkinSoundPreset, rate: nu
     // 네온: 화약 소리는 첫 타격만 남기고 몸통은 신스가 맡는다
     v = { ...voice, crack: voice.crack * 0.7, blast: voice.blast * 0.35, blastTime: voice.blastTime * 0.4, boom: voice.boom * 1.1, boomTime: voice.boomTime * 0.8, action: 0, tail: voice.tail * 0.25 };
   }
+  if (prime) {
+    // 프라임: 지저분한 잡음을 걷어 낸 쫀쫀한 한 방. 노리쇠는 정밀한 기계처럼 또렷하게
+    v = { ...voice, crack: voice.crack * 0.8, blast: voice.blast * 0.85, blastTime: voice.blastTime * 0.6, bright: voice.bright * 1.15, boom: voice.boom * 0.9, boomHz: [voice.boomHz[0] * 0.9, 55], boomTime: voice.boomTime * 0.9, action: 0.3, actionAt: 0.06, tail: voice.tail * 0.35, tailTime: voice.tailTime * 0.6 };
+  }
   const rng = createRng(seed);
   const n = Math.floor(v.length * rate);
   const dry = new Float32Array(n);
@@ -82,9 +87,9 @@ export function renderGunshot(voice: GunVoice, preset: SkinSoundPreset, rate: nu
   const jitter = rng.range(0.97, 1.03);
   /** 샘플마다 곱하면 tau초에 1/e로 줄어드는 값(샘플마다 exp를 부르지 않게) */
   const fall = (tau: number): number => Math.exp(-1 / (tau * rate));
-  const [kCrack, kBlast, kBoom, kPitch, kRing, kZap, kZapHz] = [0.0045, v.blastTime, v.boomTime, 0.022, 0.085, 0.06, 0.02].map(fall) as [number, number, number, number, number, number, number];
+  const [kCrack, kBlast, kBoom, kPitch, kRing, kZap, kZapHz] = [0.0045, v.blastTime, v.boomTime, 0.022, 0.085, prime ? 0.032 : 0.06, 0.02].map(fall) as [number, number, number, number, number, number, number];
   let [eCrack, eBlast, eBoom, ePitch, eRing, eZap, eZapHz] = [1, 1, 1, 1, 1, 1, 1];
-  /** 네온 신스: 톱니·사각파 위상, 공명 필터 상태 */
+  /** 네온·프라임 신스: 톱니·사각파 위상, 공명 필터 상태 */
   let [saw, pulse, band, lowBand] = [0, 0, 0, 0];
   let [lp1, lp2, hp, rumble, boomPhase, k, open] = [0, 0, 0, 0, 0, 0, 0];
   const dryEnd = Math.min(n, Math.floor(0.45 * rate));
@@ -130,6 +135,18 @@ export function renderGunshot(voice: GunVoice, preset: SkinSoundPreset, rate: nu
       lowBand += f * band;
       band += f * (raw - lowBand - 0.32 * band);
       x = x * 0.7 + Math.tanh((band * 0.9 + lowBand * 0.6) * 1.6) * eZap * Math.min(1, t / 0.0015);
+    } else if (prime) {
+      // 쫀득한 몸통: 음이 순식간에 감겨 내려와 끝에서 살짝 되튀고, 빽빽하게 버티다 딱 끊긴다(사용자 요청)
+      const bounce = Math.exp(-(((t - 0.05) / 0.011) ** 2));
+      saw = (saw + (138 + 760 * eZapHz * eZapHz + 70 * bounce) / rate) % 1;
+      const u = 2 * Math.PI * saw;
+      const chew = Math.tanh((Math.sin(u) + 0.55 * Math.sin(2 * u) + 0.4 * Math.sin(3 * u)) * 2.2);
+      const f = 2 * Math.sin((Math.PI * (420 + 2600 * eZapHz + 500 * bounce)) / rate);
+      lowBand += f * band;
+      band += f * (chew - lowBand - 0.45 * band);
+      const hold = 1 / (1 + (t / 0.072) ** 7);
+      const glass = Math.sin(2 * Math.PI * 2640 * t) + 0.6 * Math.sin(2 * Math.PI * 3960 * t);
+      x = x * 0.62 + Math.min(1, t / 0.0015) * (Math.tanh((lowBand + band * 0.7) * 1.5) * hold * 0.8 + eZap * glass * 0.12);
     }
     dry[i] = x;
     eCrack *= kCrack;

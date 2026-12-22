@@ -6,9 +6,9 @@ import type { WeaponId } from './weapons';
 
 export type SkinId = 'default' | 'neon_punk' | 'void_karambit' | 'milicon' | 'prime';
 /** 총성 */
-export type SkinSoundPreset = 'default' | 'funky_cyber' | 'milicon';
+export type SkinSoundPreset = 'default' | 'funky_cyber' | 'milicon' | 'prime';
 /** 처치음·에이스음 */
-export type SkinKillSound = 'default' | 'neon' | 'milicon';
+export type SkinKillSound = 'default' | 'neon' | 'milicon' | 'prime';
 export type SkinMuzzleStyle = 'default' | 'neon_punk' | 'milicon' | 'prime';
 export type SkinAdsReticle = 'default' | 'neon_punk' | 'milicon' | 'prime';
 
@@ -93,11 +93,12 @@ export const WEAPON_SKINS: Record<SkinId, WeaponSkinDef> = {
     weapons: ['viper'],
     killBanner: 'prime',
     adsReticle: 'prime',
-    soundPreset: 'default',
+    soundPreset: 'prime',
+    killSound: 'prime',
     muzzleStyle: 'prime',
     tracerColor: 0x9b82ff,
     swatch: ['#1f2228', '#e2b74a', '#7c5cff'],
-    features: ['전용 3D 모던 프레임', '울프 킬 배너(1~5 막대)', '프라임 ADS 조준', '골드·바이올렛 화염·예광'],
+    features: ['전용 3D 모던 프레임', '울프 킬 배너(1~5 막대)', '프라임 ADS 조준', '쫀득한 전용 총성', '골드 벨 처치음·에이스음', '골드·바이올렛 화염·예광'],
   },
 };
 
