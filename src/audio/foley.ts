@@ -3,7 +3,8 @@
  * '철컥' = 쇠가 맑게 부딪는 '철' → 짧은 정적 → 둔탁하게 잠기는 '컥'. 두 타격만 또렷하게 남긴다.
  * (사용자 의견: 또렷한 음을 얹으면 효과음 같고, 긁힘을 넣으면 거슬린다. 둘 다 넣지 말 것)
  */
-import { createRng, type Rng } from '../game/rng';
+import { createRng } from '../game/rng';
+import { contact, resonate } from './dsp';
 
 export type FoleyKind = 'magOut' | 'magIn' | 'boltBack' | 'boltForward' | 'shell';
 
@@ -28,28 +29,6 @@ export const FOLEY: Record<FoleyKind, FoleyDef> = {
   // 탄이 걸림쇠를 넘는 '찰칵'
   shell: { length: 0.22, knocks: [[0, 0.25, 0.5, 0.4], [0.062, 0.7, 0.55, 0.3]], gain: 0.55 },
 };
-
-/** 두드리면 우는 울림통 하나(2차 공명). tau초 만에 1/e로 줄어든다 */
-function resonate(input: Float32Array, out: Float32Array, rate: number, hz: number, tau: number, gain: number): void {
-  const r = Math.exp(-1 / (tau * rate));
-  const a1 = 2 * r * Math.cos((2 * Math.PI * hz) / rate);
-  const a2 = -r * r;
-  const g = gain * (1 - r) * 2;
-  let [y1, y2] = [0, 0];
-  for (let i = 0; i < input.length; i++) {
-    const y = input[i]! * g + a1 * y1 + a2 * y2;
-    y2 = y1;
-    y1 = y;
-    out[i] = out[i]! + y;
-  }
-}
-
-/** 0.2~0.6ms짜리 거친 접촉 하나 */
-function contact(buf: Float32Array, rng: Rng, rate: number, at: number, power: number): void {
-  const start = Math.floor(at * rate);
-  const len = Math.floor(rng.range(0.0002, 0.0006) * rate) + 1;
-  for (let i = 0; i < len && start + i < buf.length; i++) buf[start + i] = buf[start + i]! + (rng.next() * 2 - 1) * power * (1 - i / len);
-}
 
 export function renderFoley(kind: FoleyKind, rate: number, seed: number): Float32Array<ArrayBuffer> {
   const def = FOLEY[kind];

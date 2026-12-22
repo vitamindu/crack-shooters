@@ -6,6 +6,7 @@ import type { SkinKillSound, SkinSoundPreset } from '../data/skins';
 import type { FireMode, WeaponId } from '../data/weapons';
 import { createRng } from '../game/rng';
 import { FOLEY, renderFoley, type FoleyKind } from './foley';
+import { renderImpact, type ImpactKind } from './impacts';
 import { GUN_VOICES, GUNSHOT_RATE, renderGunshot, type GunId } from './gunshot';
 
 type Pos = readonly [number, number, number];
@@ -83,6 +84,12 @@ const KILL_THEMES: Record<SkinKillSound, KillTheme> = {
   },
 };
 
+/** 맞고 터지고 밟는 소리: 미리 굽는 가짓수(같은 소리가 되풀이되지 않게) */
+const IMPACT_VARIANTS: Record<ImpactKind, number> = { body: 3, head: 2, swing: 2, stab: 2, explosion: 1, step: 5 };
+
+/** 발소리 크기 보정: 예전 합성음과 비슷하게(상대 위치를 듣는 거리가 달라지지 않게) */
+const STEP_LEVEL = 0.4;
+
 /** 총 만지는 소리의 높낮이: 작은 총은 가볍게, 큰 총은 묵직하게 */
 const FOLEY_PITCH: Record<GunId, number> = {
   spark: 1.16, hammer: 1, hornet: 1.18, buzz: 1.1, blitz: 1.06, lancer: 1, viper: 0.95, scatter: 0.98, breacher: 0.88, falcon: 0.94, longshot: 0.84,
@@ -118,6 +125,7 @@ export class SoundEngine {
     this.noise = buf;
     this.shots.clear();
     this.foleys.clear();
+    this.impacts.clear();
     this.lastOwn = null;
     this.bakeShots();
   }
@@ -157,6 +165,8 @@ export class SoundEngine {
   private shotCount = 0;
   private foleys = new Map<FoleyKind, AudioBuffer>();
   private foleyCount = 0;
+  private impacts = new Map<string, AudioBuffer>();
+  private impactCount = 0;
   /** 예약해 둔 노리쇠 소리(무기를 바꾸면 멈춘다) */
   private pendingFoley = new Set<AudioBufferSourceNode>();
   private lastOwn: GainNode | null = null;
@@ -231,6 +241,9 @@ export class SoundEngine {
   /** 첫 발에서 멈칫하지 않게 총성을 틈틈이 하나씩 미리 굽는다 */
   private bakeShots(): void {
     const jobs: (() => void)[] = (Object.keys(FOLEY) as FoleyKind[]).map((k) => () => void this.foleyBuffer(k));
+    for (const k of Object.keys(IMPACT_VARIANTS) as ImpactKind[]) {
+      for (let i = 0; i < IMPACT_VARIANTS[k]; i++) jobs.push(() => void this.impactBuffer(k, i));
+    }
     for (const gun of Object.keys(GUN_VOICES) as GunId[]) {
       for (let i = 0; i < SHOT_VARIANTS; i++) jobs.push(() => void this.shotBuffer(gun, 'default', i));
     }
@@ -262,11 +275,7 @@ export class SoundEngine {
     const g = ctx.createGain();
     g.gain.value = GUN_VOICES[weapon].gain * (pos ? 1.15 : 1);
     if (pos) {
-      const dist = Math.hypot(pos[0] - this.ear[0], pos[1] - this.ear[1], pos[2] - this.ear[2]);
-      const air = ctx.createBiquadFilter();
-      air.type = 'lowpass';
-      air.frequency.value = Math.max(1100, 15000 / (1 + dist / 9));
-      src.connect(air).connect(g).connect(d);
+      src.connect(this.air(pos)).connect(g).connect(d);
     } else {
       // 연사하면 앞 발의 꼬리를 줄여 뭉개지지 않게 한다(마지막 발만 끝까지 울린다)
       if (this.lastOwn) this.lastOwn.gain.setTargetAtTime(this.lastOwn.gain.value * 0.12, t, 0.03);
@@ -276,10 +285,46 @@ export class SoundEngine {
     src.start(t);
   }
 
-  swing(): void {
+  private impactBuffer(kind: ImpactKind, variant: number): AudioBuffer {
+    const key = `${kind}:${variant}`;
+    let buf = this.impacts.get(key);
+    if (!buf) {
+      const data = renderImpact(kind, GUNSHOT_RATE, 901 + variant * 77);
+      buf = this.ctx!.createBuffer(1, data.length, GUNSHOT_RATE);
+      buf.copyToChannel(data, 0);
+      this.impacts.set(key, buf);
+    }
+    return buf;
+  }
+
+  /** 먼 소리는 작을 뿐 아니라 먹먹하다: 거리만큼 고음을 깎는 필터 */
+  private air(pos: Pos): BiquadFilterNode {
+    const f = this.ctx!.createBiquadFilter();
+    f.type = 'lowpass';
+    const dist = Math.hypot(pos[0] - this.ear[0], pos[1] - this.ear[1], pos[2] - this.ear[2]);
+    f.frequency.value = Math.max(1100, 15000 / (1 + dist / 9));
+    return f;
+  }
+
+  private impact(kind: ImpactKind, pos: Pos | null, gain: number, rate = 1): void {
     if (!this.ready) return;
-    const t = this.ctx!.currentTime;
-    this.noiseBurst(this.master!, t, 0.15, 0.25, 'bandpass', 2500, 2);
+    const ctx = this.ctx!;
+    this.impactCount++;
+    const buf = this.impactBuffer(kind, this.impactCount % IMPACT_VARIANTS[kind]);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate * (0.96 + ((this.impactCount * 0.618) % 1) * 0.08);
+    const d = this.out(pos, buf.duration / rate / 0.95);
+    if (!d) return;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    if (pos) src.connect(this.air(pos)).connect(g).connect(d);
+    else src.connect(g).connect(d);
+    src.start(ctx.currentTime);
+  }
+
+  swing(): void {
+    this.impact('swing', null, 0.26);
   }
 
   click(freq = 1800, gain = 0.25): void {
@@ -348,19 +393,15 @@ export class SoundEngine {
 
   /**
    * 피격·처치음:
-   * - 일반 피격: 머리 맑은 '팅', 몸 짧은 '틱'
+   * - 명중: 머리 '딱', 몸 '퍽', 칼은 '푹'
    * - 처치(killed): 든 무기 스킨의 처치음. 1~5킬마다 음이 오른다(에이스는 ace()가 이어받는다)
    */
-  hit(head: boolean, killed: boolean, streak = 1, killSound: SkinKillSound = 'default'): void {
+  hit(head: boolean, killed: boolean, streak = 1, killSound: SkinKillSound = 'default', melee = false): void {
     if (!this.ready) return;
     const t = this.ctx!.currentTime;
-    // 머리: 높고 맑은 '팅'(배음 하나 더), 몸: 짧은 '틱'
-    if (head) {
-      this.tone(this.master!, t, 0.18, 0.3, 2600, 2300, 'triangle');
-      this.tone(this.master!, t, 0.11, 0.12, 5200, 4600, 'sine');
-    } else {
-      this.tone(this.master!, t, 0.06, 0.24, 900, 700, 'square');
-    }
+    if (melee) this.impact('stab', null, 0.48);
+    else if (head) this.impact('head', null, 0.55);
+    else this.impact('body', null, 0.38);
     if (killed) {
       this.killSting(KILL_THEMES[killSound], t + 0.015, Math.max(1, streak), head);
     }
@@ -487,19 +528,12 @@ export class SoundEngine {
   }
 
   footstep(pos: Pos | null, gain = 0.18): void {
-    if (!this.ready) return;
-    const d = this.out(pos);
-    if (!d) return;
-    const t = this.ctx!.currentTime;
-    this.noiseBurst(d, t, 0.07, gain, 'lowpass', 700);
+    this.impact('step', pos, gain * STEP_LEVEL);
   }
 
+  /** 착지: 두 발로 무겁게 디딘다. 높이서 떨어질수록 크고 낮다 */
   land(strength: number): void {
-    if (!this.ready) return;
-    const t = this.ctx!.currentTime;
-    const g = Math.min(0.6, 0.15 + strength * 0.05);
-    this.noiseBurst(this.master!, t, 0.12, g, 'lowpass', 500);
-    this.tone(this.master!, t, 0.12, g, 120, 60);
+    this.impact('step', null, Math.min(0.7, 0.22 + strength * 0.06), Math.max(0.6, 0.85 - strength * 0.03));
   }
 
   bounce(pos: Pos): void {
@@ -514,13 +548,9 @@ export class SoundEngine {
     this.noiseBurst(this.master!, this.ctx!.currentTime, 0.2, 0.2, 'bandpass', 900, 1.5);
   }
 
-  explode(pos: Pos): void {
-    if (!this.ready) return;
-    const d = this.out(pos, 1.1);
-    if (!d) return;
-    const t = this.ctx!.currentTime;
-    this.noiseBurst(d, t, 1.1, 1.2, 'lowpass', 900);
-    this.tone(d, t, 0.8, 1.0, 90, 30);
+  /** 폭발. big은 설치 폭탄: 더 크고 낮고 길다 */
+  explode(pos: Pos, big = false): void {
+    this.impact('explosion', pos, big ? 3.4 : 2.2, big ? 0.72 : 1);
   }
 
   flashbang(pos: Pos): void {

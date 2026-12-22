@@ -752,12 +752,12 @@ function handle(e: MatchEvent): void {
         killStreak += 1;
         myKills.add(e.targetId);
         const activeSkin = equippedSkinFor(equippedSkins, currentWeapon(st.loadout).id);
-        sound.hit(head, true, killStreak, activeSkin.killSound);
+        sound.hit(head, true, killStreak, activeSkin.killSound, e.source === 'knife');
         if (!m && killStreak > 0 && killStreak % 5 === 0) sound.ace(activeSkin.killSound);
         killBanner.setSkin(activeSkin.killBanner);
         killBanner.show(killStreak, head);
       } else {
-        sound.hit(head, false);
+        sound.hit(head, false, 1, 'default', e.source === 'knife');
       }
       if (m) botsView.flashHit(e.targetId);
       else dummiesView.flashHit(e.targetId);
@@ -923,7 +923,7 @@ function handle(e: MatchEvent): void {
       break;
     case 'bombExplode':
       effects.addExplosion(e.pos, 3.5);
-      sound.explode(e.pos);
+      sound.explode(e.pos, true);
       break;
     case 'bombPickup':
     case 'pickup':
