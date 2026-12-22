@@ -6,6 +6,8 @@ import type { WeaponId } from './weapons';
 
 export type SkinId = 'default' | 'neon_punk' | 'void_karambit';
 export type SkinSoundPreset = 'default' | 'funky_cyber';
+/** 처치음·에이스음. 'milicon'은 밀리콘 스킨용(스킨 본체는 따로 작업 중, 넣을 때 killSound만 지정) */
+export type SkinKillSound = 'default' | 'milicon';
 export type SkinMuzzleStyle = 'default' | 'neon_punk';
 export type SkinAdsReticle = 'default' | 'neon_punk';
 
@@ -18,6 +20,8 @@ export interface WeaponSkinDef {
   readonly killBanner: 'default' | 'neon_punk';
   readonly adsReticle: SkinAdsReticle;
   readonly soundPreset: SkinSoundPreset;
+  /** 처치음·에이스음(없으면 기본) */
+  readonly killSound?: SkinKillSound;
   readonly muzzleStyle: SkinMuzzleStyle;
   /** 예광탄 색상 오버라이드 (null이면 기본 팀 색 사용) */
   readonly tracerColor: number | null;

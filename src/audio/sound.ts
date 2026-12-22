@@ -2,6 +2,7 @@
  * WebAudio 합성음(L1). 파일 없이 노이즈·사인파로 만든다. 월드 소리는 3D 위치(L2).
  * 첫 터치 뒤에 받은 AudioContext로만 소리를 낸다(브라우저 정책).
  */
+import type { SkinKillSound } from '../data/skins';
 import type { WeaponClass } from '../data/weapons';
 import { createRng } from '../game/rng';
 
@@ -22,6 +23,9 @@ const SHOT: Record<Exclude<WeaponClass, 'knife'>, ShotVoice> = {
   sniper: { lp: 2000, dur: 0.5, thump: 70, gain: 0.95 },
   shotgun: { lp: 1800, dur: 0.32, thump: 85, gain: 0.85 },
 };
+
+/** 밀리콘 처치음 울림의 바닥 음(1~5킬): E2 → G2 → A2 → B2 → D3 */
+const MILICON_ROOTS = [82.41, 98.0, 110.0, 123.47, 146.83] as const;
 
 /** 동시에 울리는 남의 총소리 최대 수 */
 const MAX_WORLD_SHOTS = 10;
@@ -228,7 +232,7 @@ export class SoundEngine {
    * - 일반 피격: 머리 맑은 '팅', 몸 짧은 '틱'
    * - 처치(killed): 1~4킬마다 음정이 단계별로 상승하는 신스-브라스 킬 스팅 (5킬 에이스는 ace()가 피날레 담당)
    */
-  hit(head: boolean, killed: boolean, streak = 1): void {
+  hit(head: boolean, killed: boolean, streak = 1, killSound: SkinKillSound = 'default'): void {
     if (!this.ready) return;
     const t = this.ctx!.currentTime;
     // 머리: 높고 맑은 '팅'(배음 하나 더), 몸: 짧은 '틱'
@@ -239,7 +243,8 @@ export class SoundEngine {
       this.tone(this.master!, t, 0.06, 0.24, 900, 700, 'square');
     }
     if (killed) {
-      this.playKillSting(t + 0.025, Math.max(1, streak), head);
+      if (killSound === 'milicon') this.miliconKill(t + 0.015, Math.max(1, streak), head);
+      else this.playKillSting(t + 0.025, Math.max(1, streak), head);
     }
   }
 
@@ -291,9 +296,123 @@ export class SoundEngine {
     }
   }
 
+  /** 서서히 커졌다 사라지는 잡음(기계가 움직이는 '츠즉') */
+  private noiseSwell(dest: AudioNode, t: number, rise: number, fall: number, gain: number, f0: number, f1: number, q: number): void {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t);
+    f.frequency.exponentialRampToValueAtTime(f1, t + rise + fall);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + rise);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + rise + fall);
+    src.connect(f).connect(g).connect(dest);
+    src.start(t, (t * 7) % 0.4);
+    src.stop(t + rise + fall + 0.02);
+  }
+
+  /** 밀리콘 충격: 금속 '딱' + 뚝 떨어지는 묵직한 '쿵'. 작은 스피커에서도 들리게 중음을 섞는다 */
+  private miliconImpact(dest: AudioNode, t: number, power: number, bright: number): void {
+    this.noiseBurst(dest, t, 0.06, 0.8 * power, 'highpass', 3600 * bright, 0.9);
+    this.noiseBurst(dest, t, 0.16, 1.35 * power, 'bandpass', 1500 * bright, 0.9);
+    this.tone(dest, t, 0.22, 0.55 * power, 215, 46, 'sine');
+    this.tone(dest, t, 0.09, 0.2 * power, 420, 130, 'triangle');
+    // 화음이 안 맞는 짧은 배음 = 쇠 부딪는 소리
+    this.tone(dest, t, 0.12, 0.11 * power, 1730 * bright, 1690 * bright, 'triangle');
+    this.tone(dest, t, 0.08, 0.08 * power, 2890 * bright, 2840 * bright, 'sine');
+  }
+
+  /** 밀리콘 울림: 바닥 음 + 배음이 천천히 출렁이며 남는다 */
+  private miliconDrone(dest: AudioNode, t: number, dur: number, gain: number, root: number, bright: number): void {
+    const ctx = this.ctx!;
+    const bus = ctx.createGain();
+    bus.gain.setValueAtTime(0.0001, t);
+    bus.gain.exponentialRampToValueAtTime(gain, t + 0.2);
+    bus.gain.setValueAtTime(gain, t + dur * 0.35);
+    bus.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    // 출렁임(초당 4.5번쯤)
+    const trem = ctx.createGain();
+    trem.gain.value = 0.8;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 4.5;
+    const depth = ctx.createGain();
+    depth.gain.value = 0.2;
+    lfo.connect(depth).connect(trem.gain);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = 1.2;
+    lp.frequency.setValueAtTime(2600 * bright, t);
+    lp.frequency.exponentialRampToValueAtTime(420, t + dur);
+    trem.connect(lp).connect(bus).connect(dest);
+    // [배수, 파형, 음량, 디튠]
+    const voices: readonly (readonly [number, OscillatorType, number, number])[] = [
+      [1, 'sine', 0.5, 0], [2, 'sawtooth', 0.16, -8], [2, 'sawtooth', 0.16, 8], [3, 'triangle', 0.14, 3], [8, 'triangle', 0.1, -4], [12, 'sine', 0.05, 5],
+    ];
+    const oscs = [lfo];
+    for (const [mul, type, vol, detune] of voices) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.value = root * mul;
+      o.detune.value = detune;
+      const g = ctx.createGain();
+      g.gain.value = vol;
+      o.connect(g).connect(trem);
+      oscs.push(o);
+    }
+    for (const o of oscs) {
+      o.start(t);
+      o.stop(t + dur + 0.03);
+    }
+  }
+
+  /** 여러 겹이 한꺼번에 울려도 찢어지지 않게 전체를 낮춘다 */
+  private miliconBus(gain: number): AudioNode {
+    const g = this.ctx!.createGain();
+    g.gain.value = gain;
+    g.connect(this.master!);
+    return g;
+  }
+
+  /** 밀리콘 처치음: 충격 → 기계 잡음 → 킬마다 높아지는 낮은 울림 */
+  private miliconKill(t: number, streak: number, head: boolean): void {
+    const dest = this.miliconBus(0.75);
+    const idx = Math.min(MILICON_ROOTS.length - 1, streak - 1);
+    const bright = 1 + idx * 0.06 + (head ? 0.08 : 0);
+    this.miliconImpact(dest, t, 1, bright);
+    this.noiseSwell(dest, t + 0.07, 0.09, 0.3, 1.5, 2000 * bright, 2900 * bright, 1.3);
+    // 노리쇠가 걸리는 듯한 짧은 '찰칵'
+    this.noiseBurst(dest, t + 0.24, 0.05, 1.3, 'bandpass', 3300 * bright, 4);
+    this.miliconDrone(dest, t + 0.03, 1.15 + idx * 0.08, 0.3, MILICON_ROOTS[idx]!, bright);
+  }
+
+  /**
+   * 밀리콘 에이스: 마지막 킬의 처치음 위에 이어진다.
+   * 짧은 충격 두 번 → 빨아들이는 잡음 → 가장 큰 충격과 긴 울림(한 옥타브 아래로 내려앉음)
+   */
+  private miliconAce(t: number): void {
+    const dest = this.miliconBus(0.6);
+    this.miliconImpact(dest, t + 0.34, 0.7, 1.1);
+    this.miliconImpact(dest, t + 0.48, 0.8, 1.2);
+    this.noiseSwell(dest, t + 0.52, 0.34, 0.06, 1.1, 900, 4200, 1.3);
+    const fin = t + 0.9;
+    this.miliconImpact(dest, fin, 1.15, 1);
+    this.tone(dest, fin, 0.9, 0.34, 110, 36, 'sine');
+    this.noiseSwell(dest, fin + 0.08, 0.05, 0.5, 1.2, 2600, 1500, 1.3);
+    this.miliconDrone(dest, fin + 0.02, 2.1, 0.32, 73.42, 1.25);
+    this.miliconDrone(dest, fin + 0.05, 1.9, 0.15, 110.0, 1.1);
+  }
+
   /** 5킬 에이스 전용 사운드: 리드미컬 더블 퍼커션 → 시네마틱 베이스 드롭 + 웅장한 화음 스웰 */
-  ace(): void {
+  ace(killSound: SkinKillSound = 'default'): void {
     if (!this.ready) return;
+    if (killSound === 'milicon') {
+      this.miliconAce(this.ctx!.currentTime);
+      return;
+    }
     const ctx = this.ctx!;
     const dest = this.master!;
     const t = ctx.currentTime;

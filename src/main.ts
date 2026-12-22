@@ -148,6 +148,8 @@ const hud = new Hud(hudRoot, (id) => {
 });
 const killBanner = new KillBanner(hudRoot);
 let killStreak = 0;
+/** 방금 내가 쓰러뜨린 상대들(에이스가 내 것인지 판단). 킬 처리 때 뺀다 */
+const myKills = new Set<number>();
 const aceTracker = new AceTracker();
 const menu = new Menu(GAME_TITLE);
 const gyro = new Gyro();
@@ -745,9 +747,10 @@ function handle(e: MatchEvent): void {
       hud.hitMarker(head, e.killed);
       if (e.killed) {
         killStreak += 1;
-        sound.hit(head, true, killStreak);
-        if (!m && killStreak > 0 && killStreak % 5 === 0) sound.ace();
+        myKills.add(e.targetId);
         const activeSkin = equippedSkinFor(equippedSkins, currentWeapon(st.loadout).id);
+        sound.hit(head, true, killStreak, activeSkin.killSound);
+        if (!m && killStreak > 0 && killStreak % 5 === 0) sound.ace(activeSkin.killSound);
         killBanner.setSkin(activeSkin.killBanner);
         killBanner.show(killStreak, head);
       } else {
@@ -843,11 +846,13 @@ function handle(e: MatchEvent): void {
     case 'kill': {
       botsView.die(e.victimId, e.entry.head);
       matchHud.refreshTable();
+      const mine = myKills.delete(e.victimId);
       const aceRes = m ? aceTracker.record(e.entry, m.mode) : { streak: 0, isAce: false };
       matchHud.kill(e.entry, aceRes.streak);
       if (aceRes.isAce) {
         matchHud.showAce(e.entry.killer);
-        sound.ace();
+        // 방금 내가 쓰러뜨렸으면 든 무기 스킨의 소리, 남의 에이스는 기본
+        sound.ace(mine ? equippedSkinFor(equippedSkins, currentWeapon(st.loadout).id).killSound : 'default');
       }
       if (e.victimId === PLAYER_ID && e.entry.killerTeam !== null) {
         killStreak = 0;
