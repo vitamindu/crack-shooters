@@ -26,6 +26,11 @@ describe('설정 저장 (F2-1)', () => {
     expect(s.crosshair.opacity).toBe(0.2);
   });
 
+  it('조준선 선 길이는 0까지(선 없이 점만, v0.10.5)', () => {
+    expect(sanitize({ crosshair: { length: 0 } }).crosshair.length).toBe(0);
+    expect(sanitize({ crosshair: { length: -3 } }).crosshair.length).toBe(0);
+  });
+
   it('바꾸면 저장되고 다시 열어도 그대로, 듣는 쪽에 바로 알린다', () => {
     const m = memory();
     const a = new SettingsStore(m);

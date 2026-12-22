@@ -25,6 +25,8 @@ export interface WeaponDef {
   mode: FireMode;
   /** 몸 기준 피해(샷건은 산탄 1발당) */
   damage: number;
+  /** 머리 피해를 따로 정할 때(거리 감쇠 전). 없으면 몸 피해 × 머리 배율(4) */
+  headDamage?: number;
   /** 산탄 수(샷건 외 1) */
   pellets: number;
   rpm: number;
@@ -77,14 +79,16 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
   lancer: {
     id: 'lancer', name: '랜서', slot: 'primary', cls: 'rifle', mode: 'auto',
-    damage: 33, pellets: 1, rpm: 600, magSize: 30, reserve: 90, reloadTime: 1.75, reloadPerShell: false,
+    // v0.10.5: 머리 132 → 140(사용자 요청)
+    damage: 33, headDamage: 140, pellets: 1, rpm: 600, magSize: 30, reserve: 90, reloadTime: 1.75, reloadPerShell: false,
     rangeMul: 0.98, range: 200, spread: 0.25, spreadPerShot: 0.08, spreadMax: 1.5,
     recoil: { pitchPerShot: 0.55, climbShots: 8, yawSway: 1.2, swayPeriod: 10 },
     equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.18, scopeSize: 0.24, scopeStyle: 'full',
   },
   viper: {
     id: 'viper', name: '바이퍼', slot: 'primary', cls: 'rifle', mode: 'auto',
-    damage: 38, pellets: 1, rpm: 550, magSize: 25, reserve: 75, reloadTime: 1.7, reloadPerShell: false,
+    // v0.10.5: 머리 152 → 160(사용자 요청)
+    damage: 38, headDamage: 160, pellets: 1, rpm: 550, magSize: 25, reserve: 75, reloadTime: 1.7, reloadPerShell: false,
     // v0.10.2 버프: 반동·퍼짐 20% 줄임(0.7→0.56°/발, 흔들림 1.6→1.3, 퍼짐 +0.1→0.08/발·최대 1.8→1.45)
     rangeMul: 0.98, range: 200, spread: 0.2, spreadPerShot: 0.08, spreadMax: 1.45,
     recoil: { pitchPerShot: 0.56, climbShots: 7, yawSway: 1.3, swayPeriod: 8 },
@@ -99,7 +103,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
   longshot: {
     id: 'longshot', name: '롱샷', slot: 'primary', cls: 'sniper', mode: 'bolt',
-    damage: 115, pellets: 1, rpm: 40, magSize: 5, reserve: 20, reloadTime: 2.3, reloadPerShell: false,
+    // v0.10.5: 몸 115 → 150(사용자 요청)
+    damage: 150, pellets: 1, rpm: 40, magSize: 5, reserve: 20, reloadTime: 2.3, reloadPerShell: false,
     rangeMul: 0.99, range: 300, spread: 6.0, spreadPerShot: 0, spreadMax: 6.0,
     recoil: { pitchPerShot: 5.0, climbShots: 1, yawSway: 0, swayPeriod: 1 },
     equipTime: 0.8, scopeZoom: [2.5, 6], scopedSpread: 0.03, scopeSize: 0.97, scopeStyle: 'sniper',
@@ -209,8 +214,8 @@ export function recoilOffset(r: RecoilPattern, n: number): [number, number] {
 
 /** 거리에 따른 피해 */
 export function damageAt(def: WeaponDef, distance: number, zone: HitZone): number {
-  const zoneMul = def.cls === 'knife' ? 1 : ZONE_MULTIPLIER[zone];
-  return Math.round(def.damage * zoneMul * Math.pow(def.rangeMul, distance / 10));
+  const base = def.cls === 'knife' ? def.damage : zone === 'head' && def.headDamage !== undefined ? def.headDamage : def.damage * ZONE_MULTIPLIER[zone];
+  return Math.round(base * Math.pow(def.rangeMul, distance / 10));
 }
 
 /**

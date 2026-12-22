@@ -210,12 +210,13 @@ fullscreenBtn.addEventListener('pointerup', (e) => {
 });
 hudRoot.appendChild(fullscreenBtn);
 const buttonEditor = new ButtonEditor(settings, controls, () => fit, () => sound.click());
-/** 자동 그래픽(F2-8): 끊겨서 해상도를 낮췄는가 */
-let autoLowered = false;
+/** 자동 그래픽(F2-8): 끊겨서 해상도를 몇 단계 낮췄는가(0 그대로, 1 중간, 2 낮음) */
+let autoLowered = 0;
 function applyGraphics(): void {
   const g = settings.value.graphics;
   const low = g === 'low';
-  view.setQuality(low || (g === 'auto' && autoLowered) ? GRAPHICS.lowPixelRatio : GRAPHICS.highPixelRatio, !low);
+  const autoPr = autoLowered >= 2 ? GRAPHICS.lowPixelRatio : autoLowered === 1 ? GRAPHICS.midPixelRatio : GRAPHICS.highPixelRatio;
+  view.setQuality(low ? GRAPHICS.lowPixelRatio : g === 'auto' ? autoPr : GRAPHICS.highPixelRatio, !low);
   needWarm = true;
 }
 const mapOverlay = new MapOverlay(hudRoot);
@@ -980,13 +981,13 @@ function frame(now: number): void {
     controls.yaw += gy.yaw * k;
     controls.pitch = clampPitch(controls.pitch + gy.pitch * k);
   }
-  // 자동 그래픽(F2-8): 5초 평균이 45fps 밑이면 해상도를 낮춘다(한 번만)
-  if (settings.value.graphics === 'auto' && !autoLowered) {
+  // 자동 그래픽(F2-8): 5초 평균이 45fps 밑이면 해상도를 낮춘다(1.5 → 1.2 → 1.0, 두 단계까지)
+  if (settings.value.graphics === 'auto' && autoLowered < 2) {
     if (autoStart === 0) autoStart = now;
     autoFrames++;
     if (now - autoStart >= GRAPHICS.autoWindow * 1000) {
       if ((autoFrames * 1000) / (now - autoStart) < GRAPHICS.autoMinFps) {
-        autoLowered = true;
+        autoLowered++;
         applyGraphics();
       }
       autoFrames = 0;

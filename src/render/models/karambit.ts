@@ -152,10 +152,7 @@ export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig
   ringGlow.position.copy(KARAMBIT_RING);
   knife.add(ringGlow);
 
-  // 보라 빛이 손을 물들인다
-  const light = new THREE.PointLight(0xa24dff, 0.06, 0.45, 2);
-  light.position.set(0.02, -0.07, -0.04);
-  knife.add(light);
+  // (v0.10.5: 보라 점광원은 뺐다. 손 화면 모든 재질의 빛 계산이 늘어 프레임이 떨어진다)
 
   const handRoot = new THREE.Group();
   // 손등이 화면 쪽: 손을 Y축으로 반 바퀴 돌려(오른손 그대로) 손가락이 화면 쪽에서 고리를 지나
@@ -230,7 +227,7 @@ export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig
   // 어둠 연기: 검은 연기 + 보라 빛 알갱이가 칼날을 따라 피어오른다
   const tex = smokeTexture();
   const wisps: Wisp[] = [];
-  for (let i = 0; i < 34; i++) {
+  for (let i = 0; i < 18; i++) {
     const glow = i % 3 === 0;
     const mat = new THREE.SpriteMaterial({
       map: tex, color: glow ? 0xb066ff : 0x1c0a2e, transparent: true, depthWrite: false,
@@ -240,7 +237,7 @@ export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig
     // 처음엔 크기 0(움직이기 전 무기 사진의 테두리 계산에 안 잡히게)
     s.scale.set(0, 0, 0);
     g.add(s);
-    wisps.push({ s, glow, phase: i / 34, speed: 0.6 + ((i * 37) % 10) / 14, anchor: ((i * 0.618) % 1), side: i % 2 ? 1 : -1 });
+    wisps.push({ s, glow, phase: i / 18, speed: 0.6 + ((i * 37) % 10) / 14, anchor: ((i * 0.618) % 1), side: i % 2 ? 1 : -1 });
   }
   const tmp = new THREE.Vector3();
   let t = 0;
@@ -257,12 +254,11 @@ export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig
         g.worldToLocal(tmp);
         const drift = life * 0.06;
         w.s.position.set(tmp.x + w.side * drift * 0.35 + Math.sin((t + w.phase * 9) * 3) * 0.004, tmp.y + drift, tmp.z + drift * 0.25);
-        const size = w.glow ? 0.007 + life * 0.007 : 0.02 + life * 0.04;
+        const size = w.glow ? 0.007 + life * 0.007 : 0.016 + life * 0.03;
         w.s.scale.set(size, size, 1);
         const fade = Math.sin(life * Math.PI);
         (w.s.material as THREE.SpriteMaterial).opacity = (w.glow ? 1 : 0.7) * fade;
       }
-      light.intensity = 0.05 + Math.sin(t * 5.3) * 0.012 + Math.sin(t * 13.1) * 0.006;
     },
   };
 }

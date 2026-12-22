@@ -65,7 +65,8 @@ export const RANGE = {
   sens: { min: 0.05, max: 0.6, step: 0.01 },
   scopeSens: { min: 0.3, max: 1.5, step: 0.05 },
   gyroSens: { min: 0.2, max: 3, step: 0.1 },
-  length: { min: 2, max: 20, step: 1 },
+  /** 0이면 선을 안 그린다(가운데 점만, v0.10.5 사용자 요청) */
+  length: { min: 0, max: 20, step: 1 },
   thickness: { min: 1, max: 6, step: 1 },
   gap: { min: 0, max: 20, step: 1 },
   opacity: { min: 0.2, max: 1, step: 0.05 },
@@ -102,6 +103,8 @@ export const AIM_ASSIST = {
 /** 그래픽(F2-8) */
 export const GRAPHICS = {
   highPixelRatio: 1.5,
+  /** 자동: 끊기면 먼저 이만큼, 그래도 끊기면 lowPixelRatio로 낮춘다(v0.10.5) */
+  midPixelRatio: 1.2,
   lowPixelRatio: 1,
   /** 자동: 이 시간 평균이 minFps 밑이면 낮춘다 */
   autoWindow: 5,

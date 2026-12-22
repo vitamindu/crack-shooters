@@ -40,6 +40,7 @@ export class Crosshair {
     place(r, 0, -T / 2, L, T);
     place(t, -T / 2, -L, T, L);
     place(b, -T / 2, 0, T, L);
+    for (const el of this.lines) el.style.display = L > 0 ? '' : 'none';
     place(this.dot, -T / 2, -T / 2, T, T);
     this.dot.style.display = c.dot ? '' : 'none';
     this.el.style.opacity = String(c.opacity);

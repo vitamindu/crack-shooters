@@ -20,9 +20,15 @@ const fires = (a: WeaponAction[]) => a.filter((x) => x.type === 'fire').length;
 
 describe('피해 공식 (E1-2)', () => {
   it('부위 배율: 머리 ×4, 몸 ×1, 다리 ×0.75 (0m)', () => {
-    expect(damageAt(WEAPONS.lancer, 0, 'head')).toBe(132);
+    expect(damageAt(WEAPONS.buzz, 0, 'head')).toBe(96);
     expect(damageAt(WEAPONS.lancer, 0, 'body')).toBe(33);
     expect(damageAt(WEAPONS.lancer, 0, 'leg')).toBe(25);
+  });
+  it('머리 피해를 따로 정한 총(v0.10.5): 랜서 140, 바이퍼 160, 롱샷 몸 150', () => {
+    expect(damageAt(WEAPONS.lancer, 0, 'head')).toBe(140);
+    expect(damageAt(WEAPONS.viper, 0, 'head')).toBe(160);
+    expect(damageAt(WEAPONS.viper, 0, 'body')).toBe(38);
+    expect(damageAt(WEAPONS.longshot, 0, 'body')).toBe(150);
   });
   it('거리 감소: 10m당 배율', () => {
     expect(damageAt(WEAPONS.buzz, 10, 'body')).toBe(Math.round(24 * 0.88));
