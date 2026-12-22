@@ -25,8 +25,9 @@ test('빈 3D 장면이 태블릿 크기에서 뜬다', async ({ page }) => {
   await loginByForm(page);
   await expect(page.locator('#menu .lobby-account-name')).toHaveText(E2E_NICK);
 
-  // 시작 메뉴: 플레이(폭파 공격·수비, 팀 데스매치, 연습장), 사용자 설정(온라인), 컬렉션
-  await expect(page.locator('#menu .menu-item')).toHaveCount(3);
+  // 시작 메뉴: 플레이(폭파 공격·수비, 팀 데스매치, 연습장), 랭크전, 사용자 설정(온라인), 컬렉션
+  await expect(page.locator('#menu .menu-item')).toHaveCount(4);
+  await expect(page.locator('#menu .menu-item', { hasText: '랭크전' })).toBeVisible();
   await openPlay(page);
   await expect(page.locator('.play-mode-card')).toHaveCount(4);
   await play(page, 'practice');

@@ -266,9 +266,9 @@ export class MatchHud {
     renderScoreTable(this.tableBody, list, myId, null);
   }
 
-  /** 온라인 경기면 결과 버튼을 '로비로'·'온라인 나가기'로 바꾼다 */
-  setOnline(on: boolean): void {
-    this.retryBtn.textContent = on ? '로비로' : '다시 하기';
+  /** 온라인 경기면 결과 버튼을 '로비로'(자동 매칭은 '랭크전으로')·'온라인 나가기'로 바꾼다 */
+  setOnline(on: boolean, matched = false): void {
+    this.retryBtn.textContent = on ? (matched ? '랭크전으로' : '로비로') : '다시 하기';
     this.menuBtn.textContent = on ? '온라인 나가기' : '메뉴로';
   }
 

@@ -4,6 +4,7 @@
  * 좌표: 뷰모델 모델 좌표(-Z 앞, +Y 위, +X 오른쪽). 'blade' 부품의 축 = 고리 중심.
  */
 import * as THREE from 'three';
+import { fingerPoints, handGeometry, type HandPose } from './hand';
 
 export const KARAMBIT_RING = new THREE.Vector3(0, 0.058, 0);
 /** 칼·주먹을 얼마나 돌리고 키울지(칼날 옆면이 보이게) */
@@ -99,6 +100,79 @@ function smokeTexture(): THREE.Texture {
 
 interface Wisp { s: THREE.Sprite; glow: boolean; phase: number; speed: number; anchor: number; side: number }
 
+/** 손 시제품(§O O-15): 손을 손목 축으로 얼마나 돌리나(0 = 엄지가 위, 90 = 손등이 위)와 장갑 */
+export interface KarambitGrip {
+  roll: number;
+  /** 손이 향하는 방향(바깥 좌표, -Z 앞) */
+  aim: readonly [number, number, number];
+  fingerless: boolean;
+}
+export const KARAMBIT_GRIPS: Record<'A' | 'B' | 'C', KarambitGrip> = {
+  A: { roll: 12, aim: [-0.3, 0.3, -0.9], fingerless: false },
+  B: { roll: 62, aim: [-0.34, 0.26, -0.9], fingerless: false },
+  C: { roll: 38, aim: [-0.32, 0.28, -0.9], fingerless: true },
+};
+
+/** 집게손가락은 고리를 지나 뻗고, 나머지는 주먹을 쥔다. k: 1 꽉 쥠, 0 살짝 폄(칼을 돌릴 때) */
+function gripPose(k: number): HandPose {
+  const mix = (open: number, shut: number): number => open + (shut - open) * k;
+  return {
+    index: [16, 26, 30],
+    middle: [mix(48, 78), mix(62, 98), mix(34, 62)],
+    ring: [mix(44, 80), mix(60, 100), mix(34, 64)],
+    pinky: [mix(38, 82), mix(56, 98), mix(32, 62)],
+    thumb: [[-0.041, 0.05, -0.02], [mix(-0.049, -0.036), 0.083, mix(-0.03, -0.034)], [mix(-0.05, -0.018), mix(0.112, 0.1), mix(-0.036, -0.044)]],
+  };
+}
+
+const HAND_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.02 });
+HAND_MAT.userData.isHand = true;
+
+/** 새 손과 팔을 붙인다. ringAt: 고리 한가운데(바깥 좌표) */
+function attachHand(outer: THREE.Group, ringAt: THREE.Vector3, grip: KarambitGrip): { root: THREE.Group; setGrip(k: number): void } {
+  const root = new THREE.Group();
+  outer.add(root);
+  const y = new THREE.Vector3(...grip.aim).normalize();
+  // 엄지가 위인 손: 새끼손가락 쪽이 아래. 거기서 손목 축(y)으로 roll만큼 돌린다
+  const x = new THREE.Vector3(0, -1, 0).addScaledVector(y, y.y).normalize().applyAxisAngle(y, (-grip.roll * Math.PI) / 180);
+  const z = x.clone().cross(y);
+  const hand = new THREE.Group();
+  hand.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+  root.add(hand);
+  // 집게손가락 첫 마디 끝 가까이가 고리에 걸린다
+  const p = fingerPoints('index', gripPose(1).index);
+  const hold = new THREE.Vector3(...p[0]!).lerp(new THREE.Vector3(...p[1]!), 0.86);
+  hand.position.copy(ringAt).sub(hold.clone().applyQuaternion(hand.quaternion));
+  const steps = [0, 0.5, 1].map((k) => {
+    const m = new THREE.Mesh(handGeometry(gripPose(k), { fingerless: grip.fingerless }), HAND_MAT);
+    m.visible = k === 1;
+    hand.add(m);
+    return m;
+  });
+  // 소매: 손목에서 화면 오른쪽 아래로
+  hand.updateMatrix();
+  const w1 = new THREE.Vector3(0, -0.032, -0.001).applyMatrix4(hand.matrix);
+  const back = y.clone().negate();
+  const w2 = w1.clone().addScaledVector(back, 0.06).add(new THREE.Vector3(0.012, -0.012, 0));
+  const w3 = w2.clone().addScaledVector(back, 0.34).add(new THREE.Vector3(0.11, -0.13, 0.05));
+  root.add(taper(w1, w2, 0.037, 0.042, CUFF), taper(w2.clone().lerp(w1, 0.2), w3, 0.044, 0.066, SLEEVE));
+  return {
+    root,
+    setGrip(k: number): void {
+      const at = Math.round(Math.max(0, Math.min(1, k)) * 2);
+      steps.forEach((m, i) => { m.visible = i === at; });
+    },
+  };
+}
+
+/** a에서 b로 굵어지는 둥근 통(소매) */
+function taper(a: THREE.Vector3, b: THREE.Vector3, ra: number, rb: number, mat: THREE.Material): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rb, ra, a.distanceTo(b), 18), mat);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+  return m;
+}
+
 export interface KarambitRig {
   /** 고리를 축으로 도는 부품(칼 전체) */
   spin: THREE.Object3D;
@@ -109,7 +183,7 @@ export interface KarambitRig {
 }
 
 /** g에 카람빗과 오른손·팔을 붙이고 움직일 부품을 돌려준다 */
-export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig {
+export function buildKarambitVoid(outer: THREE.Group, hands = true, grip: KarambitGrip | null = null): KarambitRig {
   // 칼과 주먹은 옆으로 돌려(칼날 옆면이 화면을 보게) 조금 크게, 팔은 바깥 좌표 그대로
   const g = new THREE.Group();
   g.rotation.set(0.1, KARAMBIT_POSE.yaw, KARAMBIT_POSE.roll);
@@ -158,10 +232,10 @@ export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig
   // 손등이 화면 쪽: 손을 Y축으로 반 바퀴 돌려(오른손 그대로) 손가락이 화면 쪽에서 고리를 지나
   // 칼날 목을 감고 손끝이 화면 가운데(왼쪽)를 향하게 한다
   handRoot.rotation.y = Math.PI;
-  handRoot.visible = hands;
+  handRoot.visible = hands && !grip;
   g.add(handRoot);
   const armRoot = new THREE.Group();
-  armRoot.visible = hands;
+  armRoot.visible = hands && !grip;
   outer.add(armRoot);
   // 오른손(v3): 마디가 있는 손가락. 집게손가락은 고리를 지나 살짝 구부러지고(돌 때 축),
   // 가운데·약지·새끼는 칼날 목을 감아 쥐며, 엄지는 위에서 고리 옆을 누른다
@@ -224,6 +298,8 @@ export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig
   limb(armRoot, CUFF, w2.clone().lerp(wrist, 0.15), w3, 0.066, 0.06);
   limb(armRoot, SLEEVE, w3.clone().lerp(w2, 0.1), w3.clone().add(new THREE.Vector3(0.18, -0.18, 0.4)), 0.094, 0.086);
 
+  const fresh = grip && hands ? attachHand(outer, KARAMBIT_RING.clone().applyMatrix4(g.matrix), grip) : null;
+
   // 어둠 연기: 검은 연기 + 보라 빛 알갱이가 칼날을 따라 피어오른다
   const tex = smokeTexture();
   const wisps: Wisp[] = [];
@@ -243,7 +319,7 @@ export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig
   let t = 0;
   return {
     spin: pivot,
-    setGrip,
+    setGrip: fresh ? fresh.setGrip : setGrip,
     animate(dt: number) {
       t += dt;
       g.updateMatrixWorld(true);

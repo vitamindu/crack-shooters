@@ -4,7 +4,7 @@
  * ?view=close : 어두운 배경에서 칼을 크게(window.__frame(각도 라디안))
  */
 import * as THREE from 'three';
-import { buildKarambitVoid } from '../render/models/karambit';
+import { KARAMBIT_GRIPS, buildKarambitVoid } from '../render/models/karambit';
 import { createGameView } from '../render/scene';
 import { TWINROOF_MAP } from '../data/maps/twinroof';
 
@@ -38,7 +38,9 @@ vmScene.add(vmCam);
 const holder = new THREE.Group();
 const model = new THREE.Group();
 holder.add(model);
-const rig = buildKarambitVoid(model, view !== 'close' || new URLSearchParams(location.search).has('hands'));
+/** ?hand=A|B|C: 손 시제품(없으면 지금 게임의 손) */
+const handId = new URLSearchParams(location.search).get('hand') as keyof typeof KARAMBIT_GRIPS | null;
+const rig = buildKarambitVoid(model, view !== 'close' || new URLSearchParams(location.search).has('hands'), handId ? KARAMBIT_GRIPS[handId] : null);
 
 let last = 0;
 function pose(t: number): void {

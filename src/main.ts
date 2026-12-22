@@ -626,7 +626,7 @@ function startOnline(info: MatchStartInfo): void {
   mapOverlay.setMap(map);
   mapOverlay.close();
   matchHud.setVisible(true);
-  matchHud.setOnline(true);
+  matchHud.setOnline(true, info.matched);
   matchHud.setAvatars((name) => avatarEl(onlineScreen.avatars, name, 'st-av'));
   matchHud.hideResult();
   gameChat.setEnabled(true, netClient.account?.nickname ?? '');
