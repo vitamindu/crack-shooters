@@ -15,10 +15,10 @@ describe('속도 단계 (F1-2, F1-3)', () => {
     expect(s.gait).toBe('run');
   });
 
-  it('30%를 넘게만 밀면 달리기(뛰기가 기본)', () => {
+  it('45%를 넘게만 밀면 달리기(뛰기가 기본)', () => {
     const w = world([]);
     const s = player();
-    run(w, s, 0.5, { moveY: 0.35 });
+    run(w, s, 0.5, { moveY: 0.5 });
     expect(speedOf(s)).toBeCloseTo(MOVEMENT.runSpeed, 5);
     expect(s.gait).toBe('run');
   });
@@ -28,10 +28,10 @@ describe('속도 단계 (F1-2, F1-3)', () => {
     expect(BOT.walkStick).toBeLessThanOrEqual(MOVEMENT.walkThreshold);
   });
 
-  it('30% 이하로 밀면 걷기', () => {
+  it('45% 이하로 밀면 걷기', () => {
     const w = world([]);
     const s = player();
-    run(w, s, 0.5, { moveY: 0.25 });
+    run(w, s, 0.5, { moveY: 0.4 });
     expect(speedOf(s)).toBeCloseTo(MOVEMENT.walkSpeed, 5);
     expect(s.gait).toBe('walk');
   });
