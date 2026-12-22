@@ -18,7 +18,7 @@ import { createPlayer, eyeHeight, stepPlayer, type DeathCause } from '../game/pl
 import { resolveFire, type GameEvent } from '../game/practice';
 import { createRng, type Rng } from '../game/rng';
 import { otherSide, type Team } from '../game/score';
-import { createLoadout, createWeapon, giveWeapon, stepWeapons } from '../game/weapons';
+import { createLoadout, createWeapon, giveWeapon, moveSpeedOf, stepWeapons } from '../game/weapons';
 import { createWallet } from '../game/economy';
 import type { ShopItem } from '../data/economy';
 import { SHOOTING, type WeaponId } from '../data/weapons';
@@ -180,7 +180,7 @@ export class NetMatch {
       };
     }
     const world = st.mode === 'bomb' && st.phase === 'buy' ? this.worlds.buy[st.side] : this.worlds.world;
-    const pe = stepPlayer(world, p, i, dt);
+    const pe = stepPlayer(world, p, i, dt, moveSpeedOf(st.loadout));
     const actions = p.alive ? stepWeapons(st.loadout, p, i, dt) : [];
     if (!emit) return out;
     for (const e of pe) if (e.type !== 'death') out.push(e);

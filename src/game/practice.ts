@@ -11,7 +11,7 @@ import { createPlayer, damagePlayer, eyeHeight, stepPlayer, type PlayerEvent, ty
 import { dirFromAngles, rayAabb } from './ray';
 import { createRng, type Rng } from './rng';
 import { createSmoke, flashDuration, grenadeDamage, launch, moveProjectile, type Projectile, type Smoke } from './throwables';
-import { createLoadout, stepWeapons, type CombatInput, type Loadout, type WeaponAction } from './weapons';
+import { createLoadout, moveSpeedOf, stepWeapons, type CombatInput, type Loadout, type WeaponAction } from './weapons';
 
 const DEG = Math.PI / 180;
 
@@ -245,7 +245,7 @@ export function stepPractice(world: World, st: PracticeState, input: PracticeInp
   st.time += dt;
 
   if (p.alive) {
-    events.push(...stepPlayer(world, p, input, dt));
+    events.push(...stepPlayer(world, p, input, dt, moveSpeedOf(st.loadout)));
   }
   const actions = p.alive ? stepWeapons(st.loadout, p, input, dt) : [];
   const ex = p.x;

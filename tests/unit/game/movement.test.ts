@@ -233,3 +233,29 @@ describe('결정성', () => {
     expect(sim()).toEqual(sim());
   });
 });
+
+describe('든 무기에 따른 이동 속도(F1-15, v0.10.3)', () => {
+  it('칼만 원래 달리기 속도, 무거운 총일수록 느리다', async () => {
+    const { MOVE_SPEED } = await import('../../../src/data/weapons');
+    expect(MOVE_SPEED.knife).toBe(1);
+    expect(MOVE_SPEED.spark).toBeLessThan(1);
+    expect(MOVE_SPEED.buzz).toBeLessThan(MOVE_SPEED.spark);
+    expect(MOVE_SPEED.lancer).toBeLessThan(MOVE_SPEED.buzz);
+    expect(MOVE_SPEED.longshot).toBeLessThan(MOVE_SPEED.lancer);
+    for (const v of Object.values(MOVE_SPEED)) expect(v).toBeGreaterThan(0.8);
+  });
+
+  it('stepPlayer는 배율만큼 느리게 달리고, 걸음 모양은 그대로 달리기다', async () => {
+    const { createPlayer, emptyInput, stepPlayer } = await import('../../../src/game/player');
+    const { MOVEMENT } = await import('../../../src/data/movement');
+    const world = { boxes: [{ min: [-50, -1, -50] as const, max: [50, 0, 50] as const }], ladders: [] };
+    const top = (mul: number) => {
+      const p = createPlayer({ pos: [0, 0, 0], yaw: 0 });
+      for (let i = 0; i < 60; i++) stepPlayer(world, p, { ...emptyInput(), moveY: 1 }, 1 / 60, mul);
+      return { v: Math.hypot(p.vx, p.vz), gait: p.gait };
+    };
+    expect(top(1).v).toBeCloseTo(MOVEMENT.runSpeed, 2);
+    expect(top(0.88).v).toBeCloseTo(MOVEMENT.runSpeed * 0.88, 2);
+    expect(top(0.88).gait).toBe('run');
+  });
+});

@@ -1,5 +1,5 @@
 /** 무기 상태와 발사·재장전·교체·스코프. 판정(광선)은 practice/경기 쪽에서 한다. */
-import { GAIT_SPREAD, SHOOTING, WEAPONS, recoilOffset, type SpreadGait, type WeaponDef, type WeaponId, type WeaponSlot } from '../data/weapons';
+import { GAIT_SPREAD, MOVE_SPEED, SHOOTING, WEAPONS, recoilOffset, type SpreadGait, type WeaponDef, type WeaponId, type WeaponSlot } from '../data/weapons';
 import { THROW, THROWABLE_COUNT, type ThrowableId } from '../data/throwables';
 import type { PlayerState } from './player';
 
@@ -80,6 +80,11 @@ export function createLoadout(primary: WeaponId | null, secondary: WeaponId, inf
     throwReady: false,
     infiniteThrowables,
   };
+}
+
+/** 지금 든 무기의 이동 속도 배율(§F-1 F1-15) */
+export function moveSpeedOf(l: Loadout): number {
+  return MOVE_SPEED[currentWeapon(l).id] ?? 1;
 }
 
 export function currentWeapon(l: Loadout): WeaponState {

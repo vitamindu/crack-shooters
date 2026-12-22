@@ -294,12 +294,12 @@ describe('무기 순서(§E-2 E2-10): 종류별, 그 안은 값싼 것부터', (
 });
 
 describe('0.9.0 맞히기 쉽게', () => {
-  it('판정만 몸·다리 4cm, 머리 2cm 넓다(모델 크기는 그대로)', async () => {
+  it('판정만 몸·다리 4cm, 머리 4cm 넓다(v0.10.3: 2 → 4cm)(모델 크기는 그대로)', async () => {
     const { HITBOX, HIT_SHAPE } = await import('../../../src/data/hitbox');
     expect(HIT_SHAPE.body.max[0] - HITBOX.body.max[0]).toBeCloseTo(0.04, 6);
     expect(HITBOX.body.min[2] - HIT_SHAPE.body.min[2]).toBeCloseTo(0.04, 6);
     expect(HIT_SHAPE.leg.max[1]).toBe(HITBOX.leg.max[1]);
-    expect(HIT_SHAPE.head.radius - HITBOX.head.radius).toBeCloseTo(0.02, 6);
+    expect(HIT_SHAPE.head.radius - HITBOX.head.radius).toBeCloseTo(0.04, 6);
   });
 
   it('재장전이 예전보다 30% 짧다(랜서 2.5 → 1.75초)', () => {

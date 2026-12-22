@@ -131,7 +131,8 @@ export function damagePlayer(s: PlayerState, damage: number, cause: DeathCause):
 }
 
 /** 한 틱 진행. 상태를 직접 바꾸고 이벤트를 돌려준다. */
-export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt: number): PlayerEvent[] {
+/** speedMul: 든 무기에 따른 이동 속도 배율(칼 1, 무거운 총일수록 작다, §F-1 F1-15) */
+export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt: number, speedMul = 1): PlayerEvent[] {
   const events: PlayerEvent[] = [];
   if (!s.alive) return events;
 
@@ -170,8 +171,9 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
 
   const wasGrounded = s.grounded;
   let speed = 0;
+  const running = moving && !s.crouched && mag > MOVEMENT.walkThreshold;
   if (moving) {
-    speed = s.crouched ? MOVEMENT.crouchSpeed : mag > MOVEMENT.walkThreshold ? MOVEMENT.runSpeed : MOVEMENT.walkSpeed;
+    speed = (s.crouched ? MOVEMENT.crouchSpeed : running ? MOVEMENT.runSpeed : MOVEMENT.walkSpeed) * speedMul;
   }
 
   if (s.onLadder && ladder) {
@@ -283,6 +285,6 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
     s.peakY = s.y;
   }
 
-  s.gait = !moving || (!s.grounded && !s.onLadder) ? 'idle' : s.crouched ? 'crouch' : speed === MOVEMENT.runSpeed ? 'run' : 'walk';
+  s.gait = !moving || (!s.grounded && !s.onLadder) ? 'idle' : s.crouched ? 'crouch' : running ? 'run' : 'walk';
   return events;
 }

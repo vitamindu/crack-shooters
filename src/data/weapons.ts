@@ -212,3 +212,16 @@ export function damageAt(def: WeaponDef, distance: number, zone: HitZone): numbe
   const zoneMul = def.cls === 'knife' ? 1 : ZONE_MULTIPLIER[zone];
   return Math.round(def.damage * zoneMul * Math.pow(def.rangeMul, distance / 10));
 }
+
+/**
+ * 든 무기에 따른 이동 속도 배율(§F-1 F1-15, v0.10.3 사용자 요청). 칼만 원래 속도(달리기 5.5m/s),
+ * 큰 총일수록 조금씩 느리다. 걷기·앉아 걷기도 같은 비율
+ */
+export const MOVE_SPEED: Readonly<Record<WeaponId, number>> = {
+  knife: 1,
+  spark: 0.95, scatter: 0.95, hornet: 0.95, hammer: 0.95,
+  buzz: 0.93, blitz: 0.93,
+  breacher: 0.9,
+  lancer: 0.88, viper: 0.88, falcon: 0.88,
+  longshot: 0.83,
+};

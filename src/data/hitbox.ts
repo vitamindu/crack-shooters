@@ -6,7 +6,7 @@ export const HITBOX = {
 } as const;
 
 /** 맞히기 쉽게 판정만 넓히는 여유(m). 몸·다리는 좌우·앞뒤로, 머리는 반지름에 더한다. 모델 크기는 HITBOX 그대로 */
-export const HIT_PAD = { side: 0.04, head: 0.02 } as const;
+export const HIT_PAD = { side: 0.04, head: 0.04 } as const;
 
 type Box = { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] };
 const pad = (b: Box): Box => ({

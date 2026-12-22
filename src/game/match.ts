@@ -22,7 +22,7 @@ import { dirFromAngles } from './ray';
 import { createRng, type Rng } from './rng';
 import { matchWinner, otherSide, sideFor, type Score, type Team } from './score';
 import { explosionDamage, flashDuration, grenadeDamage, launch } from './throwables';
-import { createLoadout, stepWeapons, takeWeapon, type Loadout, type WeaponAction, type WeaponState } from './weapons';
+import { createLoadout, moveSpeedOf, stepWeapons, takeWeapon, type Loadout, type WeaponAction, type WeaponState } from './weapons';
 import { botBuy, buy, createWallet, earn, lossReward, sell, teamPlan, type Wallet } from './economy';
 import { addDrop, aheadPos, floorBelow, stepDrops, type Drop, type DropEvent } from './drops';
 import { addFighter, clearLives, emptyBook, noteDamage, noteDeath, noteDefuse, notePlant, type StatsBook } from './stats';
@@ -752,7 +752,7 @@ export function stepMatch(
   const acted: { f: Fighter; actions: WeaponAction[] }[] = [];
   for (const [f, inp] of inputs) {
     const w = st.mode === 'bomb' && st.phase === 'buy' ? worlds.buy[sideOfTeam(st, f.team)] : worlds.world;
-    const pe = stepPlayer(w, f.p, inp, dt);
+    const pe = stepPlayer(w, f.p, inp, dt, moveSpeedOf(f.loadout));
     for (const e of pe) {
       if (e.type === 'death') f.killedBy = { by: null, weapon: e.cause, head: false };
     }
