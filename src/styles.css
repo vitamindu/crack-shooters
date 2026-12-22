@@ -323,6 +323,7 @@ html, body {
   text-shadow: 0 1px 4px rgb(0 0 0 / 90%);
 }
 .dmg-num.head { color: #ffd23f; font-size: 34px; }
+.dmg-num.immune { color: #7fd8ff; font-size: 28px; margin-left: -50px; width: 100px; }
 
 .scope-overlay {
   position: fixed;

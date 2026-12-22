@@ -755,8 +755,8 @@ function handle(e: MatchEvent): void {
       }
       if (m) botsView.flashHit(e.targetId);
       else dummiesView.flashHit(e.targetId);
-      // 피격 입자·움찔(§H1-1): 내 눈에서 맞은 자리 쪽으로
-      if (e.source !== 'grenade') {
+      // 피격 입자·움찔(§H1-1): 내 눈에서 맞은 자리 쪽으로(무적이라 피해 0이면 피도 없다)
+      if (e.source !== 'grenade' && e.damage > 0) {
         const dx = e.point[0] - view.camera.position.x;
         const dz = e.point[2] - view.camera.position.z;
         const len = Math.hypot(dx, dz) || 1;

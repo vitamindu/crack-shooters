@@ -40,10 +40,18 @@ test('발사 버튼으로 허수아비를 쏘면 피해·명중 표시·탄약�
   await aimAtFirstDummy(page);
   await expect(page.locator('.ammo-main')).toHaveText('30');
 
+  // 피해 숫자는 0.9초만 떠 있고 랜서는 3발이면 쓰러뜨리므로(v0.10.7), 뜨는 순간을 기록해 둔다
+  await page.evaluate(() => {
+    const w = window as unknown as { __dmgSeen: number };
+    w.__dmgSeen = 0;
+    new MutationObserver((ms) => {
+      for (const m of ms) for (const n of m.addedNodes) if (n instanceof HTMLElement && n.classList.contains('dmg-num')) w.__dmgSeen++;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
   await touch(cdp, 'touchStart', [{ x: 1110, y: 500, id: 1 }]);
   await expect.poll(() => page.evaluate(() => window.__cs!.state().dummies[0]!.health), { timeout: 5000 }).toBeLessThan(100);
   await touch(cdp, 'touchEnd', []);
-  await expect(page.locator('.dmg-num').first()).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __dmgSeen: number }).__dmgSeen)).toBeGreaterThan(0);
   const ammo = Number(await page.locator('.ammo-main').textContent());
   expect(ammo).toBeLessThan(30);
   await page.screenshot({ path: 'test-results/shooting-1280x800.png' });

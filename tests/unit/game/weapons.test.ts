@@ -51,6 +51,9 @@ describe('피해 공식 (E1-2)', () => {
   });
   it('롱샷은 몸 한 방(방어구 없음)', () => {
     expect(damageAt(WEAPONS.longshot, 30, 'body')).toBeGreaterThanOrEqual(100);
+    // v0.10.7: 저격총(롱샷·팔콘)은 거리 감쇠 없음
+    expect(damageAt(WEAPONS.longshot, 80, 'body')).toBe(damageAt(WEAPONS.longshot, 0, 'body'));
+    expect(damageAt(WEAPONS.falcon, 80, 'head')).toBe(damageAt(WEAPONS.falcon, 0, 'head'));
   });
 });
 

@@ -302,7 +302,7 @@ export function fighterName(st: MatchState, id: number): string {
   return st.bots.find((b) => b.id === id)?.name ?? '?';
 }
 
-/** 데스매치에서 태어날 때: 방어구 50. 부활이면 첫 공격 전까지 무적(경기 시작은 스폰끼리 멀어서 무적 없음) */
+/** 데스매치에서 태어날 때: 방어구 50. 부활이면 3초 무적(v0.10.7: 공격해도 안 풀림)(경기 시작은 스폰끼리 멀어서 무적 없음) */
 function tdmSpawn(p: PlayerState, respawn: boolean): void {
   p.armor = TDM.armor;
   if (respawn) p.invulnerable = TDM.invulnerable;
@@ -760,7 +760,6 @@ export function stepMatch(
     if (f.p.alive) {
       const actions = stepWeapons(f.loadout, f.p, inp, dt);
       // 먼저 공격하면 태어난 무적이 풀린다
-      if (actions.some((a) => a.type === 'fire' || a.type === 'melee' || a.type === 'throwRelease')) f.p.invulnerable = 0;
       acted.push({ f, actions });
     }
   }
@@ -795,8 +794,10 @@ export function stepMatch(
         }
         for (const h of hits) {
           const victim = foes[bodies.indexOf(h.body)]!;
+          // 무적인 적에게는 피해 0(화면에 '무효!', v0.10.7)
+          const immune = victim.p.invulnerable > 0;
           hurt(victim, h.damage, 'shot', f, a.weapon, h.zone === 'head', out, st.stats);
-          if (person) out.push({ type: 'hit', targetId: victim.id, zone: h.zone, damage: h.damage, killed: !victim.p.alive, penetrated: h.penetrated, point: h.point, source: a.weapon, by: f.id });
+          if (person) out.push({ type: 'hit', targetId: victim.id, zone: h.zone, damage: immune ? 0 : h.damage, killed: !victim.p.alive, penetrated: h.penetrated, point: h.point, source: a.weapon, by: f.id });
         }
         // 총소리: 상대 팀 봇이 듣는다
         for (const b of st.bots) {
@@ -809,8 +810,9 @@ export function stepMatch(
         if (m) {
           const victim = foes[bodies.indexOf(m.body)]!;
           const damage = damageAt(def, m.t, m.zone);
+          const immune = victim.p.invulnerable > 0;
           hurt(victim, damage, 'shot', f, a.weapon, m.zone === 'head', out, st.stats);
-          if (person) out.push({ type: 'hit', targetId: victim.id, zone: m.zone, damage, killed: !victim.p.alive, penetrated: false, point: m.point, source: a.weapon, by: f.id });
+          if (person) out.push({ type: 'hit', targetId: victim.id, zone: m.zone, damage: immune ? 0 : damage, killed: !victim.p.alive, penetrated: false, point: m.point, source: a.weapon, by: f.id });
         }
       } else if (a.type === 'throwRelease') {
         const id = st.nextId++;
@@ -835,9 +837,10 @@ export function stepMatch(
         const cy = f.p.y + HITBOX.body.min[1];
         const dmg = grenadeDamage(worlds.world.boxes, pr.x, pr.y, pr.z, f.p.x, cy, f.p.z);
         if (dmg <= 0) continue;
+        const immune = f.p.invulnerable > 0;
         hurt(f, dmg, 'grenade', owner && owner !== f ? owner : null, 'grenade', false, out, st.stats);
         if (owner && owner !== f && (owner.id === PLAYER_ID || (owner as Bot).remote)) {
-          out.push({ type: 'hit', targetId: f.id, zone: 'body', damage: dmg, killed: !f.p.alive, penetrated: false, point: [f.p.x, cy, f.p.z], source: 'grenade', by: owner.id });
+          out.push({ type: 'hit', targetId: f.id, zone: 'body', damage: immune ? 0 : dmg, killed: !f.p.alive, penetrated: false, point: [f.p.x, cy, f.p.z], source: 'grenade', by: owner.id });
         }
       }
     },

@@ -178,7 +178,8 @@ export class Hud {
 
   /** 설계 좌표에 피해 숫자 */
   damageNumber(x: number, y: number, damage: number, head: boolean): void {
-    const el = div(this.numLayer, head ? 'dmg-num head' : 'dmg-num', String(damage));
+    // 피해 0 = 무적인 적을 맞힘(v0.10.7): 숫자 대신 하늘색 '무효!'
+    const el = damage <= 0 ? div(this.numLayer, 'dmg-num immune', '무효!') : div(this.numLayer, head ? 'dmg-num head' : 'dmg-num', String(damage));
     this.nums.push({ el, x, y, left: DUMMY.damageNumberTime });
   }
 

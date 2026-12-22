@@ -340,14 +340,14 @@ describe('팀 데스매치 (D2-13)', () => {
     expect(st.bots.every((b) => b.p.armor === TDM.armor)).toBe(true);
   });
 
-  it('부활 무적은 먼저 쏘면 바로 풀린다', () => {
+  it('부활 무적은 쏴도 안 풀린다(v0.10.7)', () => {
     const st = createMatch(MAP, 'tdm', 'attack', 1, STILL);
     damagePlayer(st.player, 1000, 'fall');
     run(st, 0.05);
     run(st, TDM.respawnDelay);
     expect(st.player.invulnerable).toBeGreaterThan(2.5);
     run(st, 0.05, { fire: true });
-    expect(st.player.invulnerable).toBe(0);
+    expect(st.player.invulnerable).toBeGreaterThan(2.4);
   });
 
   it('킬하면 내 총이 재장전되고 죽은 자리에 힐팩, 다친 사람이 밟으면 체력 가득', () => {

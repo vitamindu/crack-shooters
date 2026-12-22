@@ -298,7 +298,7 @@ export class MatchHud {
     this.timer.classList.toggle('buy', st.phase === 'buy');
     const inv = st.mode === 'tdm' && st.player.alive ? st.player.invulnerable : 0;
     this.shield.classList.toggle('hidden', inv <= 0);
-    if (inv > 0) setText(this.shield, `무적 ${inv.toFixed(1)}초 · 공격하면 풀립니다`);
+    if (inv > 0) setText(this.shield, `무적 ${inv.toFixed(1)}초`);
     if (st.mode === 'tdm') {
       setText(this.timer, clock(st.phaseLeft));
       setText(this.roundLine, `팀 데스매치 · 먼저 ${TDM.killTarget}킬`);

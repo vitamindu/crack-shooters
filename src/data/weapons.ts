@@ -88,7 +88,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     damage: 39, pellets: 1, rpm: 600, magSize: 30, reserve: 90, reloadTime: 1.75, reloadPerShell: false,
     damageSteps: [{ upTo: 15, body: 39, head: 156 }, { upTo: 30, body: 35, head: 140 }, { upTo: Infinity, body: 32, head: 126 }],
     rangeMul: 0.98, range: 200, spread: 0.25, spreadPerShot: 0.08, spreadMax: 1.5,
-    recoil: { pitchPerShot: 0.55, climbShots: 8, yawSway: 1.2, swayPeriod: 10 },
+    // v0.10.7: 반동 20% 줄임(사용자 요청, 0.55 → 0.44, 1.2 → 0.96)
+    recoil: { pitchPerShot: 0.44, climbShots: 8, yawSway: 0.96, swayPeriod: 10 },
     equipTime: 0.6, scopeZoom: [1.25], scopedSpread: 0.18, scopeSize: 0.24, scopeStyle: 'full',
   },
   viper: {
@@ -111,7 +112,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     id: 'longshot', name: '롱샷', slot: 'primary', cls: 'sniper', mode: 'bolt',
     // v0.10.5: 몸 115 → 150(사용자 요청)
     damage: 150, pellets: 1, rpm: 40, magSize: 5, reserve: 20, reloadTime: 2.3, reloadPerShell: false,
-    rangeMul: 0.99, range: 300, spread: 6.0, spreadPerShot: 0, spreadMax: 6.0,
+    // v0.10.7: 저격총은 거리 감쇠 없음(사용자 요청)
+    rangeMul: 1, range: 300, spread: 6.0, spreadPerShot: 0, spreadMax: 6.0,
     recoil: { pitchPerShot: 5.0, climbShots: 1, yawSway: 0, swayPeriod: 1 },
     equipTime: 0.8, scopeZoom: [2.5, 6], scopedSpread: 0.03, scopeSize: 0.97, scopeStyle: 'sniper',
   },
@@ -142,7 +144,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   falcon: {
     id: 'falcon', name: '팔콘', slot: 'primary', cls: 'sniper', mode: 'bolt',
     damage: 85, pellets: 1, rpm: 60, magSize: 5, reserve: 15, reloadTime: 1.8, reloadPerShell: false,
-    rangeMul: 0.98, range: 250, spread: 4.0, spreadPerShot: 0, spreadMax: 4.0,
+    // v0.10.7: 저격총은 거리 감쇠 없음(사용자 요청)
+    rangeMul: 1, range: 250, spread: 4.0, spreadPerShot: 0, spreadMax: 4.0,
     recoil: { pitchPerShot: 3.5, climbShots: 1, yawSway: 0, swayPeriod: 1 },
     equipTime: 0.7, scopeZoom: [2.5], scopedSpread: 0.05, scopeSize: 0.97, scopeStyle: 'sniper',
   },
