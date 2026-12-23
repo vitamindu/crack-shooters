@@ -1,4 +1,5 @@
 /** 플레이어 이동 시뮬레이션(고정 틱). 서버와 클라이언트가 같은 코드를 쓴다. */
+import { CAMERA_FX } from '../data/effects';
 import { MOVEMENT, PLAYER_SHAPE, PLAYER_STATS, fallDamage, jumpSpeed } from '../data/movement';
 import { isFree, moveVertical, slideHorizontal, touchingLadder } from './collision';
 import type { Spawn, World } from './map';
@@ -42,6 +43,12 @@ export interface PlayerState {
   invulnerable: number;
   /** 방어구 수치(§E-2 E2-6). 피해를 먼저 받는다(낙하 피해는 제외) */
   armor: number;
+  /**
+   * 눈높이가 제자리(서기·앉기)에서 벗어나 있는 만큼(m). 자세 전환과 계단에서 부드럽게 0으로 돌아간다.
+   * 화면과 총알이 같은 눈을 쓰게 여기(엔진)에 둔다: 화면만 늦게 따라가면 조준선보다 총알이 위로 나간다(v1.0.4)
+   */
+  eyeCrouch: number;
+  eyeStep: number;
 }
 
 export type Gait = 'idle' | 'walk' | 'run' | 'crouch';
@@ -68,6 +75,7 @@ export function createPlayer(spawn: Spawn): PlayerState {
     crouched: false, grounded: true, onLadder: false, ladderLock: 0,
     peakY: spawn.pos[1],
     health: PLAYER_STATS.maxHealth, alive: true, gait: 'idle', invulnerable: 0, armor: 0,
+    eyeCrouch: 0, eyeStep: 0,
   };
 }
 
@@ -75,8 +83,15 @@ export function playerHeight(s: PlayerState): number {
   return s.crouched ? PLAYER_SHAPE.crouchHeight : PLAYER_SHAPE.standHeight;
 }
 
+/** 지금 눈높이(발 기준). 카메라·총알·투척이 모두 이 값을 쓴다 */
 export function eyeHeight(s: PlayerState): number {
-  return s.crouched ? PLAYER_SHAPE.crouchEyeHeight : PLAYER_SHAPE.standEyeHeight;
+  return (s.crouched ? PLAYER_SHAPE.crouchEyeHeight : PLAYER_SHAPE.standEyeHeight) + s.eyeCrouch + s.eyeStep;
+}
+
+/** 계단으로 발 높이가 dy만큼 순간 바뀌었다: 눈은 그 자리에서 부드럽게 따라간다 */
+function stepEye(s: PlayerState, dy: number): void {
+  const max = CAMERA_FX.stepMaxOffset;
+  s.eyeStep = Math.max(-max, Math.min(max, s.eyeStep - dy));
 }
 
 const PITCH_LIMIT = (MOVEMENT.pitchLimitDeg * Math.PI) / 180;
@@ -142,7 +157,12 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
   if (s.ladderLock > 0) s.ladderLock = Math.max(0, s.ladderLock - dt);
   if (s.invulnerable > 0) s.invulnerable = Math.max(0, s.invulnerable - dt);
 
+  // 자세나 발 높이가 순간 바뀌어도 눈은 그 자리에서 출발해 부드럽게 따라간다
+  const eyeY = s.y + eyeHeight(s);
   updateCrouch(world, s, input.crouch);
+  s.eyeCrouch += eyeY - (s.y + eyeHeight(s));
+  s.eyeCrouch *= Math.exp(-dt / CAMERA_FX.crouchSmoothTime);
+  s.eyeStep *= Math.exp(-dt / CAMERA_FX.stepSmoothTime);
   const h = playerHeight(s);
 
   // 조이스틱 → 월드 방향
@@ -241,6 +261,7 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
         nz = sz;
         ny = down.y;
         events.push({ type: 'step', dy: ny - s.y });
+        stepEye(s, ny - s.y);
       }
     }
     s.x = nx;
@@ -255,7 +276,10 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
   if (!s.onLadder && s.vy <= 0) {
     const probe = moveVertical(world.boxes, s.x, s.y, s.z, r, h, wasGrounded ? -MOVEMENT.stepHeight : -1e-4);
     if (probe.hitFloor) {
-      if (wasGrounded && probe.y < s.y - 1e-4) events.push({ type: 'step', dy: probe.y - s.y });
+      if (wasGrounded && probe.y < s.y - 1e-4) {
+        events.push({ type: 'step', dy: probe.y - s.y });
+        stepEye(s, probe.y - s.y);
+      }
       s.y = probe.y;
       s.grounded = true;
       s.vy = 0;

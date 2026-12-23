@@ -13,7 +13,7 @@ import { ReloadCues } from './audio/reload-cues';
 import { SoundEngine } from './audio/sound';
 import { GAME_TITLE, GAME_VERSION } from './config';
 import { VIEW } from './data/controls';
-import { CAMERA_FX, DAMAGE_FX, RECOIL_FX, damageFlashOpacity } from './data/effects';
+import { DAMAGE_FX, RECOIL_FX, damageFlashOpacity } from './data/effects';
 import { BOMB_MODE, TDM } from './data/match';
 import { TEST_BOX_MAP } from './data/maps/test-box';
 import { TWINROOF_MAP } from './data/maps/twinroof';
@@ -40,7 +40,6 @@ import { BotsView, type BotPose } from './render/bots-view';
 import { DummiesView } from './render/dummies-view';
 import { WorldEffects } from './render/effects';
 import { createGameView, type CameraPose } from './render/scene';
-import { StepSmoother } from './render/step-smoother';
 import { equippedSkinFor, loadEquippedSkins, saveEquippedSkins } from './data/skins';
 import { resolveViewModelPose, ViewModel } from './render/viewmodel';
 import { ArmoryScreen } from './ui/armory-screen';
@@ -359,16 +358,15 @@ exitBtn.addEventListener('pointerup', (e) => {
 });
 hudRoot.appendChild(exitBtn);
 
-let prev = { x: st.player.x, y: st.player.y, z: st.player.z };
+/** 직전 틱의 눈 위치(화면 보간용) */
+let prev = { x: st.player.x, y: st.player.y + eyeHeight(st.player), z: st.player.z };
 let prevDummies = st.dummies.map((d) => ({ x: d.x, z: d.z }));
 let deadFor = 0;
-let shownEye = eyeHeight(st.player);
 let shownFov: number = VIEW.fovY;
 let shownKickPitch = 0;
 let shownKickYaw = 0;
 /** 폭파 모드 관전 시점 전환(0 → 1) */
 let spectate = 0;
-const stepSmoother = new StepSmoother();
 let damageFlash = 0;
 /** 이번 프레임에 맞았다: 긴 프레임이어도 첫 화면은 온전한 밝기로 보여 준다 */
 let damageFresh = false;
@@ -447,7 +445,7 @@ function finishEnding(): void {
 /** 플레이어가 새로 놓였을 때(부활·라운드 시작) 카메라 관련 상태를 맞춘다 */
 function resetView(full: boolean): void {
   const p = st.player;
-  prev = { x: p.x, y: p.y, z: p.z };
+  prev = { x: p.x, y: p.y + eyeHeight(p), z: p.z };
   prevDummies = st.dummies.map((d) => ({ x: d.x, z: d.z }));
   if (full) {
     controls.reset();
@@ -458,12 +456,10 @@ function resetView(full: boolean): void {
   const m = match();
   const face = m && p.alive ? spawnYawAt(map, m.mode, p.x, p.z) : null;
   controls.setView(face ?? p.yaw, p.pitch);
-  shownEye = eyeHeight(p);
   shownFov = VIEW.fovY;
   shownKickPitch = 0;
   shownKickYaw = 0;
   spectate = 0;
-  stepSmoother.reset();
   damageFlash = 0;
   healFx.clear();
   shakeLeft = 0;
@@ -697,7 +693,7 @@ function sideHint(m: MatchState): string {
 function tick(dt: number): void {
   if (paused) return;
   const p = st.player;
-  prev = { x: p.x, y: p.y, z: p.z };
+  prev = { x: p.x, y: p.y + eyeHeight(p), z: p.z };
   prevDummies = st.dummies.map((d) => ({ x: d.x, z: d.z }));
   snapBots();
   const mm = match();
@@ -741,12 +737,7 @@ function tick(dt: number): void {
       : stepPractice(world, st, inp, dt);
   }
   for (const e of events) {
-    if (e.type === 'step') {
-      // 보간 기준점도 같은 높이로 옮겨서, 계단 한 칸이 보간으로 튀지 않게 한다
-      prev.y += e.dy;
-      stepSmoother.onStep(e.dy);
-      continue;
-    }
+    if (e.type === 'step') continue; // 눈높이는 엔진(player.ts eyeStep)이 부드럽게 옮긴다
     if (e.type === 'roundStart' || e.type === 'respawn') resetView(false);
     if (e.type === 'botRespawn') {
       const b = m?.bots.find((x) => x.id === e.id);
@@ -865,7 +856,7 @@ function handle(e: MatchEvent): void {
       }
       tmpV.set(e.point[0], e.point[1] + 0.25, e.point[2]).project(view.camera);
       if (tmpV.z < 1) {
-        const [x, y] = Hud.toDesign(((tmpV.x + 1) / 2) * window.innerWidth, ((1 - tmpV.y) / 2) * window.innerHeight, fit);
+        const [x, y] = Hud.toDesign(((tmpV.x + 1) / 2) * canvas.clientWidth, ((1 - tmpV.y) / 2) * canvas.clientHeight, fit);
         hud.damageNumber(x, y, e.damage, head);
       }
       break;
@@ -1049,14 +1040,17 @@ function handle(e: MatchEvent): void {
 }
 
 function onResize(): void {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
+  // 창 크기가 아니라 실제 캔버스 크기를 쓴다: 둘이 다르면 HUD 조준선만 3D 화면 가운데에서 벗어난다(줌 조준점은 화면 가운데 고정이라 맞다)
+  const w = canvas.clientWidth || window.innerWidth;
+  const h = canvas.clientHeight || window.innerHeight;
   view.resize(w, h);
   fit = applyDesignFit(hudRoot, w, h);
   applyDesignFit(settingsScreen.root, w, h);
   applyDesignFit(buttonEditor.root, w, h);
 }
 window.addEventListener('resize', onResize);
+// 전체화면·내비게이션 바처럼 resize 알림이 늦거나 빠져도 캔버스가 바뀌면 바로 다시 맞춘다
+new ResizeObserver(onResize).observe(canvas);
 onResize();
 
 const STEP = 1 / SIM.tickRate;
@@ -1154,8 +1148,6 @@ function frame(now: number): void {
   const def = WEAPONS[w.id];
   const m = match();
 
-  shownEye += (eyeHeight(p) - shownEye) * (1 - Math.exp(-simElapsed / CAMERA_FX.crouchSmoothTime));
-  stepSmoother.update(simElapsed);
   const kr = 1 - Math.exp(-simElapsed / RECOIL_FX.smoothTime);
   shownKickPitch += (w.kickPitch - shownKickPitch) * kr;
   shownKickYaw += (w.kickYaw - shownKickYaw) * kr;
@@ -1208,7 +1200,7 @@ function frame(now: number): void {
     ? { x: allyPose.x, y: allyPose.y + eyeHeight(ally.p), z: allyPose.z, yaw: ally.p.yaw, pitch: ally.p.pitch }
     : {
       x: prev.x + (p.x - prev.x) * a + cx + Math.sin(yaw) * 2.5 * lift,
-      y: prev.y + (p.y - prev.y) * a + cy + shownEye + stepSmoother.offset + 4 * lift,
+      y: prev.y + (p.y + eyeHeight(p) - prev.y) * a + cy + 4 * lift,
       z: prev.z + (p.z - prev.z) * a + cz + Math.cos(yaw) * 2.5 * lift,
       yaw: yaw + shownKickYaw,
       pitch: pitch + shownKickPitch,
@@ -1275,7 +1267,7 @@ function frame(now: number): void {
     weapon: vmPose.weapon, reloading: p.alive && vmPose.reloading, progress: vmPose.reloadProgress ?? 0,
     empty: vmPose.reloadEmpty ?? false, perShell: vmPose.reloadPerShell ?? false, tap: vmPose.skin === 'prime',
   })) sound.foley(cue, vmPose.weapon, 0, vmPose.skin === 'prime' ? 'prime' : 'default');
-  viewModel.update(vmPose, view.camera, window.innerWidth / Math.max(1, window.innerHeight), simElapsed);
+  viewModel.update(vmPose, view.camera, view.camera.aspect, simElapsed);
   if (needWarm) {
     needWarm = false;
     viewModel.prepareAll(equippedSkins);
@@ -1412,6 +1404,8 @@ declare global {
       showKill: (kills: number, head?: boolean) => void;
       /** 화면 카메라의 옆 기울기(사망 연출 확인용) */
       cameraRoll: () => number;
+      /** 화면 카메라의 높이(총알이 나가는 눈높이와 같은지 확인용) */
+      cameraY: () => number;
       /** 렌더러 통계(셰이더 수·그리기 호출) */
       gpu: () => { programs: number; geometries: number; textures: number; calls: number; triangles: number; names: string[] };
       /** 에이스 배너 및 킬로그 확인용 */
@@ -1444,6 +1438,7 @@ window.__cs = {
   },
   emit: (e) => void queued.push(e),
   cameraRoll: () => view.camera.rotation.z,
+  cameraY: () => view.camera.position.y,
   gpu: () => {
     const i = view.renderer.info;
     // 월드 한 번 그리기의 그리기 호출·삼각형(1인칭 총·스코프는 따로 그려서 섞이지 않게 다시 센다)

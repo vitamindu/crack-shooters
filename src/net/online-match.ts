@@ -228,7 +228,7 @@ export class NetMatch {
     st.time = s.time;
 
     // 내 상태: 서버 값 + 아직 처리 안 된 입력 다시 돌리기
-    const before = { x: st.player.x, y: st.player.y, z: st.player.z, alive: st.player.alive };
+    const before = { x: st.player.x, y: st.player.y + eyeHeight(st.player), z: st.player.z, alive: st.player.alive };
     st.player = clone(s.me.p);
     st.loadout = clone(s.me.l);
     st.flashLeft = s.me.flashLeft;
@@ -242,7 +242,7 @@ export class NetMatch {
     // 서버가 고친 만큼은 화면에서 천천히 녹인다(작은 어긋남에 시점이 툭 튀지 않게)
     const p = st.player;
     const dx = before.x - p.x;
-    const dy = before.y - p.y;
+    const dy = before.y - (p.y + eyeHeight(p));
     const dz = before.z - p.z;
     if (before.alive && p.alive && Math.hypot(dx, dy, dz) < CORRECTION.snap) {
       this.corr.x += dx;
