@@ -169,12 +169,13 @@ export class Hud {
     this.panel.classList.add('hidden');
   }
 
-  setWeapon(id: WeaponId, mag: number, reserve: number, reloading: boolean): void {
+  /** mag가 null이면 남은 탄을 모르는 총(온라인 관전) */
+  setWeapon(id: WeaponId, mag: number | null, reserve: number, reloading: boolean): void {
     const def = WEAPONS[id];
-    const melee = def.cls === 'knife';
-    setText(this.ammoMain, melee ? '-' : String(mag));
-    setText(this.ammoReserve, melee ? '' : `/ ${reserve}`);
-    this.ammoMain.classList.toggle('low', !melee && mag <= Math.ceil(def.magSize * 0.25));
+    const none = def.cls === 'knife' || mag === null;
+    setText(this.ammoMain, none ? '-' : String(mag));
+    setText(this.ammoReserve, none ? '' : `/ ${reserve}`);
+    this.ammoMain.classList.toggle('low', !none && mag <= Math.ceil(def.magSize * 0.25));
     setText(this.weaponName, def.name);
     this.reloadLabel.classList.toggle('hidden', !reloading);
   }

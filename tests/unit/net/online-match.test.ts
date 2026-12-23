@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MatchRoom } from '../../../server/src/room';
 import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
 import { matchWorlds } from '../../../src/game/match';
+import { currentWeapon, giveWeapon } from '../../../src/game/weapons';
 import { CORRECTION, NetMatch } from '../../../src/net/online-match';
 import type { MatchStartInfo, NetInput, ServerMsg, Snapshot } from '../../../src/net/protocol';
 
@@ -55,6 +56,29 @@ describe('NetMatch', () => {
     }
     expect(foe().p.alive).toBe(true);
     expect(stoodAtCorpse).toBe(0);
+  });
+
+  it('상대·아군이 총을 바꾸면 꺼내는 시간이 지나 새 총이 화면에 나온다(관전 총 어긋남)', () => {
+    const { r, net, lastSnap } = setup();
+    const real = r.st.bots.find((b) => b.team === 'them')!;
+    const shown = net.st.bots.find((b) => b.team === 'them')!;
+    let t = 0;
+    const go = (n: number): void => {
+      for (let i = 0; i < n; i++) {
+        r.step();
+        t += 1 / 60;
+        if (i % 2 === 1) net.applySnap(lastSnap(), t);
+        net.interpolate(t);
+      }
+    };
+    go(20);
+    for (const id of ['longshot', 'hammer', 'viper'] as const) {
+      giveWeapon(real.loadout, id);
+      go(75);
+      expect(currentWeapon(shown.loadout).id).toBe(id);
+      // equipLeft가 남아 있으면 1인칭 화면은 이전 총을 계속 보여 준다(viewmodel.ts lowering)
+      expect(shown.loadout.equipLeft).toBe(0);
+    }
   });
 
   it('서버가 내 위치를 조금 고치면 화면 보정 값으로 받아 천천히 0으로 녹인다', () => {

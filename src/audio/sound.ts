@@ -14,6 +14,9 @@ type Pos = readonly [number, number, number];
 
 type Points = readonly (readonly [number, number])[];
 
+/** 설치·해체 소리가 줄지 않고 들리는 거리(m). 발소리·총 만지는 소리(2m)보다 멀리 들려야 막으러 갈 수 있다 */
+const BOMB_REACH = 7;
+
 /** 처치음·에이스음 한 벌. 틀(타격 → 금속 잡음 → 베이스)은 같고 음색만 다르다 */
 interface KillTheme {
   /** 1~5킬 베이스 음과 에이스 마지막 음(Hz) */
@@ -188,14 +191,14 @@ export class SoundEngine {
    * pos가 없으면 내 소리(위치 없음). 위치 소리는 life초 뒤 패너를 떼어 낸다
    * (떼지 않으면 교전 중 초당 수십 개씩 쌓여 오디오 처리가 점점 무거워진다).
    */
-  private out(pos: Pos | null, life = 0.5): AudioNode | null {
+  private out(pos: Pos | null, life = 0.5, ref = 2): AudioNode | null {
     const ctx = this.ctx;
     if (!ctx || !this.master) return null;
     if (!pos) return this.master;
     const p = ctx.createPanner();
     p.panningModel = 'equalpower';
     p.distanceModel = 'inverse';
-    p.refDistance = 2;
+    p.refDistance = ref;
     p.rolloffFactor = 1.2;
     p.positionX.value = pos[0];
     p.positionY.value = pos[1];
@@ -647,24 +650,61 @@ export class SoundEngine {
     this.tone(d, this.ctx!.currentTime, 0.09, 0.35, urgent ? 2600 : 2000, urgent ? 2600 : 2000, 'square');
   }
 
-  /** 설치·해체 진행 중 짧은 딸깍 */
-  bombTick(): void {
+  /**
+   * 설치·해체 중 소리(H1-7). 눈 감고도 구분되게 재질을 다르게 한다:
+   * 설치 = 높은 전자 자판 '삑' 이 점점 올라간다 / 해체 = 낮은 쇠 공구 '철컥-지직' 이 점점 내려간다.
+   * pos가 없으면 내가(또는 관전 중인 아군이) 하는 것
+   */
+  bombWork(kind: 'plant' | 'defuse', start: boolean, progress: number, pos: Pos | null): void {
     if (!this.ready) return;
-    this.tone(this.master!, this.ctx!.currentTime, 0.04, 0.12, 1200, 1100, 'square');
+    const d = this.out(pos, 0.8, BOMB_REACH);
+    if (!d) return;
+    const t = this.ctx!.currentTime;
+    if (kind === 'plant') {
+      if (start) {
+        // 가방을 내려놓는 쿵 + 걸쇠
+        this.tone(d, t, 0.16, 0.8, 170, 60, 'sine');
+        this.noiseBurst(d, t, 0.06, 0.7, 'bandpass', 2400, 2);
+      }
+      const f = 1250 * 2 ** (progress * 0.9);
+      this.tone(d, t, 0.11, 0.42, f, f, 'square');
+      this.tone(d, t, 0.11, 0.3, f * 1.5, f * 1.5, 'triangle');
+      this.noiseBurst(d, t, 0.025, 0.5, 'highpass', 3500);
+    } else {
+      if (start) {
+        // 덮개를 뜯는 소리
+        this.noiseBurst(d, t, 0.3, 0.9, 'bandpass', 1300, 1.2);
+        this.tone(d, t, 0.28, 0.5, 700, 230, 'sawtooth');
+      }
+      const f = 430 * 2 ** (-progress * 0.8);
+      for (const [at, g] of [[0, 1], [0.09, 0.8]] as const) {
+        this.noiseBurst(d, t + at, 0.05, 1.1 * g, 'bandpass', 2100, 3);
+        this.tone(d, t + at, 0.1, 0.65 * g, f * 2, f, 'triangle');
+      }
+      // 전선이 튀는 지직
+      this.noiseBurst(d, t + 0.2, 0.14, 0.55, 'highpass', 4200);
+    }
   }
 
   planted(): void {
     if (!this.ready) return;
     const t = this.ctx!.currentTime;
-    this.tone(this.master!, t, 0.18, 0.3, 880, 880, 'square');
-    this.tone(this.master!, t + 0.2, 0.25, 0.3, 660, 660, 'square');
+    // 낮게 잠기는 쿵 위로 경보 두 번
+    this.tone(this.master!, t, 0.35, 0.7, 140, 45, 'sine');
+    for (const at of [0, 0.42]) {
+      this.tone(this.master!, t + at, 0.2, 0.4, 990, 990, 'square');
+      this.tone(this.master!, t + at + 0.2, 0.22, 0.4, 740, 740, 'square');
+    }
   }
 
   defused(): void {
     if (!this.ready) return;
     const t = this.ctx!.currentTime;
-    this.tone(this.master!, t, 0.12, 0.3, 660, 660, 'triangle');
-    this.tone(this.master!, t + 0.14, 0.3, 0.3, 990, 990, 'triangle');
+    // 전선이 끊기는 탁, 전원이 꺼지며 내려가는 소리, 밝은 확인음
+    this.noiseBurst(this.master!, t, 0.05, 1, 'bandpass', 3000, 2);
+    this.tone(this.master!, t + 0.03, 0.4, 0.45, 900, 90, 'sawtooth');
+    this.tone(this.master!, t + 0.4, 0.2, 0.55, 660, 660, 'triangle');
+    this.tone(this.master!, t + 0.55, 0.55, 0.55, 990, 990, 'triangle');
   }
 
   /** 라운드 결과: 이기면 오르는 화음, 지면 내려가는 음 */

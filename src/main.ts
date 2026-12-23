@@ -35,6 +35,7 @@ import { clampPitch, eyeHeight, type DeathCause } from './game/player';
 import { createPractice, respawnPlayer, stepPractice, type PracticeInput, type PracticeState } from './game/practice';
 import { launch, previewPath } from './game/throwables';
 import { currentSpread, currentWeapon, giveWeapon, scopeZoom } from './game/weapons';
+import { BombCues } from './audio/bomb-cues';
 import { BombView } from './render/bomb-view';
 import { BotsView, type BotPose } from './render/bots-view';
 import { DummiesView } from './render/dummies-view';
@@ -386,7 +387,7 @@ function shakeFrom(pos: Vec3, reach: number): void {
 }
 let footDist = 0;
 let queued: MatchEvent[] = [];
-let bombTickLeft = 0;
+const bombCues = new BombCues();
 /** 봇 보간용 지난 틱 위치와 발소리 누적 거리 */
 let prevBots = new Map<number, { x: number; y: number; z: number }>();
 const botSteps = new Map<number, number>();
@@ -1252,6 +1253,13 @@ function frame(now: number): void {
     effects.showTrajectory(null);
   }
   if (bombView.update(m ? m.bomb : null, simElapsed) && m) sound.bombBeep(m.bomb.pos, m.bomb.timer < 10);
+  // 설치·해체 소리: 누가 하든 그 자리에서 난다. 내가(또는 관전 중인 아군이) 하면 바로 앞에서
+  const cue = bombCues.update(m ? m.bomb : null);
+  if (cue && m) {
+    const who = m.bots.find((b) => b.id === cue.by);
+    const mine = cue.by === PLAYER_ID || cue.by === spectatingAllyId || !who;
+    sound.bombWork(cue.kind, cue.start, cue.progress, mine ? null : [who.p.x, who.p.y + 0.5, who.p.z]);
+  }
   bombView.showBarriers(m !== null && m.mode === 'bomb' && m.phase === 'buy');
 
   const scoped = l.scopeLevel > 0;
@@ -1275,7 +1283,9 @@ function frame(now: number): void {
   }
   view.render({ scene: viewModel.scene, camera: viewModel.camera }, zoom && !fullZoom ? { zoom, size: def.scopeSize } : null);
 
-  hud.setWeapon(w.id, w.mag, w.reserve, w.reloading);
+  // 관전 중이면 탄 수도 보고 있는 아군 총의 것(온라인은 남의 탄 수를 받지 않아 '-')
+  const hw = ally ? currentWeapon(ally.loadout) : w;
+  hud.setWeapon(hw.id, ally && net ? null : hw.mag, hw.reserve, hw.reloading);
   hud.setSpread(currentSpread(l, p), fov, p.alive && !scoped && def.cls !== 'knife');
   hud.setScope(zoom ? def.scopeStyle : null, def.scopeSize, equippedSkinFor(equippedSkins, w.id).adsReticle);
   hud.setFlash(Math.min(1, st.flashLeft / 0.7));
@@ -1307,13 +1317,6 @@ function frame(now: number): void {
     if (site && held) matchHud.setProgress(`${site.id} 지점에 설치 중`, m.bomb.plantProgress / BOMB_MODE.plantTime);
     else if (defusable && held) matchHud.setProgress('해체 중', m.bomb.defuseProgress / BOMB_MODE.defuseTime);
     else matchHud.setProgress(null, 0);
-    if ((site || defusable) && held) {
-      bombTickLeft -= elapsed;
-      if (bombTickLeft <= 0) {
-        bombTickLeft = 0.25;
-        sound.bombTick();
-      }
-    }
     hud.setWeaponMenu(canChooseWeapon(m), '무기 선택');
     // 구매 창(폭파 구매 단계), 돈, 버리기·폭탄 버리기·줍기 버튼(§E-2)
     const me = meFighter(m);

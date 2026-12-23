@@ -18,7 +18,7 @@ import { createPlayer, eyeHeight, stepPlayer, type DeathCause } from '../game/pl
 import { resolveFire, type GameEvent } from '../game/practice';
 import { createRng, type Rng } from '../game/rng';
 import { otherSide, type Team } from '../game/score';
-import { createLoadout, createWeapon, giveWeapon, moveSpeedOf, stepWeapons } from '../game/weapons';
+import { createLoadout, createWeapon, currentWeapon, giveWeapon, moveSpeedOf, stepWeapons } from '../game/weapons';
 import { createWallet } from '../game/economy';
 import type { ShopItem } from '../data/economy';
 import { SHOOTING, type WeaponId } from '../data/weapons';
@@ -335,8 +335,12 @@ export class NetMatch {
     }
   }
 
+  private lastInterp: number | null = null;
+
   /** 다른 사람 위치를 보간해서 st.bots에 넣는다(틱마다) */
   interpolate(nowSec: number): void {
+    const passed = this.lastInterp === null ? 0 : Math.max(0, nowSec - this.lastInterp);
+    this.lastInterp = nowSec;
     if (this.offset === null || this.buffer.length === 0) return;
     const rt = nowSec + this.offset - INTERP_DELAY;
     this.viewTime = rt;
@@ -371,15 +375,9 @@ export class NetMatch {
       p.crouched = to.crouched;
       p.grounded = to.grounded;
       p.gait = to.gait;
-      if (to.weapon === 'knife') {
-        b.loadout.current = 'melee';
-      } else if (b.loadout.primary?.id === to.weapon) {
-        b.loadout.current = 'primary';
-      } else if (b.loadout.secondary?.id === to.weapon) {
-        b.loadout.current = 'secondary';
-      } else {
-        giveWeapon(b.loadout, to.weapon);
-      }
+      // 남의 총은 무기 틱을 돌리지 않으므로 꺼내는 시간도 여기서 줄인다(안 줄이면 관전 화면에 이전 총이 계속 남는다)
+      if (currentWeapon(b.loadout).id !== to.weapon) giveWeapon(b.loadout, to.weapon);
+      else b.loadout.equipLeft = Math.max(0, b.loadout.equipLeft - passed);
     }
   }
 }

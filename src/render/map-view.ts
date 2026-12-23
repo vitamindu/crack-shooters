@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Aabb, MapData, MaterialKey } from '../game/map';
+import type { Aabb, BombSite, MapData, MaterialKey } from '../game/map';
+import { siteFloors } from '../game/site-floor';
 import { materialFor, tileSizeFor } from './textures';
 import { buildMapProps } from './map-props';
 
@@ -139,18 +140,38 @@ export function buildMapView(map: MapData): THREE.Group {
     }
   }
 
-  // 폭파 지점 표시: 바닥에 설치 구역 테두리와 큰 글자(판정 구역 데이터로 그린다)
+  // 폭파 지점 표시: 실제로 설치되는 바닥(높은 지대·상자 위 포함)마다 테두리와 큰 글자를 이어서 그린다
   for (const site of map.match?.sites ?? []) {
     const w = site.zone.max[0] - site.zone.min[0];
     const d = site.zone.max[2] - site.zone.min[2];
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({
+    const plane = new THREE.Mesh(siteGeometry(map.boxes, site), new THREE.MeshBasicMaterial({
       map: siteTexture(site.id, w / d), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
     }));
-    plane.rotation.x = -Math.PI / 2;
-    plane.position.set((site.zone.min[0] + site.zone.max[0]) / 2, 0.015, (site.zone.min[2] + site.zone.max[2]) / 2);
+    plane.name = `site:${site.id}`;
     group.add(plane);
   }
   return group;
+}
+
+/** 설치되는 바닥 조각들. 그림은 구역 전체에 한 장으로 펼친다 */
+function siteGeometry(boxes: MapData['boxes'], site: BombSite): THREE.BufferGeometry {
+  const { min, max } = site.zone;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  for (const f of siteFloors(boxes, site)) {
+    const n = pos.length / 3;
+    for (const [x, z] of [[f.x0, f.z0], [f.x0, f.z1], [f.x1, f.z1], [f.x1, f.z0]] as const) {
+      pos.push(x, f.y + 0.015, z);
+      uv.push((x - min[0]) / (max[0] - min[0]), 1 - (z - min[2]) / (max[2] - min[2]));
+    }
+    index.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  return g;
 }
 
 function siteTexture(letter: string, aspect: number): THREE.CanvasTexture {
