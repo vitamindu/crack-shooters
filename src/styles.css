@@ -307,6 +307,7 @@ html, body {
 /* 내가 죽으면(§H1-4): 화면 가장자리부터 검붉게 */
 .death-fx {
   position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  will-change: opacity;
   background: radial-gradient(ellipse at center, rgb(170 0 0 / 30%) 0%, rgb(120 0 0 / 62%) 60%, rgb(40 0 0 / 92%) 100%);
 }
 
@@ -2104,3 +2105,12 @@ html, body {
 #online .md-wname { flex: 1; font-weight: 700; }
 #online .md-wkill { color: #ffd76a; font-weight: 700; }
 #online .md-wdmg { font-size: 14px; opacity: 0.85; }
+
+/*
+ * 교전 중 자주 바뀌는 것은 저마다 따로 칠한다(v1.0.8). 안 그러면 탄 수 하나만 바뀌어도 화면 크기의 HUD 판을 다시 칠해 쏠 때 끊긴다.
+ * 크기가 화면에 맞춰 늘어나는 것은 흐려지지 않게 transform 대신 opacity로 나눈다.
+ */
+.hud-ammo, .hud-health, .hitmark, .killfeed, .touch-btn.btn-fire, .touch-btn.btn-fire2, .slot { will-change: opacity; }
+.cl, .dmg-num, .dmg-dir, .joy-knob { will-change: transform, opacity; }
+.hud-ammo { height: 50px; contain: layout; }
+.dmg-num, .slot { contain: layout; }

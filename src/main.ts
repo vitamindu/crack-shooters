@@ -1312,7 +1312,10 @@ function frame(now: number): void {
     cam.y -= 1.0 * tilt;
     cam.roll = 0.42 * tilt;
   }
-  deathFx.style.opacity = ally || p.alive ? '0' : (Math.min(1, dc * 1.5) * (1 - lift * 0.7)).toFixed(3);
+  const deathTint = ally || p.alive ? 0 : Math.min(1, dc * 1.5) * (1 - lift * 0.7);
+  // 안 보일 때는 아예 숨겨 화면 전체 크기의 막을 합성하지 않는다
+  deathFx.style.visibility = deathTint > 0 ? 'visible' : 'hidden';
+  deathFx.style.opacity = deathTint.toFixed(3);
   if (shakeLeft > 0) {
     shakeLeft = Math.max(0, shakeLeft - simElapsed);
     const s = shakePower * (shakeLeft / SHAKE_TIME) ** 2;

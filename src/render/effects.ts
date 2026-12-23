@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Vec3 } from '../game/map';
 import type { Projectile, Smoke } from '../game/throwables';
 import { GRENADE, SMOKE, THROW } from '../data/throwables';
+import { InstancePool } from './instance-pool';
 import { buildThrowableMesh } from './models/weapons';
 
 const MAX_DECALS = 64;
@@ -130,11 +131,13 @@ function shockTexture(): THREE.CanvasTexture {
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const tmpA = new THREE.Vector3();
 const tmpB = new THREE.Vector3();
+const decal = new THREE.Object3D();
 
 export class WorldEffects {
   readonly group = new THREE.Group();
   private timed: Timed[] = [];
-  private decals: THREE.Mesh[] = [];
+  /** 탄흔: 한 번에 그린다 */
+  private decals: THREE.InstancedMesh;
   private decalNext = 0;
   private projectiles = new Map<number, THREE.Mesh>();
   private smokes = new Map<number, THREE.Group>();
@@ -147,18 +150,18 @@ export class WorldEffects {
   private ballGeo = new THREE.SphereGeometry(1, 16, 12);
   private decalMat = new THREE.MeshBasicMaterial({ color: 0x1b1b1b, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   private smokeMat = new THREE.MeshLambertMaterial({ color: 0xb8bcc0, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: false, emissive: 0x4a4d50 });
-  private tracers: MeshPool;
-  private muzzles: MeshPool;
-  private sparks: MeshPool;
+  private tracers: InstancePool;
+  private muzzles: InstancePool;
+  private sparks: InstancePool;
   private fires: PuffPool;
   private glows: PuffPool;
   private rings: MeshPool;
-  private embers: MeshPool;
+  private embers: InstancePool;
   private soots: PuffPool;
   private ringGeo = new THREE.PlaneGeometry(2, 2);
   private emberGeo = new THREE.BoxGeometry(0.035, 0.035, 0.3);
   private bursts: MeshPool;
-  private blood: MeshPool;
+  private blood: InstancePool;
   private bloodGeo = new THREE.TetrahedronGeometry(0.035, 0);
   /** 셰이더를 미리 만들기 위한 숨은 견본(투척물·연막). 그려지지는 않는다 */
   private samples = new THREE.Group();
@@ -170,21 +173,23 @@ export class WorldEffects {
     this.trajectory.visible = false;
     this.trajectory.frustumCulled = false;
     this.group.add(this.trajectory);
-    this.tracers = new MeshPool(this.group, POOL.tracer, this.tracerGeo, ALLY);
-    this.muzzles = new MeshPool(this.group, POOL.muzzle, this.flashGeo, 0xffffff);
-    this.sparks = new MeshPool(this.group, POOL.spark, this.sparkGeo, 0xffe2a0);
+    this.tracers = new InstancePool(this.group, POOL.tracer, this.tracerGeo, ALLY);
+    this.muzzles = new InstancePool(this.group, POOL.muzzle, this.flashGeo, 0xffffff);
+    this.sparks = new InstancePool(this.group, POOL.spark, this.sparkGeo, 0xffe2a0);
     this.soots = new PuffPool(this.group, POOL.soot, THREE.NormalBlending, 0);
     this.fires = new PuffPool(this.group, POOL.fire, THREE.NormalBlending, 1);
     this.glows = new PuffPool(this.group, POOL.glow, THREE.AdditiveBlending, 1);
     const shock = shockTexture();
     this.rings = new MeshPool(this.group, POOL.ring, this.ringGeo, 0xffdfae, (c) => new THREE.MeshBasicMaterial({ map: shock, color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-    this.embers = new MeshPool(this.group, POOL.ember, this.emberGeo, 0xffb347);
+    this.embers = new InstancePool(this.group, POOL.ember, this.emberGeo, 0xffb347);
     this.bursts = new MeshPool(this.group, POOL.burst, this.ballGeo, 0xffffff);
-    this.blood = new MeshPool(this.group, POOL.blood, this.bloodGeo, 0xc01a1a, (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 1, depthWrite: false }));
+    this.blood = new InstancePool(this.group, POOL.blood, this.bloodGeo, 0xc01a1a, THREE.NormalBlending);
     for (const kind of ['grenade', 'smoke', 'flash'] as const) this.samples.add(buildThrowableMesh(kind, THROW.radius));
     this.samples.add(new THREE.Mesh(this.sparkGeo, this.smokeMat));
-    const d = new THREE.Mesh(this.decalGeo, this.decalMat);
-    this.samples.add(d);
+    this.decals = new THREE.InstancedMesh(this.decalGeo, this.decalMat, MAX_DECALS);
+    this.decals.count = 0;
+    this.decals.frustumCulled = false;
+    this.group.add(this.decals);
     this.samples.visible = false;
     this.group.add(this.samples);
   }
@@ -194,44 +199,39 @@ export class WorldEffects {
     const len = from.distanceTo(end);
     if (len < 0.5) return;
     const m = this.tracers.take();
-    const mat = m.material;
-    mat.color.setHex(colorOverride ?? (enemy ? ENEMY : ALLY));
-    mat.opacity = 0.9;
+    m.color.setHex(colorOverride ?? (enemy ? ENEMY : ALLY));
+    m.opacity = 0.9;
     m.scale.set(1, 1, len);
     m.position.copy(from).add(end).multiplyScalar(0.5);
     m.lookAt(end);
-    this.add(m, TRACER_LIFE, (k) => (mat.opacity = 0.9 * k));
+    this.add(m, TRACER_LIFE, (k) => (m.opacity = 0.9 * k));
   }
 
   /** 봇 총구 화염(팀 색이 섞인 짧은 빛) */
   addMuzzleFlash(pos: Vec3, enemy: boolean): void {
     const m = this.muzzles.take();
-    const mat = m.material;
-    mat.color.setHex(enemy ? 0xffb27a : 0xbfd8ff);
+    m.color.setHex(enemy ? 0xffb27a : 0xbfd8ff);
     m.position.set(pos[0], pos[1], pos[2]);
     m.rotation.set(Math.random() * 3, Math.random() * 3, 0);
     this.add(m, MUZZLE_LIFE, (k) => {
-      mat.opacity = k;
+      m.opacity = k;
       m.scale.setScalar(0.6 + 0.4 * k);
     });
   }
 
   addImpact(point: Vec3, normal: Vec3): void {
     const n = tmpB.set(normal[0], normal[1], normal[2]);
-    let d = this.decals[this.decalNext];
-    if (!d) {
-      d = new THREE.Mesh(this.decalGeo, this.decalMat);
-      this.decals[this.decalNext] = d;
-      this.group.add(d);
-    }
+    decal.position.set(point[0], point[1], point[2]).addScaledVector(n, 0.004);
+    decal.quaternion.setFromUnitVectors(Z_AXIS, n);
+    decal.updateMatrix();
+    this.decals.setMatrixAt(this.decalNext, decal.matrix);
+    this.decals.instanceMatrix.needsUpdate = true;
+    this.decals.count = Math.max(this.decals.count, this.decalNext + 1);
     this.decalNext = (this.decalNext + 1) % MAX_DECALS;
-    d.visible = true;
-    d.position.set(point[0], point[1], point[2]).addScaledVector(n, 0.004);
-    d.quaternion.setFromUnitVectors(Z_AXIS, n);
     const spark = this.sparks.take();
-    spark.position.copy(d.position);
+    spark.position.copy(decal.position);
     this.add(spark, 0.07, (k) => {
-      spark.material.opacity = k;
+      spark.opacity = k;
       spark.scale.setScalar(1 + (1 - k) * 1.5);
     });
   }
@@ -243,7 +243,6 @@ export class WorldEffects {
     const n = head ? 12 : 6;
     for (let i = 0; i < n; i++) {
       const m = this.blood.take();
-      const mat = m.material;
       const sp = 1.2 + Math.random() * 1.8;
       const vx = dirX * sp + (Math.random() - 0.5) * 1.6;
       const vy = 0.3 + Math.random() * 1.1;
@@ -257,14 +256,15 @@ export class WorldEffects {
         const t = BLOOD_LIFE * (1 - k);
         m.position.set(x0 + vx * t, y0 + vy * t - 0.5 * BLOOD_GRAVITY * t * t, z0 + vz * t);
         m.scale.setScalar(s0 * (0.5 + 0.5 * k));
-        mat.opacity = Math.min(1, k * 2);
+        m.opacity = Math.min(1, k * 2);
       });
     }
   }
 
   /** 라운드·모드가 바뀔 때 탄흔을 지운다 */
   clearDecals(): void {
-    for (const d of this.decals) d.visible = false;
+    this.decals.count = 0;
+    this.decalNext = 0;
   }
 
   /**
@@ -330,7 +330,7 @@ export class WorldEffects {
         m.position.set(x + vx * t, Math.max(y - 0.05, y + vy * t - 7 * t * t), z + vz * t);
         m.lookAt(tmpA.set(m.position.x + vx, m.position.y + fall, m.position.z + vz));
         m.scale.setScalar(slow * (0.5 + 0.5 * k));
-        m.material.opacity = Math.min(1, k * 1.8);
+        m.opacity = Math.min(1, k * 1.8);
       });
     }
     // 검은 연기: 불이 꺼진 자리에서 천천히 솟아 흩어진다
@@ -423,6 +423,7 @@ export class WorldEffects {
       else this.timed[w++] = t;
     }
     this.timed.length = w;
+    for (const p of [this.tracers, this.muzzles, this.sparks, this.embers, this.blood]) p.flush();
   }
 
   private buildSmoke(s: Smoke): THREE.Group {

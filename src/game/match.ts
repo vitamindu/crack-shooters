@@ -921,9 +921,9 @@ export function stepMatch(
     if (st.mode === 'bomb' && killer && killer.team !== f.team) earn(killer.wallet, ECONOMY.killReward);
     if (st.mode === 'bomb') deathDrop(worlds.world, st, f);
     if (st.mode === 'tdm') {
-      // 킬 보상: 킬한 사람 총알 재장전, 죽은 자리에 힐팩
+      // 킬 보상: 킬한 사람 탄창·예비탄 가득, 죽은 자리에 힐팩
       if (killer && killer.team !== f.team) {
-        reloadNow(killer.loadout);
+        freshAmmo(killer.loadout);
         st.heals.push({ id: st.nextId++, pos: [f.p.x, floorBelow(worlds.world, f.p.x, f.p.y, f.p.z), f.p.z], left: TDM.healLife });
       }
       if (st.phase === 'live' && k.weapon !== 'left') st.score[otherTeam(f.team)] += 1;
@@ -1068,27 +1068,27 @@ function deathDrop(world: World, st: MatchState, f: Fighter): void {
   if (w) addDrop(st, w, pos, null);
 }
 
-/** 총(주·보조)의 탄창을 예비탄에서 바로 채운다(재장전 중이면 끝낸다) */
-function reloadNow(l: Loadout): void {
+/** 킬 보상(D2-13): 총(주·보조)을 새것처럼 채운다. 탄창과 예비탄 모두 가득, 재장전 중이면 끝낸다 */
+function freshAmmo(l: Loadout): void {
   for (const w of [l.primary, l.secondary]) {
     if (!w) continue;
-    const need = Math.min(WEAPONS[w.id].magSize - w.mag, w.reserve);
-    w.mag += need;
-    w.reserve -= need;
+    w.mag = WEAPONS[w.id].magSize;
+    w.reserve = WEAPONS[w.id].reserve;
     w.reloading = false;
     w.reloadLeft = 0;
   }
 }
 
-/** 힐팩: 시간이 지나면 사라지고, 다친 사람이 밟으면 체력이 가득 찬다 */
+/** 힐팩: 시간이 지나면 사라지고, 체력이나 방어구가 모자란 사람이 밟으면 둘 다 가득 찬다(100 + 50) */
 function stepHeals(st: MatchState, all: Fighter[], dt: number, out: MatchEvent[]): void {
   st.heals = st.heals.filter((h) => {
     h.left -= dt;
     if (h.left <= 0) return false;
-    const f = all.find((o) => o.p.alive && o.p.health < PLAYER_STATS.maxHealth
+    const f = all.find((o) => o.p.alive && (o.p.health < PLAYER_STATS.maxHealth || o.p.armor < TDM.armor)
       && Math.hypot(o.p.x - h.pos[0], o.p.z - h.pos[2]) <= TDM.healRange && Math.abs(o.p.y - h.pos[1]) <= TDM.healRangeY);
     if (!f) return true;
     f.p.health = PLAYER_STATS.maxHealth;
+    f.p.armor = Math.max(f.p.armor, TDM.armor);
     out.push({ type: 'heal', id: f.id, pack: h.id });
     return false;
   });

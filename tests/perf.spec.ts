@@ -61,3 +61,27 @@ test('폭탄이 설치돼도, 처음 킬이 나도 경기 중에 새로 준비�
   expect(r.after).toBe(r.before);
   expect(r.photos).toBe(0);
 });
+
+test('교전이 벌어져도 그리기 호출이 거의 늘지 않는다(탄흔·예광·피를 한 번에 그린다)', async ({ page }) => {
+  await page.goto('/');
+  await enter(page);
+  await play(page, 'practice');
+  await page.waitForTimeout(1000);
+  const r = await page.evaluate(async () => {
+    const cs = window.__cs!;
+    const raf = () => new Promise((res) => requestAnimationFrame(res));
+    const before = cs.gpu();
+    const p = cs.player();
+    for (let i = 0; i < 20; i++) {
+      const at: [number, number, number] = [p.x + (i % 5) * 0.4, p.y + 1 + i * 0.03, p.z - 5];
+      cs.emit({ type: 'botShot', id: 99, weapon: 'lancer', origin: [p.x + 3, p.y + 1.4, p.z - 6], tracer: true, pellets: [{ end: at, normal: [0, 0, 1], holes: [] }] } as never);
+      cs.emit({ type: 'hit', targetId: 99, zone: 'head', damage: 30, killed: false, point: at, source: 'lancer' } as never);
+    }
+    await raf();
+    await raf();
+    const after = cs.gpu();
+    return { calls: after.calls - before.calls, programs: after.programs - before.programs };
+  });
+  expect(r.programs).toBe(0);
+  expect(r.calls).toBeLessThanOrEqual(6);
+});

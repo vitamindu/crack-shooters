@@ -350,25 +350,34 @@ describe('팀 데스매치 (D2-13)', () => {
     expect(st.player.invulnerable).toBeGreaterThan(2.4);
   });
 
-  it('킬하면 내 총이 재장전되고 죽은 자리에 힐팩, 다친 사람이 밟으면 체력 가득', () => {
+  it('킬하면 내 총의 탄창과 예비탄이 모두 가득 차고, 죽은 자리에 힐팩: 밟으면 체력 100 + 방어구 50', () => {
     const st = createMatch(MAP, 'tdm', 'attack', 1, STILL);
     const w = st.loadout.secondary!;
-    w.mag = 1;
+    Object.assign(w, { mag: 1, reserve: 0, reloading: true, reloadLeft: 1 });
     const b = st.bots[0]!;
     damagePlayer(b.p, 999, 'shot');
     b.killedBy = { by: 0, weapon: 'spark', head: false };
     run(st, 0.05);
-    expect(w.mag).toBe(WEAPONS.spark.magSize);
+    expect(w).toMatchObject({ mag: WEAPONS.spark.magSize, reserve: WEAPONS.spark.reserve, reloading: false });
     expect(st.heals).toHaveLength(1);
     const h = st.heals[0]!;
-    // 체력이 가득이면 안 먹는다
+    // 체력과 방어구가 모두 가득이면 안 먹는다
     Object.assign(st.player, { x: h.pos[0], y: h.pos[1], z: h.pos[2], vx: 0, vy: 0, vz: 0, peakY: h.pos[1], grounded: true });
     run(st, 0.05);
     expect(st.heals).toHaveLength(1);
-    st.player.health = 30;
+    Object.assign(st.player, { health: 30, armor: 0 });
     const ev = run(st, 0.05);
     expect(ev.some((e) => e.type === 'heal' && e.id === 0)).toBe(true);
-    expect(st.player.health).toBe(100);
+    expect(st.player).toMatchObject({ health: 100, armor: TDM.armor });
+    expect(st.heals).toHaveLength(0);
+  });
+
+  it('체력은 가득이고 방어구만 닳았어도 힐팩을 먹는다', () => {
+    const st = createMatch(MAP, 'tdm', 'attack', 1, STILL);
+    st.heals.push({ id: 999, pos: [st.player.x, st.player.y, st.player.z], left: 5 });
+    st.player.armor = 10;
+    run(st, 0.05);
+    expect(st.player.armor).toBe(TDM.armor);
     expect(st.heals).toHaveLength(0);
   });
 
