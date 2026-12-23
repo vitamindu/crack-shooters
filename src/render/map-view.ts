@@ -4,6 +4,7 @@ import type { Aabb, BombSite, MapData, MaterialKey } from '../game/map';
 import { siteFloors } from '../game/site-floor';
 import { materialFor, tileSizeFor } from './textures';
 import { buildMapProps } from './map-props';
+import { bakedMaterial, layoutSun, writeSunUv } from './sun-bake';
 
 /** 박스를 월드 좌표 UV로 만든다(크기가 달라도 텍스처 밀도가 같다) */
 function boxGeometry(b: Aabb, tile: number): THREE.BufferGeometry {
@@ -39,17 +40,21 @@ export function buildMapView(map: MapData): THREE.Group {
   const group = new THREE.Group();
   group.name = `map:${map.id}`;
   const byMat = new Map<MaterialKey, THREE.BufferGeometry[]>();
-  for (const b of map.boxes) {
+  const layout = layoutSun(map.boxes);
+  group.userData.sunLayout = layout;
+  for (const [i, b] of map.boxes.entries()) {
     const list = byMat.get(b.mat) ?? [];
-    list.push(boxGeometry(b, tileSizeFor(b.mat)));
+    const g = boxGeometry(b, tileSizeFor(b.mat));
+    writeSunUv(g, b, layout.charts[i]!);
+    list.push(g);
     byMat.set(b.mat, list);
   }
   for (const [mat, geos] of byMat) {
     const merged = mergeGeometries(geos);
     if (merged) {
-      const mesh = new THREE.Mesh(merged, materialFor(mat));
+      // 벽·바닥은 미리 구운 빛을 쓴다(sun-bake.ts). 작은 장식·사다리와 캐릭터는 그대로 빛을 계산한다
+      const mesh = new THREE.Mesh(merged, bakedMaterial(materialFor(mat)));
       mesh.castShadow = !FLAT.has(mat);
-      mesh.receiveShadow = true;
       group.add(mesh);
     }
   }

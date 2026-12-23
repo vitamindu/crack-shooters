@@ -1,10 +1,14 @@
 import { expect, type Page } from '@playwright/test';
 import { PROTOCOL_VERSION as PROTOCOL_V } from '../../src/net/protocol';
 
-/** E2E 공용 계정(테스트 서버는 계정을 메모리에만 둔다) */
-const USER = 'e2euser';
+/**
+ * E2E 계정(테스트 서버는 계정을 메모리에만 둔다). 동시에 도는 작업마다 따로 쓴다:
+ * 같은 계정이면 서버가 '다른 기기에서 접속'으로 보고 먼저 있던 쪽 연결을 끊는다
+ */
+const WORKER = process.env.TEST_PARALLEL_INDEX ?? '0';
+const USER = `e2euser${WORKER}`;
 const PASS = 'secret1';
-const NICK = '테스터';
+const NICK = `테스터${WORKER}`;
 const SERVER = 'ws://localhost:8787';
 
 let token: Promise<string> | null = null;

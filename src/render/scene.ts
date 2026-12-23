@@ -3,6 +3,7 @@ import { lightenShadows } from './light-shadows';
 import { VIEW } from '../data/controls';
 import type { MapData } from '../game/map';
 import { buildMapView } from './map-view';
+import { SUN_POS, SunBaker, setSunShade, syncSunLights } from './sun-bake';
 
 export interface CameraPose {
   x: number;
@@ -115,7 +116,7 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
 
   // 태양광 + 고해상도 정적 그림자(맵 변경 시 1회만 굽는다)
   const sun = new THREE.DirectionalLight(DEFAULT_ATMO.sunColor, DEFAULT_ATMO.sunInt);
-  sun.position.set(28, 42, 22);
+  sun.position.set(...SUN_POS);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.near = 5;
@@ -161,11 +162,27 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
     sun.intensity = a.sunInt;
     fill.color.setHex(a.fillColor);
     fill.intensity = a.fillInt;
+    syncSunLights({ sun, fill, hemi });
   };
   applyAtmosphere(map.id);
 
+  let mapNow = map;
   let mapGroup = buildMapView(map);
   scene.add(mapGroup);
+
+  // 맵 빛 굽기: 맵이 바뀐 뒤 처음 그리기 직전에 한 번
+  const baker = new SunBaker();
+  let bakeNeeded = true;
+  const ensureBaked = (): void => {
+    if (!bakeNeeded || !renderer.shadowMap.enabled) return;
+    bakeNeeded = false;
+    baker.bake(renderer, scene, mapGroup, mapNow.boxes);
+    setSunShade(true);
+  };
+  // 그래픽 장치가 끊겼다 돌아오면 구운 그림도 사라지므로 다시 굽는다
+  canvas.addEventListener('webglcontextrestored', () => {
+    bakeNeeded = true;
+  });
 
   // 스코프: 같은 위치·방향에서 좁은 시야각으로 렌더 타깃에 그린 뒤 원 모양으로 붙인다
   const scopeCam = new THREE.PerspectiveCamera(VIEW.fovY, 1, 0.05, 300);
@@ -196,11 +213,12 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
       mapGroup.traverse((o) => {
         if (o instanceof THREE.Mesh) o.geometry.dispose();
       });
+      mapNow = next;
       mapGroup = buildMapView(next);
       scene.add(mapGroup);
       applyAtmosphere(next.id);
       fitShadow(next);
-      renderer.shadowMap.needsUpdate = true;
+      bakeNeeded = true;
     },
     setPose(pose, fovY) {
       camera.position.set(pose.x, pose.y, pose.z);
@@ -219,7 +237,8 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
       }
       if (renderer.shadowMap.enabled !== shadows) {
         renderer.shadowMap.enabled = shadows;
-        renderer.shadowMap.needsUpdate = true;
+        setSunShade(shadows);
+        bakeNeeded = true;
         scene.traverse((o) => {
           const m = (o as THREE.Mesh).material;
           if (Array.isArray(m)) m.forEach((x) => (x.needsUpdate = true));
@@ -228,6 +247,7 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
       }
     },
     warm(overlay) {
+      ensureBaked();
       renderer.compile(scene, camera);
       if (overlay) renderer.compile(overlay.scene, overlay.camera);
       renderer.compile(scopeScene, ortho);
@@ -256,6 +276,7 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
       for (const o of unculled) o.frustumCulled = true;
     },
     renderAerial(m) {
+      ensureBaked();
       const box = new THREE.Box3();
       for (const b of m.boxes) box.expandByPoint(new THREE.Vector3(...b.min)).expandByPoint(new THREE.Vector3(...b.max));
       const mid = box.getCenter(new THREE.Vector3());
@@ -276,6 +297,7 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
       for (const o of hidden) o.visible = true;
     },
     render(overlay, scope) {
+      ensureBaked();
       renderer.autoClear = true;
       renderer.render(scene, camera);
       if (scope) {

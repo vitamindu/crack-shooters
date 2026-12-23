@@ -201,7 +201,7 @@ export function materialFor(key: MaterialKey): THREE.MeshLambertMaterial {
   const tex = new THREE.CanvasTexture(makeCanvas(style, key.length * 7919 + 17));
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  // 비스듬한 면을 또렷하게 읽는 기능(anisotropy)은 쓰지 않는다: 맵 그리기의 4분의 1쯤을 차지했다(v1.0.12)
   const mat = new THREE.MeshLambertMaterial({ map: tex });
   const glow = GLOW[key];
   if (glow) {
