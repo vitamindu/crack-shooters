@@ -260,8 +260,8 @@ export class MatchRoom {
         p.carry = null;
       }
       const b = this.bot(p.id);
-      // 무기 선택 창(구매 단계·데스매치, D2-11)
-      if (inp.pick && b && b.p.alive && canChooseWeapon(this.st)) giveWeapon(b.loadout, inp.pick);
+      // 무기 선택 창(데스매치, D2-11). 죽어 있을 때 고르면 그 총을 들고 부활한다(D2-13)
+      if (inp.pick && b && canChooseWeapon(this.st)) giveWeapon(b.loadout, inp.pick);
       remote.set(p.id, inp);
     }
     const nobody = idle(0, 0);

@@ -109,6 +109,30 @@ describe('NetMatch', () => {
     expect(net.correction(0).x).toBe(0);
   });
 
+  it('죽어 있을 때 무기 선택 창에서 고르면 서버까지 가서 그 총을 들고 부활한다(D2-13)', () => {
+    const { r, net, lastSnap } = setup();
+    const real = r.st.bots.find((b) => b.team === 'us')!;
+    let t = 0;
+    const go = (n: number): void => {
+      for (let i = 0; i < n; i++) {
+        net.tick(idle());
+        r.input('a', net.takeOutbox(2));
+        r.step();
+        t += 1 / 60;
+        if (i % 2 === 1) net.applySnap(lastSnap(), t);
+      }
+    };
+    go(20);
+    real.p.alive = false;
+    real.p.health = 0;
+    go(20);
+    expect(net.st.player.alive).toBe(false);
+    net.pick = 'viper';
+    go(240);
+    expect(net.st.player.alive).toBe(true);
+    expect(currentWeapon(net.st.loadout).id).toBe('viper');
+  });
+
   it('입력은 2틱씩 묶어서 보낸다', () => {
     const { net } = setup();
     net.tick(idle());

@@ -3,9 +3,9 @@
  * 근육 실루엣의 전투복, 몰리 띠 플레이트 캐리어, 레일·귀 보호대 헬멧, 발라클라바·고글, 무릎 보호대, 전투화.
  * 양 팀 겉모습은 같고, 적은 테두리 빛(setOutline: 빨강·노랑·보라 중 설정)으로 구분한다.
  *
- * 관절(상체·머리·팔·허벅지·정강이) 7개로 나누고, 관절 안의 조각은 모두 하나로 합친다: 색은 꼭짓점 색, 무늬는
- * 모음 질감(아틀라스) 한 장이라 캐릭터 하나가 재질 하나·그리기 호출 7번이다(화면에 많아도 끊기지 않게).
- * 원본을 한 번 만들고 봇마다 복제한다(도형·질감 공유, 재질만 봇마다 복제해 피격 번쩍임을 따로 준다).
+ * 관절(상체·머리·팔·허벅지·정강이) 7개의 조각을 모두 도형 하나로 합치고, 꼭짓점마다 관절 번호를 적어 둔다.
+ * 셰이더가 그 번호의 관절 행렬로 꼭짓점을 옮기므로 캐릭터 하나가 그리기 호출 한 번이다(적 테두리·아군 실루엣도 한 번씩).
+ * 색은 꼭짓점 색, 무늬는 모음 질감(아틀라스) 한 장. 도형·질감은 모두 같이 쓰고 재질만 봇마다 만든다(관절 자세·피격 번쩍임).
  * 앞쪽은 -z, 발바닥은 y=0.
  */
 import * as THREE from 'three';
@@ -29,6 +29,10 @@ export interface OperatorRig {
   arms: THREE.Group;
   legL: { hip: THREE.Group; knee: THREE.Group };
   legR: { hip: THREE.Group; knee: THREE.Group };
+  /** 셰이더에 넘기는 관절(번호 순서: 상체·머리·팔·왼 허벅지·왼 정강이·오른 허벅지·오른 정강이) */
+  joints: THREE.Group[];
+  /** 관절 행렬(몸·테두리·실루엣이 같이 쓴다) */
+  pose: { value: THREE.Matrix4[] };
   /** 이 봇만의 재질(피격 번쩍임). userData.baseEmissive에 원래 발광색 */
   mats: RigMaterial[];
 }
@@ -85,10 +89,10 @@ function limb(parent: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, rA: nu
 }
 
 /**
- * 임시 그룹의 조각을 모두 하나의 도형으로 합쳐 target에 넣는다(target 기준 좌표).
- * 조각의 색은 꼭짓점 색으로, 무늬는 모음 질감(아틀라스)의 칸으로 옮긴다: 관절 하나 = 그리기 호출 하나.
+ * 임시 그룹의 조각을 모두 하나의 도형으로 합친다(그 관절 기준 좌표). 꼭짓점마다 관절 번호(joint)를 적는다.
+ * 조각의 색은 꼭짓점 색으로, 무늬는 모음 질감(아틀라스)의 칸으로 옮긴다.
  */
-function bake(temp: THREE.Group, target: THREE.Group, material: THREE.Material): void {
+function bake(temp: THREE.Group, joint: number): THREE.BufferGeometry {
   temp.updateMatrixWorld(true);
   const geos: THREE.BufferGeometry[] = [];
   const c = new THREE.Color();
@@ -121,15 +125,45 @@ function bake(temp: THREE.Group, target: THREE.Group, material: THREE.Material):
       col[k * 3 + 2] = c.b;
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('joint', new THREE.BufferAttribute(new Float32Array(n).fill(joint), 1));
     geos.push(g);
   });
-  const merged = mergeGeometries(geos, false);
-  if (!merged) return;
-  const mesh = new THREE.Mesh(merged, material);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  target.add(mesh);
+  return mergeGeometries(geos, false)!;
 }
+
+// ── 관절 자세를 셰이더로 ─────────────────────────────────────
+
+const JOINTS = 7;
+/** 관절 번호에 맞는 캐릭터 기준 행렬(봇마다 하나) */
+type JointUniform = { value: THREE.Matrix4[] };
+const JOINT_GLSL = `uniform mat4 joints[${JOINTS}];\nattribute float joint;\n`;
+
+/** three 기본 재질의 꼭짓점을 관절 행렬로 옮긴다 */
+function poseByJoint(mat: THREE.Material, joints: JointUniform): void {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.joints = joints;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\n${JOINT_GLSL}`)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = mat3(joints[int(joint + 0.5)]) * objectNormal;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = (joints[int(joint + 0.5)] * vec4(transformed, 1.0)).xyz;');
+  };
+  mat.customProgramCacheKey = () => 'op-joints';
+}
+
+const rootInverse = new THREE.Matrix4();
+
+/** 몸·테두리·실루엣 메시: 그리기 직전에 관절 자세를 캐릭터 기준으로 옮겨 담는다 */
+function posedMesh(rig: Pick<OperatorRig, 'root' | 'joints'>, geo: THREE.BufferGeometry, mat: THREE.Material, uniform: JointUniform): THREE.Mesh {
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.onBeforeRender = () => {
+    rootInverse.copy(rig.root.matrixWorld).invert();
+    rig.joints.forEach((g, i) => uniform.value[i]!.multiplyMatrices(rootInverse, g.matrixWorld));
+  };
+  return mesh;
+}
+
+/** 서 있거나 쓰러졌을 때 몸 전체가 드는 구(시야 밖 거르기용) */
+const BOUNDS = new THREE.Sphere(new THREE.Vector3(0, 0.7, 0), 2.2);
 
 // ── 코드로 만든 질감(팀과 상관없는 것은 한 번만) ───────────────
 
@@ -392,10 +426,34 @@ function buildShin(t: THREE.Group, p: Palette): void {
   put(t, rbox(0.12, 0.028, 0.23, 0.01, p.sole), 0, footY + 0.014, -0.04);
 }
 
-function rigFrom(): OperatorRig {
+/** 캐릭터 전체 도형(관절 기준 좌표 + 관절 번호). 한 번만 만들어 모두 같이 쓴다 */
+let bodyGeo: THREE.BufferGeometry | null = null;
+function bodyGeometry(): THREE.BufferGeometry {
+  if (bodyGeo) return bodyGeo;
   const p = palette();
-  // 캐릭터 전체가 재질 하나(꼭짓점 색 + 모음 질감)
-  const mat = new THREE.MeshLambertMaterial({ map: atlasTexture(), vertexColors: true, ...BODY_STENCIL });
+  const build = [
+    (t: THREE.Group) => buildUpper(t, p),
+    (t: THREE.Group) => buildHead(t, p),
+    (t: THREE.Group) => buildArms(t, p),
+    (t: THREE.Group) => buildThigh(t, p, -1),
+    (t: THREE.Group) => buildShin(t, p),
+    (t: THREE.Group) => buildThigh(t, p, 1),
+    (t: THREE.Group) => buildShin(t, p),
+  ];
+  const parts = build.map((f, i) => {
+    const t = new THREE.Group();
+    f(t);
+    return bake(t, i);
+  });
+  // 똑같은 꼭짓점은 한 번만 계산하게 묶는다(모양은 그대로)
+  bodyGeo = mergeVertices(mergeGeometries(parts, false)!, 1e-5);
+  bodyGeo.boundingSphere = BOUNDS;
+  return bodyGeo;
+}
+
+/** 봇 하나의 캐릭터: 도형·질감은 같이 쓰고 관절과 재질만 따로 만든다(자세·피격 번쩍임) */
+export function buildOperator(team: Team): OperatorRig {
+  void team; // 양 팀 겉모습이 같다(적 구분은 setOutline)
   const root = new THREE.Group();
   const body = new THREE.Group();
   const upper = new THREE.Group();
@@ -406,16 +464,6 @@ function rigFrom(): OperatorRig {
   headGroup.position.set(H.center[0], H.center[1], H.center[2]);
   arms.position.copy(ARMS_AT);
   upper.add(headGroup, arms);
-  const tmp = () => new THREE.Group();
-  let t = tmp();
-  buildUpper(t, p);
-  bake(t, upper, mat);
-  t = tmp();
-  buildHead(t, p);
-  bake(t, headGroup, mat);
-  t = tmp();
-  buildArms(t, p);
-  bake(t, arms, mat);
   const leg = (side: number) => {
     const hip = new THREE.Group();
     hip.position.set(side * 0.105, L.max[1], 0);
@@ -423,68 +471,30 @@ function rigFrom(): OperatorRig {
     knee.position.set(0, -THIGH, 0);
     hip.add(knee);
     body.add(hip);
-    let lt = tmp();
-    buildThigh(lt, p, side);
-    bake(lt, hip, mat);
-    lt = tmp();
-    buildShin(lt, p);
-    bake(lt, knee, mat);
     return { hip, knee };
   };
   const legL = leg(-1);
   const legR = leg(1);
-  return { root, body, upper, headGroup, arms, legL, legR, mats: [] };
+  const joints = [upper, headGroup, arms, legL.hip, legL.knee, legR.hip, legR.knee];
+  const pose: JointUniform = { value: joints.map(() => new THREE.Matrix4()) };
+  const mat = new THREE.MeshLambertMaterial({ map: atlasTexture(), vertexColors: true, ...BODY_STENCIL });
+  mat.userData.baseEmissive = mat.emissive.getHex();
+  poseByJoint(mat, pose);
+  const rig: OperatorRig = { root, body, upper, headGroup, arms, legL, legR, joints, pose, mats: [mat] };
+  const mesh = posedMesh(rig, bodyGeometry(), mat, pose);
+  mesh.receiveShadow = true;
+  // 벽보다 나중에 그려야 가려진 자리에 스텐실이 남지 않는다(실루엣·테두리가 그 표시를 쓴다)
+  mesh.renderOrder = 0.5;
+  root.add(mesh);
+  return rig;
 }
 
-let template: OperatorRig | null = null;
-
-/** 이름이 붙은 관절을 복제본에서 찾기 위한 표식 */
-function tagJoints(r: OperatorRig): void {
-  r.body.name = 'op-body';
-  r.upper.name = 'op-upper';
-  r.headGroup.name = 'op-head';
-  r.arms.name = 'op-arms';
-  r.legL.hip.name = 'op-hipL';
-  r.legL.knee.name = 'op-kneeL';
-  r.legR.hip.name = 'op-hipR';
-  r.legR.knee.name = 'op-kneeR';
-}
-
-/** 봇 하나의 캐릭터: 원본을 복제하고(도형·질감 공유) 재질만 봇마다 따로 만든다(피격 번쩍임) */
-export function buildOperator(team: Team): OperatorRig {
-  void team; // 양 팀 겉모습이 같다(적 구분은 setOutline)
-  if (!template) {
-    template = rigFrom();
-    tagJoints(template);
-  }
-  const tpl = template;
-  const root = tpl.root.clone(true);
-  const own = new Map<THREE.Material, RigMaterial>();
-  root.traverse((o) => {
+/** 봇이 빠질 때: 이 봇만 쓰던 재질을 지운다(도형·질감은 남는다) */
+export function disposeOperator(rig: OperatorRig): void {
+  rig.root.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh || m.userData.outline) return;
-    // 벽보다 나중에 그려야 가려진 자리에 스텐실이 남지 않는다(실루엣·테두리가 그 표시를 쓴다)
-    m.renderOrder = 0.5;
-    const src = m.material as RigMaterial;
-    let c = own.get(src);
-    if (!c) {
-      c = src.clone();
-      c.userData.baseEmissive = c.emissive.getHex();
-      own.set(src, c);
-    }
-    m.material = c;
+    if (m.isMesh) (m.material as THREE.Material).dispose();
   });
-  const get = (name: string) => root.getObjectByName(name) as THREE.Group;
-  return {
-    root,
-    body: get('op-body'),
-    upper: get('op-upper'),
-    headGroup: get('op-head'),
-    arms: get('op-arms'),
-    legL: { hip: get('op-hipL'), knee: get('op-kneeL') },
-    legR: { hip: get('op-hipR'), knee: get('op-kneeR') },
-    mats: [...own.values()],
-  };
 }
 
 /** 피격 번쩍임: on이면 붉게, 끄면 원래 발광색으로 */
@@ -507,15 +517,17 @@ const PART_R = 0.1;
  * 뒷면만 그리는 껍데기를 빛 두께(GLOW_W)만큼 법선 방향으로 부풀린다(화면 비율 기준이라 멀어도, 스코프로 당겨도 같은 굵기).
  * 한 겹 안에서 몸 쪽 CORE_W까지는 진한 선, 그 바깥은 옅어지는 빛으로 칠한다(1.0.7: 두 겹을 한 겹으로 줄여 적을 덜 그린다).
  */
-function outlineMaterial(color: number): THREE.ShaderMaterial {
+function outlineMaterial(color: number, pose: JointUniform): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color(color) } },
+    uniforms: { uColor: { value: new THREE.Color(color) }, joints: pose },
     vertexShader: `
+      ${JOINT_GLSL}
       varying float vFace;
       varying float vCore;
       void main() {
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vec3 n = normalize(normalMatrix * normal);
+        mat4 jm = joints[int(joint + 0.5)];
+        vec4 mv = modelViewMatrix * jm * vec4(position, 1.0);
+        vec3 n = normalize(normalMatrix * mat3(jm) * normal);
         float unit = max(-mv.z, 0.6) / projectionMatrix[1][1];
         mv.xyz += n * unit * ${GLOW_W.toFixed(4)};
         vFace = abs(dot(n, normalize(-mv.xyz)));
@@ -549,101 +561,70 @@ function outlineMaterial(color: number): THREE.ShaderMaterial {
   });
 }
 
-const outlineMats = new Map<OutlineColor, THREE.ShaderMaterial>();
-function outlineMat(color: OutlineColor): THREE.ShaderMaterial {
-  let m = outlineMats.get(color);
-  if (!m) {
-    m = outlineMaterial(OUTLINE_HEX[color]);
-    outlineMats.set(color, m);
-  }
-  return m;
+/** 껍데기 도형: 꼭짓점을 합쳐 매끈한 법선을 만든다(모서리에서 테두리가 끊기지 않게). 한 번만 만든다 */
+let hullGeo: THREE.BufferGeometry | null = null;
+function hullGeometry(): THREE.BufferGeometry {
+  if (hullGeo) return hullGeo;
+  const src = bodyGeometry();
+  const p = new THREE.BufferGeometry();
+  p.setIndex(src.index);
+  p.setAttribute('position', src.getAttribute('position').clone());
+  // 관절이 다르면 자리가 같아도 묶지 않는다
+  p.setAttribute('joint', src.getAttribute('joint').clone());
+  hullGeo = mergeVertices(p, 1e-3);
+  hullGeo.computeVertexNormals();
+  hullGeo.boundingSphere = BOUNDS;
+  return hullGeo;
 }
 
-/** 껍데기 도형: 꼭짓점을 합쳐 매끈한 법선을 만든다(모서리에서 테두리가 끊기지 않게). 원본 도형마다 한 번 */
-const hullGeo = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
-function hullOf(g: THREE.BufferGeometry): THREE.BufferGeometry {
-  let h = hullGeo.get(g);
-  if (!h) {
-    const p = new THREE.BufferGeometry();
-    p.setAttribute('position', g.getAttribute('position').clone());
-    h = mergeVertices(p, 1e-3);
-    h.computeVertexNormals();
-    hullGeo.set(g, h);
-  }
-  return h;
-}
-
-/**
- * 적 테두리 빛을 켜거나(color) 끈다(null). 껍데기는 처음 켤 때 만들고 이후엔 보이기·색만 바꾼다.
- * 관절 그룹 안에 들어가므로 걷기·쓰러짐 모션을 그대로 따라간다.
- */
+/** 적 테두리 빛을 켜거나(color) 끈다(null). 껍데기는 처음 켤 때 만들고 이후엔 보이기·색만 바꾼다 */
 export function setOutline(rig: OperatorRig, color: OutlineColor | null): void {
-  const hulls = (rig.root.userData.hulls ??= []) as THREE.Mesh[];
-  if (color && hulls.length === 0) {
-    const bodyMeshes: THREE.Mesh[] = [];
-    rig.root.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh && !m.userData.outline && !(o as THREE.Sprite).isSprite) bodyMeshes.push(m);
-    });
-    for (const m of bodyMeshes) {
-      const h = new THREE.Mesh(hullOf(m.geometry), outlineMat(color));
-      h.userData.outline = true;
-      h.renderOrder = 2;
-      m.parent?.add(h);
-      hulls.push(h);
-    }
+  let hull = rig.root.userData.hull as THREE.Mesh | undefined;
+  if (!hull) {
+    if (!color) return;
+    hull = posedMesh(rig, hullGeometry(), outlineMaterial(OUTLINE_HEX[color], rig.pose), rig.pose);
+    hull.userData.outline = true;
+    hull.renderOrder = 2;
+    rig.root.add(hull);
+    rig.root.userData.hull = hull;
   }
-  for (const h of hulls) {
-    h.visible = color !== null;
-    if (color) h.material = outlineMat(color);
-  }
+  hull.visible = color !== null;
+  if (color) ((hull.material as THREE.ShaderMaterial).uniforms.uColor!.value as THREE.Color).setHex(OUTLINE_HEX[color]);
 }
 
 // ── 아군 실루엣(1.0.0): 벽·연막에 가려진 부분만 파랗게 ──────────
 
 const ALLY_BLUE = 0x3f9bff;
 
-function silhouetteMaterial(smoke: boolean): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({
-    color: ALLY_BLUE, transparent: true, opacity: 0.5, depthWrite: false, fog: false, toneMapped: false,
-    // 벽: 앞에 무언가 있는 픽셀만. 연막: 연막은 깊이를 남기지 않아서 몸 전체를 그린다
-    depthFunc: smoke ? THREE.AlwaysDepth : THREE.GreaterDepth,
-    // 한 픽셀에 한 번만 칠한다(팔다리가 겹친 곳이 진해지지 않게)
-    stencilWrite: true,
-    stencilRef: smoke ? 2 : 0,
-    stencilFunc: smoke ? THREE.NotEqualStencilFunc : THREE.EqualStencilFunc,
-    stencilZPass: smoke ? THREE.ReplaceStencilOp : THREE.IncrementStencilOp,
-  });
-}
-let silhouetteMats: Record<'wall' | 'smoke', THREE.MeshBasicMaterial> | null = null;
+type SilhouetteMode = 'off' | 'wall' | 'smoke';
 
-/** 아군 실루엣: off = 숨김, wall = 벽 뒤 부분만, smoke = 연막에 가려져 몸 전체 */
-export function setSilhouette(rig: OperatorRig, mode: 'off' | 'wall' | 'smoke'): void {
-  const list = (rig.root.userData.silhouette ??= []) as THREE.Mesh[];
-  if (list.length === 0) {
-    if (mode === 'off') return;
-    silhouetteMats ??= { wall: silhouetteMaterial(false), smoke: silhouetteMaterial(true) };
-    const body: THREE.Mesh[] = [];
-    rig.root.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh && !m.userData.outline) body.push(m);
+/** 가려진 방식에 맞춘다(깊이·스텐실 상태만 바뀌어 셰이더를 다시 만들지 않는다) */
+function silhouetteState(m: THREE.Material, smoke: boolean): void {
+  // 벽: 앞에 무언가 있는 픽셀만. 연막: 몸 전체를 그린다
+  m.depthFunc = smoke ? THREE.AlwaysDepth : THREE.GreaterDepth;
+  // 한 픽셀에 한 번만 칠한다(팔다리가 겹친 곳이 진해지지 않게)
+  m.stencilRef = smoke ? 2 : 0;
+  m.stencilFunc = smoke ? THREE.NotEqualStencilFunc : THREE.EqualStencilFunc;
+  m.stencilZPass = smoke ? THREE.ReplaceStencilOp : THREE.IncrementStencilOp;
+}
+
+/** 아군 실루엣: off = 숨김, wall = 벽 뒤 부분만, smoke = 연막에 가려져 몸 전체. 처음 부를 때 만들어 둔다(교전 중에 셰이더를 만들지 않게) */
+export function setSilhouette(rig: OperatorRig, mode: SilhouetteMode): void {
+  let h = rig.root.userData.silhouette as THREE.Mesh | undefined;
+  if (!h) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: ALLY_BLUE, transparent: true, opacity: 0.5, depthWrite: false, fog: false, toneMapped: false, stencilWrite: true,
     });
-    for (const m of body) {
-      const h = new THREE.Mesh(m.geometry, silhouetteMats.wall);
-      h.userData.outline = 'silhouette';
-      // 연막(5)보다 나중에
-      h.renderOrder = 6;
-      m.parent?.add(h);
-      h.position.copy(m.position);
-      h.quaternion.copy(m.quaternion);
-      h.scale.copy(m.scale);
-      list.push(h);
-    }
+    poseByJoint(mat, rig.pose);
+    h = posedMesh(rig, bodyGeometry(), mat, rig.pose);
+    h.userData.outline = 'silhouette';
+    // 연막(5)보다 나중에
+    h.renderOrder = 6;
+    rig.root.add(h);
+    rig.root.userData.silhouette = h;
   }
   if (rig.root.userData.silhouetteMode === mode) return;
   rig.root.userData.silhouetteMode = mode;
-  for (const h of list) {
-    h.visible = mode !== 'off';
-    if (mode !== 'off') h.material = silhouetteMats![mode];
-  }
+  h.visible = mode !== 'off';
+  if (mode !== 'off') silhouetteState(h.material as THREE.Material, mode === 'smoke');
 }

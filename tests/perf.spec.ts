@@ -130,3 +130,36 @@ test('폭발과 연막도 몇 번에 묶어 그리고 새 셰이더를 만들지
   expect(r.blast).toBeLessThanOrEqual(8);
   expect(r.smoke).toBeLessThanOrEqual(2);
 });
+
+test('캐릭터는 몸 한 번, 적 테두리 한 번에 그리고, 가려진 아군 실루엣도 새 셰이더를 만들지 않는다', async ({ page }) => {
+  await page.goto('/');
+  await enter(page);
+  await play(page, 'tdm', { size: 5 });
+  const r = await page.evaluate(async () => {
+    const cs = window.__cs!;
+    const m = cs.match()!;
+    const p = cs.player();
+    const raf = () => new Promise((res) => requestAnimationFrame(res));
+    const settle = async () => {
+      for (let i = 0; i < 6; i++) await raf();
+    };
+    p.invulnerable = 999;
+    cs.controls.yaw = 0;
+    cs.controls.pitch = 0;
+    Object.assign(p, { x: 0, z: 15, vx: 0, vz: 0 });
+    for (const b of m.bots) {
+      b.remote = true;
+      Object.assign(b.p, { x: 60, z: 60, vx: 0, vz: 0, invulnerable: 999 });
+    }
+    await settle();
+    const before = cs.gpu();
+    m.bots.forEach((b, i) => Object.assign(b.p, { x: -2 + (i % 5), y: p.y, z: 9 - Math.floor(i / 5) * 2, vx: 0, vy: 0, vz: 0 }));
+    await settle();
+    const after = cs.gpu();
+    return { calls: after.calls - before.calls, programs: after.programs - before.programs };
+  });
+  expect(r.programs).toBe(0);
+  // 적 5명 × 2 + 아군 4명 × (몸·이름표·실루엣)
+  expect(r.calls).toBeGreaterThan(5);
+  expect(r.calls).toBeLessThanOrEqual(24);
+});

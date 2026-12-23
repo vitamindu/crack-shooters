@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MatchRoom, NET } from '../../../server/src/room';
 import { addRecord, emptyRecord, encodeInput, type MatchRecord, type NetInput, type ServerMsg, type Snapshot } from '../../../src/net/protocol';
+import { TDM } from '../../../src/data/match';
+import { damagePlayer } from '../../../src/game/player';
 import { noteDamage, noteDeath } from '../../../src/game/stats';
 
 function idle(over: Partial<NetInput> = {}): NetInput {
@@ -134,6 +136,16 @@ describe('서버 경기 방(§J-3)', () => {
     t.input('a0', [encodeInput(1, idle({ pick: 'lancer' }))]);
     t.step();
     expect(t.st.bots[0]!.loadout.primary?.id).toBe('lancer');
+    // 죽어 있을 때 고르면 그 총을 들고 부활한다(D2-13)
+    const dead = t.st.bots[0]!;
+    damagePlayer(dead.p, 999, 'shot');
+    t.step();
+    expect(dead.p.alive).toBe(false);
+    t.input('a0', [encodeInput(2, idle({ pick: 'viper' }))]);
+    for (let i = 0; i < 60 * TDM.respawnDelay + 10; i++) t.step();
+    expect(dead.p.alive).toBe(true);
+    expect(dead.loadout.primary?.id).toBe('viper');
+    expect(dead.loadout.current).toBe('primary');
   });
 
   it('탈주: 킬피드에 "탈주", 팀 인원에서 빠지고, 한 팀이 모두 나가면 남은 팀 승리', () => {

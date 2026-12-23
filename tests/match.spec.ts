@@ -149,3 +149,32 @@ test('지도: 보이는 적은 빨간 점, 놓치면 마지막 자리에 ? (D2-1
   expect(await count([255, 59, 59])).toBe(0);
   await page.screenshot({ path: 'test-results/map-enemy-lost.png' });
 });
+
+test('데스매치: 죽어 있을 때도 무기 선택 버튼으로 고른 총을 들고 부활한다 (D2-13)', async ({ page }) => {
+  await start(page, 'tdm', '1');
+  await page.evaluate(() => {
+    const m = window.__cs!.match()!;
+    for (const b of m.bots) b.remote = true;
+    Object.assign(window.__cs!.player(), { invulnerable: 0, health: 0, alive: false });
+  });
+  // 사망이 처리되면, 느린 헤드리스에서도 고를 시간이 있게 부활을 붙잡아 둔다
+  await page.waitForFunction(() => {
+    const m = window.__cs!.match()!;
+    if (m.respawnLeft <= 0) return false;
+    m.respawnLeft = 60;
+    return true;
+  });
+  await page.locator('.weapon-menu-btn').tap();
+  await expect(page.locator('.weapon-panel')).toBeVisible();
+  await page.screenshot({ path: 'test-results/respawn-pick.png' });
+  await page.locator('.weapon-panel [data-weapon="viper"]').tap();
+  await expect(page.locator('.weapon-panel')).toBeHidden();
+  expect(await page.evaluate(() => window.__cs!.player().alive)).toBe(false);
+  await page.evaluate(() => {
+    window.__cs!.match()!.respawnLeft = 0.1;
+  });
+  await expect.poll(() => page.evaluate(() => window.__cs!.player().alive), { timeout: 15_000 }).toBe(true);
+  const l = await page.evaluate(() => window.__cs!.state().loadout);
+  expect(l.current).toBe('primary');
+  expect(l.primary?.id).toBe('viper');
+});

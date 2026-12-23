@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { HITBOX } from '../data/hitbox';
 import type { Bot } from '../game/bots';
 import type { Cover } from './ally-cover';
-import { buildOperator, setHitFlash, setOutline, setSilhouette, type OperatorRig, type OutlineColor, type RigMaterial } from './models/operator';
+import { buildOperator, disposeOperator, setHitFlash, setOutline, setSilhouette, type OperatorRig, type OutlineColor, type RigMaterial } from './models/operator';
 
 const ALLY_TEXT = '#8fbaff';
 const FALL_TIME = 0.3;
@@ -119,6 +119,7 @@ export class BotsView {
     const rig = buildOperator(team);
     const { root, body, upper, headGroup, arms, legL, legR, mats } = rig;
     if (team === 'them') setOutline(rig, this.outline);
+    else setSilhouette(rig, 'off');
     const tag = team === 'us' ? nameTag(bot.name) : null;
     if (tag) {
       tag.position.set(0, 2.08, 0);
@@ -173,7 +174,7 @@ export class BotsView {
       seen.add(bot.id);
       let e = this.entries.get(bot.id);
       if (!e || e.team !== bot.team) {
-        if (e) this.group.remove(e.root);
+        if (e) this.drop(e);
         e = this.build(bot);
         this.entries.set(bot.id, e);
       }
@@ -253,14 +254,22 @@ export class BotsView {
     }
     for (const [id, e] of this.entries) {
       if (!seen.has(id)) {
-        this.group.remove(e.root);
+        this.drop(e);
         this.entries.delete(id);
       }
     }
   }
 
+  /** 봇을 빼고 이 봇만 쓰던 재질·이름표를 지운다 */
+  private drop(e: Entry): void {
+    this.group.remove(e.root);
+    disposeOperator(e.rig);
+    e.tag?.material.map?.dispose();
+    e.tag?.material.dispose();
+  }
+
   clear(): void {
-    for (const e of this.entries.values()) this.group.remove(e.root);
+    for (const e of this.entries.values()) this.drop(e);
     this.entries.clear();
   }
 }
