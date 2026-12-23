@@ -1,0 +1,26 @@
+import { expect, test } from '@playwright/test';
+import { enter } from './helpers/login';
+import { loaded, openPlay } from './helpers/menu';
+
+test('경기 전 로딩 화면: 준비하는 동안 봇 경기는 멈춰 있고, 다 되면 걷힌다 (F2-13)', async ({ page }) => {
+  await page.goto('/');
+  await enter(page);
+  await openPlay(page);
+  await page.locator('.play-mode-card[data-choice="tdm"]').tap();
+  await page.locator('.play-start-btn').tap();
+  const loading = page.locator('#loading');
+  await expect(loading).toBeVisible();
+  await expect(loading.locator('.ld-title')).toHaveText('TWINROOF');
+  await expect(loading.locator('.ld-sub')).toContainText('팀 데스매치');
+  const left = () => page.evaluate(() => window.__cs!.match()!.phaseLeft);
+  const before = await left();
+  await loaded(page);
+  // 로딩에 걸린 시간만큼 경기 시간이 줄어들지 않는다
+  expect(before - (await left())).toBeLessThan(2);
+  await expect(page.locator('.play-panel')).toBeHidden();
+  // 로딩이 걷힌 뒤에는 경기가 흐른다
+  await expect.poll(left).toBeLessThan(before);
+  // 두 번째부터는 준비된 것을 다시 쓴다
+  await page.evaluate(() => window.__cs!.reset());
+  await loaded(page);
+});

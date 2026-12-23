@@ -252,7 +252,22 @@ export class SoundEngine {
     return buf;
   }
 
-  /** 첫 발에서 멈칫하지 않게 총성을 틈틈이 하나씩 미리 굽는다 */
+  /** 아직 굽지 않은 소리(경기에 먼저 쓰이는 순서) */
+  private bakeJobs: (() => void)[] = [];
+  private bakeTotal = 0;
+
+  /** 소리를 하나 미리 굽는다(로딩 화면에서 이어서 부른다). 더 구울 게 있으면 true */
+  bakeStep(): boolean {
+    this.bakeJobs.shift()?.();
+    return this.bakeJobs.length > 0;
+  }
+
+  /** 미리 구운 비율 0~1 */
+  get bakeProgress(): number {
+    return this.bakeTotal === 0 ? 1 : 1 - this.bakeJobs.length / this.bakeTotal;
+  }
+
+  /** 첫 발에서 멈칫하지 않게 총성을 틈틈이 하나씩 미리 굽는다(메뉴에 있는 동안) */
   private bakeShots(): void {
     const jobs: (() => void)[] = (Object.keys(FOLEY) as FoleyKind[]).map((k) => () => void this.foleyBuffer(k));
     for (const k of Object.keys(IMPACT_VARIANTS) as ImpactKind[]) {
@@ -264,9 +279,10 @@ export class SoundEngine {
     for (let i = 0; i < SHOT_VARIANTS; i++) jobs.push(() => void this.shotBuffer('viper', 'funky_cyber', i), () => void this.shotBuffer('viper', 'prime', i));
     for (const k of Object.keys(FOLEY) as FoleyKind[]) jobs.push(() => void this.foleyBuffer(k, true));
     for (let n = 1; n <= PRIME_ACE; n++) jobs.push(() => void this.primeKillBuffer(n));
+    this.bakeJobs = jobs;
+    this.bakeTotal = jobs.length;
     const next = (): void => {
-      jobs.shift()?.();
-      if (jobs.length > 0) setTimeout(next, 60);
+      if (this.bakeJobs === jobs && this.bakeStep()) setTimeout(next, 60);
     };
     setTimeout(next, 200);
   }

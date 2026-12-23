@@ -765,3 +765,25 @@
 #menu .play-start-btn:hover { background: #ff5866; }
 #menu .play-start-btn:active { transform: scale(0.98); }
 
+
+/* ---- 경기 전 로딩 화면 (F2-13) ---- */
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: flex-end;
+  background:
+    linear-gradient(180deg, rgb(6 10 18 / 35%) 0%, rgb(6 10 18 / 45%) 45%, rgb(4 7 13 / 94%) 100%),
+    url('../assets/lobby-bg.jpg') center / cover no-repeat #0a0e16;
+  touch-action: none;
+}
+#loading.hidden { display: none; }
+.ld-box { width: 100%; padding: 0 clamp(28px, 5vw, 72px) clamp(28px, 5vh, 56px); color: #fff; }
+.ld-sub { font-size: clamp(15px, 1.6vw, 21px); font-weight: 700; color: rgb(255 255 255 / 80%); }
+.ld-title { margin: 2px 0 18px; font-size: clamp(40px, 6.4vw, 84px); font-weight: 700; line-height: 1.05; letter-spacing: 2px; }
+.ld-track { height: 6px; background: rgb(255 255 255 / 18%); overflow: hidden; }
+.ld-bar { height: 100%; background: #fff; transform: scaleX(0); transform-origin: left; }
+.ld-line { display: flex; justify-content: space-between; margin-top: 10px; font-size: clamp(14px, 1.4vw, 18px); font-weight: 700; }
+.ld-percent { font-variant-numeric: tabular-nums; }
+.ld-tip { margin-top: 18px; font-size: clamp(14px, 1.4vw, 18px); color: rgb(255 255 255 / 75%); }

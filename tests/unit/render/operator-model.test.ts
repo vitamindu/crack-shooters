@@ -58,7 +58,7 @@ describe('캐릭터 모델 "실사 특수부대"', () => {
 });
 
 describe('적 테두리 빛', () => {
-  it('켜면 몸 조각마다 선·빛 껍데기가 같은 관절에 붙고, 색을 바꾸거나 끌 수 있다', async () => {
+  it('켜면 몸 조각마다 껍데기 한 겹이 같은 관절에 붙고, 색을 바꾸거나 끌 수 있다', async () => {
     const { setOutline, OUTLINE_HEX } = await import('../../../src/render/models/operator');
     const r = buildOperator('them');
     let body = 0;
@@ -70,7 +70,7 @@ describe('적 테두리 빛', () => {
     r.root.traverse((o) => {
       if ((o as THREE.Mesh).isMesh && o.userData.outline) hulls.push(o as THREE.Mesh);
     });
-    expect(hulls.length).toBe(body * 2);
+    expect(hulls.length).toBe(body);
     const color = () => ((hulls[0]!.material as THREE.ShaderMaterial).uniforms.uColor!.value as THREE.Color).getHex();
     expect(color()).toBe(OUTLINE_HEX.yellow);
     setOutline(r, 'purple');

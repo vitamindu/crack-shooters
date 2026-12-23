@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { enter } from './helpers/login';
-import { openPlay } from './helpers/menu';
+import { loaded, openPlay } from './helpers/menu';
 
 test('맵 선택: 메뉴에서 SUNSHRINE을 고르면 그 맵으로 경기가 시작되고, 다시 열어도 기억한다 (§G-1-2)', async ({ page }) => {
   test.setTimeout(120_000);
@@ -67,6 +67,7 @@ test('새 맵: 데스매치 전용 맵은 폭파에서 숨고, 세 맵 모두 �
     } else {
       await page.evaluate(([c, m]) => window.__cs!.start(c as 'tdm', { teamSize: 1, difficulty: 'normal', map: m as 'tideworks' }), [s.choice, s.map]);
     }
+    await loaded(page);
     await expect.poll(() => page.evaluate(() => window.__cs!.match()?.bots.length)).toBe(1);
     expect(await page.evaluate(() => window.__cs!.mapId())).toBe(s.map);
     await page.waitForTimeout(1200);

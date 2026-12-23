@@ -14,7 +14,7 @@ import { mvpLine, renderScoreTable, type AvatarFor } from './score-table';
 const killPhoto = (id: WeaponId): string => renderWeaponPhoto(id, 'default', 160, 64);
 const photoQueue = Object.keys(WEAPONS) as WeaponId[];
 
-/** 킬로그 총 사진을 한 장 미리 찍는다. 다 찍었으면 false */
+/** 킬로그 총 사진을 한 장 미리 찍는다. 찍을 것이 없었으면 false */
 export function warmKillPhoto(): boolean {
   const id = photoQueue.pop();
   if (id) killPhoto(id);

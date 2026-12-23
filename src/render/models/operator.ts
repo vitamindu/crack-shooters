@@ -500,36 +500,43 @@ export const OUTLINE_HEX: Readonly<Record<OutlineColor, number>> = { red: 0xff2d
 /** 테두리 두께(화면 높이 절반에 대한 비율: 거리·줌과 상관없이 같은 굵기). 높이 800px에서 0.003 ≈ 1.2px */
 const CORE_W = 0.003;
 const GLOW_W = 0.007;
+/** 몸 부위의 대략적인 반지름(m). 껍데기 가장자리에서 진한 선이 끝나는 자리를 계산할 때 쓴다 */
+const PART_R = 0.1;
 
 /**
- * 뒷면만 그리는 껍데기를 법선 방향으로 부풀린다(화면 비율 기준이라 멀어도, 스코프로 당겨도 같은 굵기).
- * glow 층은 바깥으로 갈수록 투명해진다.
+ * 뒷면만 그리는 껍데기를 빛 두께(GLOW_W)만큼 법선 방향으로 부풀린다(화면 비율 기준이라 멀어도, 스코프로 당겨도 같은 굵기).
+ * 한 겹 안에서 몸 쪽 CORE_W까지는 진한 선, 그 바깥은 옅어지는 빛으로 칠한다(1.0.7: 두 겹을 한 겹으로 줄여 적을 덜 그린다).
  */
-function outlineMaterial(color: number, width: number, glow: boolean): THREE.ShaderMaterial {
+function outlineMaterial(color: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color(color) }, uWidth: { value: width } },
+    uniforms: { uColor: { value: new THREE.Color(color) } },
     vertexShader: `
-      uniform float uWidth;
       varying float vFace;
+      varying float vCore;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         vec3 n = normalize(normalMatrix * normal);
-        float dist = max(-mv.z, 0.6);
-        mv.xyz += n * uWidth * dist / projectionMatrix[1][1];
+        float unit = max(-mv.z, 0.6) / projectionMatrix[1][1];
+        mv.xyz += n * unit * ${GLOW_W.toFixed(4)};
         vFace = abs(dot(n, normalize(-mv.xyz)));
+        // 둥근 부위에서 몸 가장자리로부터 CORE_W 떨어진 곳의 법선 기울기
+        float r = (${PART_R.toFixed(2)} + unit * ${CORE_W.toFixed(4)}) / (${PART_R.toFixed(2)} + unit * ${GLOW_W.toFixed(4)});
+        vCore = sqrt(1.0 - r * r);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
       uniform vec3 uColor;
       varying float vFace;
+      varying float vCore;
       void main() {
-        ${glow ? 'float a = smoothstep(0.0, 0.55, vFace) * 0.55;' : 'float a = 1.0;'}
-        gl_FragColor = vec4(uColor * ${glow ? '1.6' : '1.25'}, a);
+        float core = smoothstep(vCore - 0.06, vCore + 0.06, vFace);
+        float a = mix(smoothstep(0.0, 0.55, vFace) * 0.55, 1.0, core);
+        gl_FragColor = vec4(uColor * mix(1.6, 1.25, core), a);
         #include <colorspace_fragment>
       }`,
     side: THREE.BackSide,
-    transparent: glow,
-    depthWrite: !glow,
+    transparent: true,
+    depthWrite: false,
     toneMapped: false,
     fog: false,
     // 몸(스텐실 1) 위에는 그리지 않는다: 팔·벨트 둘레 같은 안쪽 선이 없고 바깥 테두리만 남는다
@@ -542,13 +549,12 @@ function outlineMaterial(color: number, width: number, glow: boolean): THREE.Sha
   });
 }
 
-const outlineMats = new Map<string, THREE.ShaderMaterial>();
-function outlineMat(color: OutlineColor, glow: boolean): THREE.ShaderMaterial {
-  const key = `${color}:${glow}`;
-  let m = outlineMats.get(key);
+const outlineMats = new Map<OutlineColor, THREE.ShaderMaterial>();
+function outlineMat(color: OutlineColor): THREE.ShaderMaterial {
+  let m = outlineMats.get(color);
   if (!m) {
-    m = outlineMaterial(OUTLINE_HEX[color], glow ? GLOW_W : CORE_W, glow);
-    outlineMats.set(key, m);
+    m = outlineMaterial(OUTLINE_HEX[color]);
+    outlineMats.set(color, m);
   }
   return m;
 }
@@ -580,19 +586,16 @@ export function setOutline(rig: OperatorRig, color: OutlineColor | null): void {
       if (m.isMesh && !m.userData.outline && !(o as THREE.Sprite).isSprite) bodyMeshes.push(m);
     });
     for (const m of bodyMeshes) {
-      const geo = hullOf(m.geometry);
-      for (const glow of [false, true]) {
-        const h = new THREE.Mesh(geo, outlineMat(color, glow));
-        h.userData.outline = glow ? 'glow' : 'core';
-        h.renderOrder = glow ? 2 : 1;
-        m.parent?.add(h);
-        hulls.push(h);
-      }
+      const h = new THREE.Mesh(hullOf(m.geometry), outlineMat(color));
+      h.userData.outline = true;
+      h.renderOrder = 2;
+      m.parent?.add(h);
+      hulls.push(h);
     }
   }
   for (const h of hulls) {
     h.visible = color !== null;
-    if (color) h.material = outlineMat(color, h.userData.outline === 'glow');
+    if (color) h.material = outlineMat(color);
   }
 }
 

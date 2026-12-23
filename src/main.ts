@@ -52,6 +52,7 @@ import { Hud } from './ui/hud';
 import { KillBanner } from './ui/kill-banner';
 import { applyDesignFit, fitDesign, type DesignFit } from './ui/layout';
 import { MapOverlay } from './ui/map-overlay';
+import { LoadingScreen } from './ui/loading-screen';
 import { AceTracker, MatchHud, warmKillPhoto, type EndingOutcome } from './ui/match-hud';
 import { QueueBar, RankedScreen } from './ui/ranked';
 import { signed } from './ui/rank-badge';
@@ -156,6 +157,7 @@ const hud = new Hud(hudRoot, (id) => {
   sound.click();
 });
 const killBanner = new KillBanner(hudRoot);
+const loadingScreen = new LoadingScreen(document.body);
 let killStreak = 0;
 const ACE_KILLS = 5;
 const reloadCues = new ReloadCues();
@@ -523,14 +525,80 @@ function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void
   killBanner.clear();
   resetView(true);
   paused = false;
-  if (m) {
+  const label = mode === 'practice' ? '연습' : `${mode === 'tdm' ? '팀 데스매치' : '폭파'} · ${opts.teamSize}대${opts.teamSize}`;
+  void prepareMatch(label, () => {
+    if (!m) return;
     if (m.mode === 'bomb') {
       matchHud.showBanner('라운드 1', sideHint(m), 'info', 3);
     } else {
       matchHud.showBanner('팀 데스매치', `${opts.teamSize}대${opts.teamSize} · 먼저 ${TDM.killTarget}킬 · ${Math.round(TDM.timeLimit / 60)}분`, 'info', 3);
     }
     sound.roundStart();
-  }
+  });
+}
+
+/** 로딩 화면이 떠 있나(봇 경기·연습은 그동안 멈춰 있다) */
+let loading = false;
+/** 로딩 도중 나가거나 새 경기를 시작하면 앞의 준비는 그만둔다 */
+let loadingRun = 0;
+/** 온라인은 서버 경기가 이미 시작됐으므로 꼭 필요한 준비가 끝난 뒤 이만큼만 더 준비한다(초). 남은 소리는 뒤에서 이어 굽는다 */
+const ONLINE_EXTRA_LOAD = 1.5;
+
+function stopLoading(): void {
+  loadingRun++;
+  loading = false;
+  loadingScreen.hide();
+}
+
+/** 경기 중에 처음 만들면 멈칫하는 것을 로딩 화면 뒤에서 모두 만든다(F2-13) */
+async function prepareMatch(label: string, onReady: () => void): Promise<void> {
+  const run = ++loadingRun;
+  loading = true;
+  loadingScreen.show(map.name, label);
+  // 막대가 화면에 그려질 틈을 준다. 끊긴 준비면 false
+  const breathe = async (): Promise<boolean> => {
+    await new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
+    return run === loadingRun;
+  };
+  // 두 프레임이면 frame()이 캐릭터 모델까지 만들어 둔다
+  if (!(await breathe()) || !(await breathe())) return;
+  loadingScreen.progress(0.15, '무기를 준비하는 중');
+  if (!(await breathe())) return;
+  viewModel.prepareAll(equippedSkins);
+  loadingScreen.progress(0.35, '화면을 준비하는 중');
+  if (!(await breathe())) return;
+  warmScene();
+  const deadline = net ? performance.now() + ONLINE_EXTRA_LOAD * 1000 : Infinity;
+  loadingScreen.progress(0.6, '무기 그림을 준비하는 중');
+  if (!(await breathe())) return;
+  // 한 번에 30ms씩만 일하고 막대를 고친다
+  const chunk = async (step: () => boolean, tell: () => void): Promise<boolean> => {
+    for (let more = true; more && performance.now() < deadline; ) {
+      const until = performance.now() + 30;
+      while (more && performance.now() < until) more = step();
+      tell();
+      if (!(await breathe())) return false;
+    }
+    return true;
+  };
+  if (!(await chunk(warmKillPhoto, () => undefined))) return;
+  if (!(await chunk(() => sound.bakeStep(), () => loadingScreen.progress(0.7 + 0.3 * sound.bakeProgress, '소리를 준비하는 중')))) return;
+  loadingScreen.progress(1, '준비 완료');
+  loading = false;
+  autoQuality.pause();
+  // 첫 화면을 그린 다음에 걷는다
+  if (!(await breathe())) return;
+  loadingScreen.hide();
+  onReady();
+}
+
+/** 셰이더·도형을 GPU에 올린다. 먼저 viewModel.prepareAll을 부른다 */
+function warmScene(): void {
+  needWarm = false;
+  view.warm({ scene: viewModel.scene, camera: viewModel.camera });
+  viewModel.releaseSpares();
+  // 준비하느라 멈춘 시간은 프레임 측정에서 뺀다
+  autoQuality.pause();
 }
 
 /** 게임 시작 전 로그인 화면(로그인해야 게임을 할 수 있다) */
@@ -652,12 +720,15 @@ function startOnline(info: MatchStartInfo): void {
   matchHud.setRankChange(null);
   paused = false;
   const n = info.roster.length / 2;
-  matchHud.showBanner(
-    `${info.ranked ? '랭크전 · ' : ''}${m.mode === 'bomb' ? '라운드 1' : '팀 데스매치'}`,
-    m.mode === 'bomb' ? sideHint(m) : `${n}대${n} · 먼저 ${TDM.killTarget}킬`,
-    'info', 3,
-  );
-  sound.roundStart();
+  const ranked = info.ranked ? '랭크전 · ' : '';
+  void prepareMatch(`${ranked}${m.mode === 'bomb' ? '폭파' : '팀 데스매치'} · ${n}대${n}`, () => {
+    matchHud.showBanner(
+      `${ranked}${m.mode === 'bomb' ? '라운드 1' : '팀 데스매치'}`,
+      m.mode === 'bomb' ? sideHint(m) : `${n}대${n} · 먼저 ${TDM.killTarget}킬`,
+      'info', 3,
+    );
+    sound.roundStart();
+  });
 }
 
 /** 내가 경기에서 나간다(탈주) */
@@ -669,6 +740,7 @@ function leaveOnline(): void {
 /** 경기가 끝났거나 나왔다: 로비 화면으로 */
 function endOnline(message: string | null): void {
   if (!net) return;
+  stopLoading();
   net = null;
   paused = true;
   killStreak = 0;
@@ -682,18 +754,16 @@ function endOnline(message: string | null): void {
   if (message) notice(message);
 }
 
-/** 킬로그 총 사진을 미리 찍는다. 처음 킬이 난 순간에 찍으면 화면이 멈칫한다. 메뉴에서는 쉬엄쉬엄, 경기 시작 때는 남은 것을 모두 */
-function warmKillPhotos(all: boolean): void {
-  while (warmKillPhoto()) {
-    if (all) continue;
-    setTimeout(() => {
-      if (paused) warmKillPhotos(false);
-    }, 150);
-    return;
-  }
+/** 메뉴에 있는 동안 킬로그 총 사진을 쉬엄쉬엄 미리 찍는다(처음 킬이 난 순간에 찍으면 멈칫한다). 남은 것은 로딩 화면에서 */
+function warmKillPhotos(): void {
+  if (!warmKillPhoto()) return;
+  setTimeout(() => {
+    if (paused) warmKillPhotos();
+  }, 150);
 }
 
 function openMenu(): void {
+  stopLoading();
   paused = true;
   killStreak = 0;
   killBanner.clear();
@@ -701,7 +771,7 @@ function openMenu(): void {
   matchHud.hideResult();
   view.setMap(TWINROOF_MAP);
   menu.show(startSession);
-  warmKillPhotos(false);
+  warmKillPhotos();
 }
 
 function sideHint(m: MatchState): string {
@@ -1119,7 +1189,7 @@ function frame(now: number): void {
     controls.pitch = clampPitch(controls.pitch + gy.pitch * k);
   }
   // 자동 그래픽(F2-8): 끊기면 해상도를 조금씩 낮추고 여유가 생기면 되돌린다
-  if (settings.value.graphics === 'auto' && autoQuality.frame(now)) applyGraphics();
+  if (settings.value.graphics === 'auto' && !loading && autoQuality.frame(now)) applyGraphics();
   // 발로란트 스타일 경기 종료 슬로우 모션: 0.3초 동안 1.0 → 0.22로 감속, 2.6초 후 결과 화면으로 전환
   let slowScale = 1;
   let endingZoom = 0;
@@ -1137,7 +1207,7 @@ function frame(now: number): void {
   const simElapsed = elapsed * slowScale;
 
   // 설정·버튼 편집 중: 연습·봇 경기는 멈춘다(온라인은 계속, 입력만 없음)
-  const frozen = (settingsOpen || buttonEditor.isOpen) && !net;
+  const frozen = (settingsOpen || buttonEditor.isOpen || loading) && !net;
   acc = frozen ? 0 : acc + simElapsed;
   let steps = 0;
   while (acc >= STEP && steps < 8) {
@@ -1280,16 +1350,12 @@ function frame(now: number): void {
     empty: vmPose.reloadEmpty ?? false, perShell: vmPose.reloadPerShell ?? false, tap: vmPose.skin === 'prime',
   })) sound.foley(cue, vmPose.weapon, 0, vmPose.skin === 'prime' ? 'prime' : 'default');
   viewModel.update(vmPose, view.camera, view.camera.aspect, simElapsed);
-  if (needWarm) {
-    needWarm = false;
+  // 로딩 화면이 가리고 있으면 그리지 않는다(준비가 더 빨리 끝난다)
+  if (needWarm && !loading) {
     viewModel.prepareAll(equippedSkins);
-    view.warm({ scene: viewModel.scene, camera: viewModel.camera });
-    viewModel.releaseSpares();
-    warmKillPhotos(true);
-    // 준비하느라 멈춘 시간은 프레임 측정에서 뺀다
-    autoQuality.pause();
+    warmScene();
   }
-  view.render({ scene: viewModel.scene, camera: viewModel.camera }, zoom && !fullZoom ? { zoom, size: def.scopeSize } : null);
+  if (!loading) view.render({ scene: viewModel.scene, camera: viewModel.camera }, zoom && !fullZoom ? { zoom, size: def.scopeSize } : null);
 
   // 관전 중이면 탄 수도 보고 있는 아군 총의 것(온라인은 남의 탄 수를 받지 않아 '-')
   const hw = ally ? currentWeapon(ally.loadout) : w;
