@@ -3,12 +3,29 @@ import * as THREE from 'three';
 import type { MapBox } from '../game/map';
 import type { BombState } from '../game/match';
 
+/** 가운데가 밝고 가장자리로 사라지는 원 */
+function glowTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  if (g) {
+    const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, 'rgba(255,255,255,1)');
+    r.addColorStop(0.35, 'rgba(255,255,255,0.35)');
+    r.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = r;
+    g.fillRect(0, 0, 64, 64);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
 export class BombView {
   readonly group = new THREE.Group();
   private bomb = new THREE.Group();
   private light: THREE.Mesh;
   private lightMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
-  private glow: THREE.PointLight;
+  /** 불빛 번짐. 진짜 빛(PointLight)은 쓰지 않는다: 폭탄이 나타나는 순간 모든 재질의 셰이더를 다시 만들어 화면이 멈춘다 */
+  private glow: THREE.Mesh;
   private barriers = new THREE.Group();
   private barrierMat = new THREE.MeshBasicMaterial({
     color: 0x4fa3ff, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide,
@@ -22,8 +39,13 @@ export class BombView {
     panel.position.set(-0.04, 0.17, 0);
     this.light = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), this.lightMat);
     this.light.position.set(0.11, 0.18, 0);
-    this.glow = new THREE.PointLight(0xff3030, 0, 4);
-    this.glow.position.set(0.11, 0.35, 0);
+    this.glow = new THREE.Mesh(new THREE.CircleGeometry(1.1, 28), new THREE.MeshBasicMaterial({
+      map: glowTexture(), color: 0xff3030, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending,
+      polygonOffset: true, polygonOffsetFactor: -3,
+    }));
+    this.glow.rotation.x = -Math.PI / 2;
+    this.glow.position.set(0, 0.02, 0);
+    this.glow.visible = false;
     this.bomb.add(body, panel, this.light, this.glow);
     this.bomb.visible = false;
     this.group.add(this.bomb, this.barriers);
@@ -62,11 +84,11 @@ export class BombView {
       }
       const on = this.blink < 0.1;
       this.lightMat.color.setHex(on ? 0xff3030 : 0x551010);
-      this.glow.intensity = on ? 2 : 0;
+      this.glow.visible = on;
     } else {
       this.blink = 0;
       this.lightMat.color.setHex(b.status === 'defused' ? 0x30ff60 : 0x551010);
-      this.glow.intensity = 0;
+      this.glow.visible = false;
     }
     return beep;
   }

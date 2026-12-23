@@ -37,6 +37,7 @@ import { launch, previewPath } from './game/throwables';
 import { currentSpread, currentWeapon, giveWeapon, scopeZoom } from './game/weapons';
 import { BombCues } from './audio/bomb-cues';
 import { BombView } from './render/bomb-view';
+import { AutoQuality } from './render/auto-quality';
 import { BotsView, type BotPose } from './render/bots-view';
 import { DummiesView } from './render/dummies-view';
 import { WorldEffects } from './render/effects';
@@ -51,7 +52,7 @@ import { Hud } from './ui/hud';
 import { KillBanner } from './ui/kill-banner';
 import { applyDesignFit, fitDesign, type DesignFit } from './ui/layout';
 import { MapOverlay } from './ui/map-overlay';
-import { AceTracker, MatchHud, type EndingOutcome } from './ui/match-hud';
+import { AceTracker, MatchHud, warmKillPhoto, type EndingOutcome } from './ui/match-hud';
 import { QueueBar, RankedScreen } from './ui/ranked';
 import { signed } from './ui/rank-badge';
 import { Menu, type MenuChoice, type MenuOptions } from './ui/menu';
@@ -226,13 +227,17 @@ fullscreenBtn.addEventListener('pointerup', (e) => {
 hudRoot.appendChild(fullscreenBtn);
 const buttonEditor = new ButtonEditor(settings, controls, () => fit, () => sound.click());
 /** 자동 그래픽(F2-8): 끊겨서 해상도를 몇 단계 낮췄는가(0 그대로, 1 중간, 2 낮음) */
-let autoLowered = 0;
+const autoQuality = new AutoQuality();
+/** 지도를 다시 그릴 때까지 남은 시간(초) */
+let mapWait = 0;
+let warmedLow: boolean | null = null;
 function applyGraphics(): void {
   const g = settings.value.graphics;
   const low = g === 'low';
-  const autoPr = autoLowered >= 2 ? GRAPHICS.lowPixelRatio : autoLowered === 1 ? GRAPHICS.midPixelRatio : GRAPHICS.highPixelRatio;
-  view.setQuality(low ? GRAPHICS.lowPixelRatio : g === 'auto' ? autoPr : GRAPHICS.highPixelRatio, !low);
-  needWarm = true;
+  view.setQuality(low ? GRAPHICS.lowPixelRatio : g === 'auto' ? autoQuality.pixelRatio : GRAPHICS.highPixelRatio, !low);
+  // 그림자를 바꿀 때만 셰이더가 새로 필요하다. 해상도만 바뀔 때 다시 준비하면 경기 중에 멈칫한다
+  if (low !== warmedLow) needWarm = true;
+  warmedLow = low;
 }
 const spotter = new EnemySpotter();
 let spotRound = -1;
@@ -677,6 +682,17 @@ function endOnline(message: string | null): void {
   if (message) notice(message);
 }
 
+/** 킬로그 총 사진을 미리 찍는다. 처음 킬이 난 순간에 찍으면 화면이 멈칫한다. 메뉴에서는 쉬엄쉬엄, 경기 시작 때는 남은 것을 모두 */
+function warmKillPhotos(all: boolean): void {
+  while (warmKillPhoto()) {
+    if (all) continue;
+    setTimeout(() => {
+      if (paused) warmKillPhotos(false);
+    }, 150);
+    return;
+  }
+}
+
 function openMenu(): void {
   paused = true;
   killStreak = 0;
@@ -685,6 +701,7 @@ function openMenu(): void {
   matchHud.hideResult();
   view.setMap(TWINROOF_MAP);
   menu.show(startSession);
+  warmKillPhotos(false);
 }
 
 function sideHint(m: MatchState): string {
@@ -1061,9 +1078,6 @@ let frames = 0;
 let fpsWindowStart = last;
 /** 메뉴→경기로 넘어온 첫 프레임에 셰이더를 미리 만든다(교전 시작 순간 멈춤 방지) */
 let needWarm = true;
-/** 자동 그래픽 판단용(경기 중 프레임 수) */
-let autoFrames = 0;
-let autoStart = 0;
 
 settings.subscribe((s) => {
   controls.sensX = s.sensX;
@@ -1088,6 +1102,7 @@ function frame(now: number): void {
     bombView.group.visible = false;
     botsView.group.visible = false;
     needWarm = true;
+    autoQuality.pause();
     requestAnimationFrame(frame);
     return;
   }
@@ -1103,19 +1118,8 @@ function frame(now: number): void {
     controls.yaw += gy.yaw * k;
     controls.pitch = clampPitch(controls.pitch + gy.pitch * k);
   }
-  // 자동 그래픽(F2-8): 5초 평균이 45fps 밑이면 해상도를 낮춘다(1.5 → 1.2 → 1.0, 두 단계까지)
-  if (settings.value.graphics === 'auto' && autoLowered < 2) {
-    if (autoStart === 0) autoStart = now;
-    autoFrames++;
-    if (now - autoStart >= GRAPHICS.autoWindow * 1000) {
-      if ((autoFrames * 1000) / (now - autoStart) < GRAPHICS.autoMinFps) {
-        autoLowered++;
-        applyGraphics();
-      }
-      autoFrames = 0;
-      autoStart = now;
-    }
-  }
+  // 자동 그래픽(F2-8): 끊기면 해상도를 조금씩 낮추고 여유가 생기면 되돌린다
+  if (settings.value.graphics === 'auto' && autoQuality.frame(now)) applyGraphics();
   // 발로란트 스타일 경기 종료 슬로우 모션: 0.3초 동안 1.0 → 0.22로 감속, 2.6초 후 결과 화면으로 전환
   let slowScale = 1;
   let endingZoom = 0;
@@ -1280,6 +1284,10 @@ function frame(now: number): void {
     needWarm = false;
     viewModel.prepareAll(equippedSkins);
     view.warm({ scene: viewModel.scene, camera: viewModel.camera });
+    viewModel.releaseSpares();
+    warmKillPhotos(true);
+    // 준비하느라 멈춘 시간은 프레임 측정에서 뺀다
+    autoQuality.pause();
   }
   view.render({ scene: viewModel.scene, camera: viewModel.camera }, zoom && !fullZoom ? { zoom, size: def.scopeSize } : null);
 
@@ -1354,7 +1362,12 @@ function frame(now: number): void {
     { p, yaw: controls.yaw, fovDeg: 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * view.camera.aspect) * (180 / Math.PI), blind: st.flashLeft > 0.7 },
     ...m.bots.filter((b) => b.team === 'us').map((b): Watcher => ({ p: b.p, yaw: b.p.yaw, fovDeg: BOT.fovDeg, blind: b.flashLeft > 0 })),
   ], m.bots.filter((b) => b.team === 'them')) : [];
-  mapOverlay.update({ player: { x: p.x, z: p.z, yaw: controls.yaw, alive: p.alive }, allies, enemies, bomb: bombShown });
+  // 지도는 초당 30번이면 충분하다(그릴 때마다 그림을 GPU로 다시 보낸다)
+  mapWait -= elapsed;
+  if (mapWait <= 0.004) {
+    mapWait = Math.max(0, mapWait) + 1 / 30;
+    mapOverlay.update({ player: { x: p.x, z: p.z, yaw: controls.yaw, alive: p.alive }, allies, enemies, bomb: bombShown });
+  }
 
   healFx.update(elapsed);
   if (damageFresh) damageFresh = false;

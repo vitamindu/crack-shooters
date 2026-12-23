@@ -11,6 +11,16 @@ import type { RankChange } from '../net/protocol';
 import { rankChangeLine } from './rank-badge';
 import { mvpLine, renderScoreTable, type AvatarFor } from './score-table';
 
+const killPhoto = (id: WeaponId): string => renderWeaponPhoto(id, 'default', 160, 64);
+const photoQueue = Object.keys(WEAPONS) as WeaponId[];
+
+/** 킬로그 총 사진을 한 장 미리 찍는다. 다 찍었으면 false */
+export function warmKillPhoto(): boolean {
+  const id = photoQueue.pop();
+  if (id) killPhoto(id);
+  return id !== undefined;
+}
+
 const FEED_LIFE = 5.5;
 const FEED_MAX = 5;
 const ACE_DURATION = 4.2;
@@ -371,7 +381,7 @@ export class MatchHud {
     const mid = div(leftSide, 'kf-mid');
     if (e.weapon in WEAPONS) {
       const wId = e.weapon as WeaponId;
-      const photoUrl = renderWeaponPhoto(wId, 'default', 160, 64);
+      const photoUrl = killPhoto(wId);
       if (photoUrl) {
         const img = document.createElement('img');
         img.className = 'kf-weapon-img';

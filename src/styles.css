@@ -706,11 +706,11 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(180deg, rgb(154 176 190 / 74%) 0%, rgb(164 156 134 / 78%) 100%);
+  /* 뒤 화면 흐림(backdrop-filter)은 쓰지 않는다: 에이스 순간에 3D 화면을 매 프레임 다시 흐려야 해서 끊긴다 */
+  background: linear-gradient(180deg, rgb(154 176 190 / 80%) 0%, rgb(164 156 134 / 83%) 100%);
   border-top: 2px solid rgb(255 255 255 / 68%);
   border-bottom: 2px solid rgb(255 255 255 / 58%);
   box-shadow: 0 12px 34px rgb(0 0 0 / 45%);
-  backdrop-filter: blur(3px);
   overflow: hidden;
 }
 

@@ -29,3 +29,35 @@ test('캐릭터 9명이 한 화면에 있어도 그리기 호출·삼각형이 �
   expect(g.calls).toBeLessThan(220);
   expect(g.triangles).toBeLessThan(200_000);
 });
+
+test('폭탄이 설치돼도, 처음 킬이 나도 경기 중에 새로 준비하는 것이 없다(순간 멈춤 방지)', async ({ page }) => {
+  await page.goto('/');
+  await enter(page);
+  await play(page, 'bomb-attack', { size: 1 });
+  await page.waitForTimeout(1500);
+  const r = await page.evaluate(async () => {
+    const cs = window.__cs!;
+    const raf = () => new Promise((res) => requestAnimationFrame(res));
+    const before = cs.gpu().programs;
+    const m = cs.match()!;
+    const p = cs.player();
+    p.invulnerable = 999;
+    cs.controls.setView(0, -0.5);
+    m.phase = 'planted';
+    m.phaseLeft = 39;
+    Object.assign(m.bomb, { status: 'planted', carrier: null, pos: [p.x, p.y, p.z - 2.5], timer: 39 });
+    for (let i = 0; i < 8; i++) await raf();
+    // 킬로그 총 사진은 미리 찍혀 있어서 이 자리에서 새로 그리지 않는다
+    const orig = HTMLCanvasElement.prototype.toDataURL;
+    let photos = 0;
+    HTMLCanvasElement.prototype.toDataURL = function (...a) { photos++; return orig.apply(this, a); };
+    for (const weapon of ['viper', 'longshot', 'hornet'] as const) {
+      cs.pushKillFeed({ killer: 'a', killerTeam: 'us', victim: 'b', victimTeam: 'them', weapon, head: false });
+    }
+    HTMLCanvasElement.prototype.toDataURL = orig;
+    return { before, after: cs.gpu().programs, photos };
+  });
+  await page.screenshot({ path: 'test-results/bomb-planted.png' });
+  expect(r.after).toBe(r.before);
+  expect(r.photos).toBe(0);
+});

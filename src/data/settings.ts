@@ -103,10 +103,16 @@ export const AIM_ASSIST = {
 /** 그래픽(F2-8) */
 export const GRAPHICS = {
   highPixelRatio: 1.5,
-  /** 자동: 끊기면 먼저 이만큼, 그래도 끊기면 lowPixelRatio로 낮춘다(v0.10.5) */
-  midPixelRatio: 1.2,
   lowPixelRatio: 1,
-  /** 자동: 이 시간 평균이 minFps 밑이면 낮춘다 */
-  autoWindow: 5,
-  autoMinFps: 45,
+  /** 자동: 끊기면 한 단계씩 낮추고, 여유가 있으면 한 단계씩 올린다. 마지막은 많이 끊길 때(autoBadFps 밑)만 */
+  autoLevels: [1.5, 1.35, 1.2, 1.1, 1, 0.9],
+  /** 재는 시간(초) */
+  autoWindow: 2,
+  autoMinFps: 54,
+  autoBadFps: 42,
+  /** 이 이상이 autoGoodWindows번 이어지면 한 단계 올려 본다 */
+  autoGoodFps: 58,
+  autoGoodWindows: 5,
+  /** 낮춰도 안 빨라지는 기기에서 되돌아갈 단계(1.2배) */
+  autoFallback: 2,
 } as const;

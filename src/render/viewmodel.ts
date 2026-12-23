@@ -220,6 +220,7 @@ export class ViewModel {
   private reloadBlend = 0;
   private lowerBlend = 0;
   private adsBlend = 0;
+  private spare: THREE.Group | null = null;
   private bobPhase = 0;
   /** 연사·권총: 노리쇠·슬라이드가 뒤로 간 정도(1→0) */
   private boltKick = 0;
@@ -333,7 +334,9 @@ export class ViewModel {
    */
   prepareAll(equipped?: EquippedSkins): void {
     // 숨기면 셰이더 미리 만들기(compile)가 건너뛴다: 보이게 두되 카메라 뒤 멀리 둔다
+    this.releaseSpares();
     const spare = new THREE.Group();
+    this.spare = spare;
     spare.position.set(0, 0, 8);
     spare.scale.setScalar(SCALE);
     this.camera.add(spare);
@@ -343,6 +346,13 @@ export class ViewModel {
       if (!m.parent) spare.add(m);
     }
     this.ensureBomb();
+  }
+
+  /** 미리 만들기가 끝나면 안 쓰는 총을 장면에서 뺀다(두면 안 보여도 매 프레임 자세를 계산한다). 모델과 셰이더는 남아 있다 */
+  releaseSpares(): void {
+    this.spare?.removeFromParent();
+    this.spare?.clear();
+    this.spare = null;
   }
 
   fire(): void {
