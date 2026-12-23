@@ -3,7 +3,7 @@
  * 사격 판정(히트스캔·관통)과 폭발 판정을 여기서 한다. 3단계 이후 경기 시뮬레이션도 같은 판정 함수를 쓴다.
  */
 import { HITBOX } from '../data/hitbox';
-import { MELEE, SHOOTING, WEAPONS, bodyPenetration, damageAt, type HitZone, type WeaponId } from '../data/weapons';
+import { MELEE, SHOOTING, WEAPONS, penetrationOf, damageAt, type HitZone, type WeaponId } from '../data/weapons';
 import type { ThrowableId } from '../data/throwables';
 import { createDummy, damageDummy, rayHitDummy, stepDummy, type Body, type Dummy } from './dummies';
 import type { MapData, Vec3, World } from './map';
@@ -191,6 +191,7 @@ export function resolveFire<T extends Body>(
   const pellets: Pellet[] = [];
   const perTarget = new Map<T, BodyHit<T>>();
   const zoneRank = { head: 2, body: 1, leg: 0 };
+  const pen = penetrationOf(def);
   for (let i = 0; i < def.pellets; i++) {
     const [dx, dy, dz] = sampleCone(rng, a.yaw, a.pitch, a.spread);
     const tr = traceBullet(world, targets, ex, ey, ez, dx, dy, dz, def.range);
@@ -202,8 +203,8 @@ export function resolveFire<T extends Body>(
     let through = 1;
     for (const b of tr.bodies) {
       const penetrated = b.wall || through < 1;
-      const dmg = damageAt(def, b.t, b.zone) * (b.wall ? SHOOTING.penetrationMul : 1) * through;
-      through *= bodyPenetration(def);
+      const dmg = damageAt(def, b.t, b.zone) * (b.wall ? pen : 1) * through;
+      through *= pen;
       const prev = perTarget.get(b.body);
       if (prev) {
         prev.damage += dmg;

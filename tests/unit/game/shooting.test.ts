@@ -62,17 +62,15 @@ describe('사격 판정', () => {
     expect(ev.some((e) => e.type === 'hit')).toBe(false);
   });
 
-  it('얇은 벽은 관통하고 피해는 50% (E1-14)', () => {
-    const map = rangeMap([box(-2, 0, -5.1, 2, 3, -5, 'plank', true)]);
-    const st = createPractice(map);
-    st.player.pitch = pitchTo(1.2, 10);
-    const ev = step(map, st, 0.05, { fire: true, pitch: st.player.pitch });
-    const hit = ev.find((e) => e.type === 'hit');
-    // 랜서 10m: 계단식 몸 39(v0.10.6), 관통 50%
-    expect(hit).toMatchObject({ zone: 'body', penetrated: true, damage: Math.round(39 * 0.5) });
-    const shot = ev.find((e) => e.type === 'shot');
-    if (shot?.type !== 'shot') throw new Error();
-    expect(shot.pellets[0]!.holes.length).toBe(1);
+  it('얇은 벽 관통 피해: 소총·저격 80%, 나머지 50% (E1-14)', () => {
+    const map = rangeMap([box(-2, 0, -5.1, 2, 3, -5, 'plank', true)], []);
+    const world = { boxes: map.boxes, ladders: [] };
+    const d = createDummy(1, { pos: [0, 0, -10], yaw: 0 });
+    for (const [weapon, mul] of [['lancer', 0.8], ['viper', 0.8], ['falcon', 0.8], ['longshot', 0.8], ['spark', 0.5], ['buzz', 0.5]] as const) {
+      const { hits, pellets } = resolveFire(world, createRng(1), [d], 0, 1.3, 0, { weapon, yaw: 0, pitch: 0, spread: 0 });
+      expect(hits[0]).toMatchObject({ penetrated: true, damage: Math.round(damageAt(WEAPONS[weapon], -hits[0]!.point[2], hits[0]!.zone) * mul) });
+      expect(pellets[0]!.holes.length).toBe(1);
+    }
   });
 
   it('샷건은 산탄 9발 피해를 합쳐 한 번에 알린다', () => {

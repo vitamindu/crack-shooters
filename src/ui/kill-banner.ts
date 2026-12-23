@@ -48,7 +48,7 @@ function ringParts(t: number, cy: number, color: (i: number) => PartColor, over:
 /** 헤드샷 처치: 문양 한가운데 겹치는 빨간 X. 막대 네 개가 네 귀퉁이에서 날아와 꽂힌다 */
 function headCross(cy: number): string {
   const bar = 'M77 5L80 0L83 5L82.2 19.5L80 22.5L77.8 19.5Z';
-  return [45, 135, 225, 315].map((deg) => `<g transform="rotate(${deg} 80 ${cy}) translate(0 ${cy - 27})">`
+  return [45, 135, 225, 315].map((deg) => `<g transform="rotate(${deg} 80 ${cy}) translate(80 ${cy}) scale(0.68) translate(-80 -27)">`
     + `<path class="kb-head-x" d="${bar}" fill="#ff2b3c" stroke="rgba(20, 4, 8, 0.9)" stroke-width="2.6" stroke-linejoin="round" paint-order="stroke"/></g>`).join('');
 }
 
