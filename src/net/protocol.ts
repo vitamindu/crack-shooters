@@ -15,7 +15,7 @@ import type { MatchInput } from '../game/match';
 import type { FighterStats } from '../game/stats';
 import { SHOP_ITEMS, type ShopItem } from '../data/economy';
 
-export const PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 14;
 
 /**
  * 프로필 사진(§J-7): 가운데를 정사각형으로 잘라 size px JPEG data URL로 보낸다.
@@ -278,7 +278,7 @@ export interface SnapMe {
   flashLeft: number;
   flashTotal: number;
   respawnLeft: number;
-  killedBy: { by: number | null; weapon: WeaponId | DeathCause; head: boolean } | null;
+  killedBy: { by: number | null; weapon: WeaponId | DeathCause; head: boolean; pen?: boolean } | null;
 }
 
 export interface SnapDrop {

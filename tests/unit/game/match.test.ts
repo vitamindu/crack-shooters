@@ -6,7 +6,7 @@ import { damagePlayer, emptyInput } from '../../../src/game/player';
 import {
   NO_ITEM_INPUT, aliveCount, createMatch, matchWorlds, stepMatch, teamCount, type MatchEvent, type MatchInput, type MatchOptions, type MatchState,
 } from '../../../src/game/match';
-import { emptyCombatInput, giveWeapon } from '../../../src/game/weapons';
+import { createLoadout, emptyCombatInput, giveWeapon } from '../../../src/game/weapons';
 import { DT } from './helpers';
 
 const MAP = TWINROOF_MAP;
@@ -370,6 +370,22 @@ describe('팀 데스매치 (D2-13)', () => {
     expect(ev.some((e) => e.type === 'heal' && e.id === 0)).toBe(true);
     expect(st.player.health).toBe(100);
     expect(st.heals).toHaveLength(0);
+  });
+
+  it('한 발로 앞사람과 뒷사람을 맞히면 뒷사람 킬에만 관통 표시가 붙는다', () => {
+    const st = createMatch(MAP, 'tdm', 'attack', 1, { ...STILL, teamSize: 2 });
+    run(st, 0.05);
+    st.loadout = createLoadout('lancer', 'spark', true);
+    const foes = st.bots.filter((b) => b.team === 'them').slice(0, 2);
+    Object.assign(st.player, { x: 0, y: 0, z: 15, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: -0.03, invulnerable: 0 });
+    foes.forEach((b, i) => {
+      b.remote = true;
+      Object.assign(b.p, { x: 0, y: 0, z: 12 - i * 2, vx: 0, vy: 0, vz: 0, health: 25, armor: 0, invulnerable: 0 });
+    });
+    const kills = run(st, 0.5, { fire: true }).flatMap((e) => (e.type === 'kill' ? [e] : []));
+    expect(kills.map((k) => k.victimId).sort()).toEqual(foes.map((b) => b.id).sort());
+    expect(kills.find((k) => k.victimId === foes[0]!.id)!.entry.pen).toBeUndefined();
+    expect(kills.find((k) => k.victimId === foes[1]!.id)!.entry.pen).toBe(true);
   });
 
   it('힐팩은 시간이 지나면 사라진다', () => {

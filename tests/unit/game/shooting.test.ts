@@ -3,6 +3,7 @@ import { THROW } from '../../../src/data/throwables';
 import { createDummy, rayHitbox } from '../../../src/game/dummies';
 import { box, type MapData } from '../../../src/game/map';
 import { createPractice, resolveFire, stepPractice, traceRay, type GameEvent, type PracticeInput } from '../../../src/game/practice';
+import { WEAPONS, damageAt, type WeaponId } from '../../../src/data/weapons';
 import { createRng } from '../../../src/game/rng';
 import { grenadeDamage, flashDuration, launch, moveProjectile } from '../../../src/game/throwables';
 import { emptyCombatInput, giveWeapon } from '../../../src/game/weapons';
@@ -179,10 +180,36 @@ describe('사격 판정', () => {
     const d = createDummy(1, { pos: [0, 0, -6], yaw: 0 });
     const hit = resolveFire(world, createRng(1), [d], 0, 1.3, 0, { weapon: 'lancer', yaw: 0, pitch: 0, spread: 0 });
     expect(hit.hits.length).toBe(1);
-    expect(hit.pellets[0]!.flesh).toBe(hit.hits[0]!.zone);
+    expect(hit.pellets[0]!.flesh).toEqual([{ point: hit.hits[0]!.point, zone: hit.hits[0]!.zone }]);
     const miss = resolveFire(world, createRng(1), [d], 0, 1.3, 0, { weapon: 'lancer', yaw: Math.PI, pitch: 0, spread: 0 });
     expect(miss.hits.length).toBe(0);
     expect(miss.pellets[0]!.flesh).toBeUndefined();
+  });
+
+  it('총알은 사람을 관통한다: 소총·저격 80%, 나머지 50%, 지날 때마다 곱한다 (E1-14)', () => {
+    const map = rangeMap([], []);
+    const world = { boxes: map.boxes, ladders: [] };
+    const line = [-9, -3, -6].map((z, i) => createDummy(i, { pos: [0, 0, z], yaw: 0 }));
+    const fire = (weapon: WeaponId) => resolveFire(world, createRng(1), line, 0, 1.3, 0, { weapon, yaw: 0, pitch: 0, spread: 0 }).hits;
+    for (const [weapon, mul] of [['viper', 0.8], ['lancer', 0.8], ['falcon', 0.8], ['longshot', 0.8], ['spark', 0.5], ['buzz', 0.5], ['hammer', 0.5]] as const) {
+      const hits = fire(weapon);
+      expect(hits.map((h) => h.body.id)).toEqual([1, 2, 0]); // 가까운 순서
+      expect(hits.map((h) => h.penetrated)).toEqual([false, true, true]);
+      hits.forEach((h, i) => {
+        const base = damageAt(WEAPONS[weapon], -h.point[2], h.zone);
+        expect(Math.abs(h.damage - base * mul ** i)).toBeLessThanOrEqual(0.5);
+      });
+    }
+  });
+
+  it('산탄은 맞은 알이 모두 관통일 때만 관통으로 친다', () => {
+    const map = rangeMap([], []);
+    const world = { boxes: map.boxes, ladders: [] };
+    const front = createDummy(1, { pos: [0, 0, -3], yaw: 0 });
+    const beside = createDummy(2, { pos: [0.35, 0, -4], yaw: 0 });
+    const { hits } = resolveFire(world, createRng(3), [front, beside], 0, 1.3, 0, { weapon: 'scatter', yaw: 0, pitch: 0, spread: 8 });
+    expect(hits.find((h) => h.body === front)!.penetrated).toBe(false);
+    expect(hits.find((h) => h.body === beside)!.penetrated).toBe(false);
   });
 });
 

@@ -31,7 +31,8 @@ export interface Fighter {
   p: PlayerState;
   loadout: Loadout;
   /** 죽은 원인(죽기 전엔 null): 누가(null이면 스스로·환경), 무엇으로, 머리였나 */
-  killedBy: { by: number | null; weapon: WeaponId | DeathCause; head: boolean } | null;
+  /** pen: 벽이나 다른 사람을 뚫은 총알에 죽었다 */
+  killedBy: { by: number | null; weapon: WeaponId | DeathCause; head: boolean; pen?: boolean } | null;
   /** 돈과 이번 구매 단계에 산 것(폭파 모드, §E-2) */
   wallet: Wallet;
 }

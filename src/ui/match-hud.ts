@@ -24,6 +24,13 @@ const HEADSHOT_SCOPE_SVG = `<svg viewBox="0 0 24 24" fill="none" xmlns="http://w
   <path d="M12 1.5V6M12 18V22.5M1.5 12H6M18 12H22.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
 </svg>`;
 
+/** 관통 킬 표식: 총알이 지나간 자리에서 파편이 위아래로 갈라진다 */
+const PENETRATION_SVG = `<svg viewBox="0 0 28 26" fill="currentColor" xmlns="http://www.w3.org/2000/svg" aria-label="관통">
+  <path d="M0 9.6H2V10.2H8.6C11.6 10.2 14 11.4 15.6 13C14 14.6 11.6 15.8 8.6 15.8H2V16.4H0Z"/>
+  <path d="M5 1.2L13.8 4.4L13 0L20.2 4.6L24.6 0L27.4 10.4C18.6 9.4 10.4 6.4 5 1.2Z"/>
+  <path d="M5 24.8L13.8 21.6L13 26L20.2 21.4L24.6 26L27.4 15.6C18.6 16.6 10.4 19.6 5 24.8Z"/>
+</svg>`;
+
 /** 폭탄·수류탄·낙하 등 비무기 킬 아이콘 SVG */
 const CAUSE_ICON_SVG: Record<DeathCause, string> = {
   bomb: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="11" cy="14" r="6.5" fill="currentColor"/><path d="M15 8L18 5M19 3L21 5M16 4L18 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
@@ -360,8 +367,8 @@ export class MatchHud {
       div(leftSide, 'kf-name', e.killer);
     }
 
-    // 중앙: 무기 실루엣 이미지 + 헤드샷 스코프 표식
-    const mid = div(item, 'kf-mid');
+    // 처치자 쪽: 무기 실루엣 + 헤드샷 + 관통 표식(색 경계에 걸치지 않는다)
+    const mid = div(leftSide, 'kf-mid');
     if (e.weapon in WEAPONS) {
       const wId = e.weapon as WeaponId;
       const photoUrl = renderWeaponPhoto(wId, 'default', 160, 64);
@@ -385,6 +392,10 @@ export class MatchHud {
     if (e.head) {
       const scope = div(mid, 'kf-head-scope');
       scope.innerHTML = HEADSHOT_SCOPE_SVG;
+    }
+    if (e.pen) {
+      const pen = div(mid, 'kf-pen');
+      pen.innerHTML = PENETRATION_SVG;
     }
 
     // 우측: 피해자 영역

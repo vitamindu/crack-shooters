@@ -58,6 +58,8 @@ export interface KillEntry {
   victimTeam: Team;
   weapon: WeaponId | DeathCause;
   head: boolean;
+  /** 관통 킬(벽 또는 다른 사람을 뚫고) */
+  pen?: boolean;
 }
 
 export interface MatchOptions {
@@ -640,6 +642,7 @@ function hurt(
   victim: Fighter, damage: number, cause: 'grenade' | 'shot', attacker: Fighter | null, weapon: WeaponId | DeathCause, head: boolean,
   out: MatchEvent[],
   book?: StatsBook,
+  pen = false,
 ): void {
   const p = victim.p;
   if (!p.alive || damage <= 0 || p.invulnerable > 0) return;
@@ -652,7 +655,7 @@ function hurt(
       : { type: 'playerHurt', damage, cause, id: victim.id });
     if (victim.id === PLAYER_ID) out.push(...evs);
   }
-  if (!p.alive) victim.killedBy = { by: attacker ? attacker.id : null, weapon, head };
+  if (!p.alive) victim.killedBy = { by: attacker ? attacker.id : null, weapon, head, ...(pen ? { pen } : {}) };
   if (attacker && 'brain' in victim) hearSound((victim as Bot).brain, [attacker.p.x, attacker.p.y, attacker.p.z]);
 }
 
@@ -821,7 +824,7 @@ export function stepMatch(
           const victim = foes[bodies.indexOf(h.body)]!;
           // 무적인 적에게는 피해 0(화면에 '무효!', v0.10.7)
           const immune = victim.p.invulnerable > 0;
-          hurt(victim, h.damage, 'shot', f, a.weapon, h.zone === 'head', out, st.stats);
+          hurt(victim, h.damage, 'shot', f, a.weapon, h.zone === 'head', out, st.stats, h.penetrated);
           if (person) out.push({ type: 'hit', targetId: victim.id, zone: h.zone, damage: immune ? 0 : h.damage, killed: !victim.p.alive, penetrated: h.penetrated, point: h.point, source: a.weapon, by: f.id });
         }
         // 총소리: 상대 팀 봇이 듣는다
@@ -905,14 +908,14 @@ export function stepMatch(
     b.seenAlive = b.p.alive;
   }
   for (const f of deaths) {
-    const k = f.killedBy ?? { by: null, weapon: 'fall' as const, head: false };
+    const k: NonNullable<Fighter['killedBy']> = f.killedBy ?? { by: null, weapon: 'fall', head: false };
     f.killedBy = k;
     if (f.id === PLAYER_ID) st.playerKilledBy = k;
     const killer = k.by !== null && k.by !== f.id ? byId.get(k.by) ?? null : null;
     noteDeath(st.stats, f.id, killer ? killer.id : null, k.head, k.weapon === 'left', k.weapon);
     out.push({
       type: 'kill', victimId: f.id, pos: [f.p.x, f.p.y, f.p.z],
-      entry: { killer: killer ? killer.name : f.name, victim: f.name, killerTeam: killer ? killer.team : null, victimTeam: f.team, weapon: k.weapon, head: k.head },
+      entry: { killer: killer ? killer.name : f.name, victim: f.name, killerTeam: killer ? killer.team : null, victimTeam: f.team, weapon: k.weapon, head: k.head, ...(k.pen ? { pen: true } : {}) },
     });
     // 킬 보상(E2-3)과 무기 떨어뜨리기(§E-2-1): 주무기, 없으면 기본이 아닌 권총
     if (st.mode === 'bomb' && killer && killer.team !== f.team) earn(killer.wallet, ECONOMY.killReward);

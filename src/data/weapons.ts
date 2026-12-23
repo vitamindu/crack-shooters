@@ -204,11 +204,19 @@ export const SHOOTING = {
   recoilRecoverTau: 0.1,
   /** 예광은 이 발 수마다(첫 발 포함) */
   tracerEvery: 3,
-  /** 관통한 탄의 피해 배율 */
+  /** 벽을 관통한 탄의 피해 배율 */
   penetrationMul: 0.5,
+  /** 사람을 관통할 때마다 곱하는 피해 배율(E1-14): 관통력 높은 총 / 나머지 */
+  bodyPenHigh: 0.8,
+  bodyPenLow: 0.5,
   /** 관통 가능한 벽 수 */
   maxPenetrations: 1,
 } as const;
+
+/** 관통력이 높은 총: 소총과 지정사수·저격소총 */
+export function bodyPenetration(def: Pick<WeaponDef, 'cls'>): number {
+  return def.cls === 'rifle' || def.cls === 'sniper' ? SHOOTING.bodyPenHigh : SHOOTING.bodyPenLow;
+}
 
 /** 칼 판정: 조준선 한 줄 + 둘레 원뿔(coneDeg) 위 rays줄. 가운데가 맞으면 가운데, 아니면 가장 가까운 줄 */
 export const MELEE = {

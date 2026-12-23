@@ -174,6 +174,8 @@ export class SoundEngine {
   private primeKills = new Map<number, AudioBuffer>();
   /** 울리고 있는 프라임 처치음(다음 처치음이 오면 비켜 준다) */
   private lastPrimeKill: GainNode | null = null;
+  /** 마지막 내 에이스 소리의 음량(다음 에이스가 끊는다) */
+  private lastAce: GainNode | null = null;
   private impacts = new Map<string, AudioBuffer>();
   private impactCount = 0;
   /** 예약해 둔 노리쇠 소리(무기를 바꾸면 멈춘다) */
@@ -474,7 +476,7 @@ export class SoundEngine {
   }
 
   /** 처치음이 모이는 곳: 살짝 눌러 단단하게 만들고, 겹쳐도 찢어지지 않게 한다 */
-  private killBus(th: KillTheme): AudioNode {
+  private killBus(th: KillTheme): { input: AudioNode; out: GainNode } {
     const ctx = this.ctx!;
     const drive = ctx.createWaveShaper();
     const curve = new Float32Array(1025);
@@ -483,7 +485,7 @@ export class SoundEngine {
     const g = ctx.createGain();
     g.gain.value = th.level;
     drive.connect(g).connect(this.master!);
-    return drive;
+    return { input: drive, out: g };
   }
 
   /** 타격: 딱 → 쿵(빠르게 떨어져 바로 멎음), 그동안 잡음이 빈틈없이 찬다 */
@@ -539,28 +541,47 @@ export class SoundEngine {
   }
 
   /** 처치음: 단단한 타격 + 킬마다 조금씩 오르는 베이스 */
-  private killSting(th: KillTheme, t: number, streak: number, head: boolean): void {
+  private killSting(th: KillTheme, t: number, streak: number, head: boolean, dest: AudioNode = this.killBus(th).input): void {
     const idx = Math.min(th.notes.length - 1, streak - 1);
     const note = th.notes[idx]!;
-    const dest = this.killBus(th);
     this.killImpact(th, dest, t, 1, 1 + idx * 0.04 + (head ? 0.08 : 0), 1);
     this.killBass(th, dest, t + 0.05, note, th.bass.gain, th.bass.dur);
     this.killPlucks(th, dest, t, note);
   }
 
   /**
-   * 에이스: 5킬 처치음에 이어 같은 간격으로 두드리다가,
-   * 마지막 타격에서 음이 위로 뛰어 단단하게 버티며 끝난다(내려가는 음 없음).
+   * 내 에이스(5킬)와 오버킬(6킬부터 매번): 5킬 처치음으로 시작하는 에이스 소리 전체.
+   * 앞의 에이스 소리가 아직 나고 있으면 끊고 처음부터 다시 낸다.
    */
   ace(killSound: SkinKillSound = 'default'): void {
     if (!this.ready) return;
     const t = this.ctx!.currentTime;
+    this.lastAce?.gain.setTargetAtTime(0, t, 0.012);
+    this.lastAce = null;
     if (killSound === 'prime') {
       this.primeKill(PRIME_ACE, t + 0.015);
+      this.lastAce = this.lastPrimeKill;
       return;
     }
     const th = KILL_THEMES[killSound];
-    const dest = this.killBus(th);
+    const bus = this.killBus(th);
+    this.lastAce = bus.out;
+    this.killSting(th, t + 0.015, 5, false, bus.input);
+    this.aceTail(th, bus.input, t);
+  }
+
+  /** 남이 에이스를 했을 때 */
+  otherAce(): void {
+    if (!this.ready) return;
+    const th = KILL_THEMES.default;
+    this.aceTail(th, this.killBus(th).input, this.ctx!.currentTime);
+  }
+
+  /**
+   * 에이스 뒷부분: 5킬 처치음에 이어 같은 간격으로 두드리다가,
+   * 마지막 타격에서 음이 위로 뛰어 단단하게 버티며 끝난다(내려가는 음 없음).
+   */
+  private aceTail(th: KillTheme, dest: AudioNode, t: number): void {
     this.killImpact(th, dest, t + th.step, 0.75, 1.1, 0.55);
     this.killImpact(th, dest, t + th.step * 2, 0.85, 1.2, 0.65);
     const fin = t + th.step * 3;

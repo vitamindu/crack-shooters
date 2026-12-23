@@ -156,6 +156,7 @@ const hud = new Hud(hudRoot, (id) => {
 });
 const killBanner = new KillBanner(hudRoot);
 let killStreak = 0;
+const ACE_KILLS = 5;
 const reloadCues = new ReloadCues();
 /** 방금 내가 쓰러뜨린 상대들(에이스가 내 것인지 판단). 킬 처리 때 뺀다 */
 const myKills = new Set<number>();
@@ -844,8 +845,9 @@ function handle(e: MatchEvent): void {
         killStreak += 1;
         myKills.add(e.targetId);
         const activeSkin = equippedSkinFor(equippedSkins, currentWeapon(st.loadout).id);
-        sound.hit(head, true, killStreak, activeSkin.killSound, e.source === 'knife');
-        if (!m && killStreak > 0 && killStreak % 5 === 0) sound.ace(activeSkin.killSound);
+        // 5킬부터(오버킬 포함)는 킬마다 에이스 소리가 처음부터 다시 난다
+        sound.hit(head, killStreak < ACE_KILLS, killStreak, activeSkin.killSound, e.source === 'knife');
+        if (killStreak >= ACE_KILLS) sound.ace(activeSkin.killSound);
         killBanner.setSkin(activeSkin.killBanner);
         killBanner.show(killStreak, head);
       } else {
@@ -943,7 +945,7 @@ function handle(e: MatchEvent): void {
         for (const h of pl.holes) effects.addImpact(h.point, h.normal);
         if (pl.normal) effects.addImpact(pl.end, pl.normal);
         if (e.tracer && i === 0) effects.addTracer(muzzle, pl.end, enemy);
-        if (pl.flesh && m) bloodAt(m, e.id, e.origin, pl.end, pl.flesh === 'head');
+        if (m) for (const f of pl.flesh ?? []) bloodAt(m, e.id, e.origin, f.point, f.zone === 'head');
       });
       break;
     }
@@ -964,8 +966,8 @@ function handle(e: MatchEvent): void {
       matchHud.kill(e.entry, aceRes.streak);
       if (aceRes.isAce) {
         matchHud.showAce(e.entry.killer);
-        // 방금 내가 쓰러뜨렸으면 든 무기 스킨의 소리, 남의 에이스는 기본
-        sound.ace(mine ? equippedSkinFor(equippedSkins, currentWeapon(st.loadout).id).killSound : 'default');
+        // 내 에이스 소리는 명중(hit) 때 이미 났다
+        if (!mine) sound.otherAce();
       }
       if (e.victimId === PLAYER_ID && e.entry.killerTeam !== null) {
         killStreak = 0;

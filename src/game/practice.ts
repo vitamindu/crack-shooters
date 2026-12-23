@@ -3,7 +3,7 @@
  * 사격 판정(히트스캔·관통)과 폭발 판정을 여기서 한다. 3단계 이후 경기 시뮬레이션도 같은 판정 함수를 쓴다.
  */
 import { HITBOX } from '../data/hitbox';
-import { MELEE, SHOOTING, WEAPONS, damageAt, type HitZone, type WeaponId } from '../data/weapons';
+import { MELEE, SHOOTING, WEAPONS, bodyPenetration, damageAt, type HitZone, type WeaponId } from '../data/weapons';
 import type { ThrowableId } from '../data/throwables';
 import { createDummy, damageDummy, rayHitDummy, stepDummy, type Body, type Dummy } from './dummies';
 import type { MapData, Vec3, World } from './map';
@@ -37,8 +37,8 @@ export interface Pellet {
   normal: Vec3 | null;
   /** 관통한 얇은 벽 입구(탄흔용) */
   holes: { point: Vec3; normal: Vec3 }[];
-  /** 사람 몸에 맞았으면 그 부위(화면: 피격 입자·움찔) */
-  flesh?: HitZone;
+  /** 지나간 사람 몸들의 자리와 부위(화면: 피격 입자·움찔) */
+  flesh?: { point: Vec3; zone: HitZone }[];
 }
 
 export type GameEvent =
@@ -83,10 +83,19 @@ export interface TraceResult<T extends Body = Body> {
   holes: { t: number; normal: Vec3 }[];
 }
 
-/** 히트스캔 한 줄: 얇은 벽은 최대 N개 관통, 두꺼운 벽에서 멈춘다. 가장 가까운 몸 하나만 맞는다 */
-export function traceRay<T extends Body>(
+export interface BulletPath<T extends Body = Body> {
+  /** 멈춘 곳(두꺼운 벽 또는 사거리 끝) */
+  t: number;
+  normal: Vec3 | null;
+  /** 지나간 몸, 가까운 순서. wall = 그 앞에서 얇은 벽을 뚫었다 */
+  bodies: { body: T; zone: HitZone; t: number; wall: boolean }[];
+  holes: { t: number; normal: Vec3 }[];
+}
+
+/** 총알 한 줄: 얇은 벽은 최대 N개 관통, 사람은 모두 관통, 두꺼운 벽에서 멈춘다 */
+export function traceBullet<T extends Body>(
   world: World, targets: readonly T[], ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, range: number,
-): TraceResult<T> {
+): BulletPath<T> {
   const hits: { tIn: number; normal: Vec3; thin: boolean }[] = [];
   for (const b of world.boxes) {
     const h = rayAabb(ox, oy, oz, dx, dy, dz, b, range);
@@ -94,34 +103,35 @@ export function traceRay<T extends Body>(
   }
   hits.sort((a, b) => a.tIn - b.tIn);
   let stopT = range;
-  let stopNormal: Vec3 | null = null;
-  let firstThin = Infinity;
-  let pens = 0;
+  let normal: Vec3 | null = null;
   const holes: { t: number; normal: Vec3 }[] = [];
   for (const h of hits) {
-    if (h.thin && pens < SHOOTING.maxPenetrations) {
-      pens++;
+    if (h.thin && holes.length < SHOOTING.maxPenetrations) {
       holes.push({ t: h.tIn, normal: h.normal });
-      if (firstThin === Infinity) firstThin = h.tIn;
       continue;
     }
     stopT = h.tIn;
-    stopNormal = h.normal;
+    normal = h.normal;
     break;
   }
-  let target: TraceResult<T>['target'] = null;
-  let targetT = stopT;
+  const firstThin = holes[0]?.t ?? Infinity;
+  const bodies: BulletPath<T>['bodies'] = [];
   for (const d of targets) {
-    const r = rayHitDummy(d, ox, oy, oz, dx, dy, dz, targetT);
-    if (r && r.t < targetT) {
-      targetT = r.t;
-      target = { body: d, zone: r.zone };
-    }
+    const r = rayHitDummy(d, ox, oy, oz, dx, dy, dz, stopT);
+    if (r && r.t < stopT) bodies.push({ body: d, zone: r.zone, t: r.t, wall: r.t > firstThin });
   }
-  if (target) {
-    return { t: targetT, normal: null, target, penetrated: targetT > firstThin, holes: holes.filter((h) => h.t < targetT) };
-  }
-  return { t: stopT, normal: stopNormal, target: null, penetrated: false, holes };
+  bodies.sort((a, b) => a.t - b.t);
+  return { t: stopT, normal, bodies, holes };
+}
+
+/** 가장 가까운 몸 하나에서 멈추는 한 줄(칼) */
+export function traceRay<T extends Body>(
+  world: World, targets: readonly T[], ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, range: number,
+): TraceResult<T> {
+  const b = traceBullet(world, targets, ox, oy, oz, dx, dy, dz, range);
+  const f = b.bodies[0];
+  if (!f) return { t: b.t, normal: b.normal, target: null, penetrated: false, holes: b.holes };
+  return { t: f.t, normal: null, target: { body: f.body, zone: f.zone }, penetrated: f.wall, holes: b.holes.filter((h) => h.t < f.t) };
 }
 
 /**
@@ -164,6 +174,7 @@ export interface BodyHit<T extends Body> {
   body: T;
   damage: number;
   zone: HitZone;
+  /** 벽이나 다른 사람을 뚫고 맞았다(산탄은 맞은 알이 모두 그럴 때) */
   penetrated: boolean;
   point: Vec3;
 }
@@ -182,19 +193,24 @@ export function resolveFire<T extends Body>(
   const zoneRank = { head: 2, body: 1, leg: 0 };
   for (let i = 0; i < def.pellets; i++) {
     const [dx, dy, dz] = sampleCone(rng, a.yaw, a.pitch, a.spread);
-    const tr = traceRay(world, targets, ex, ey, ez, dx, dy, dz, def.range);
-    const end = point(ex, ey, ez, dx, dy, dz, tr.t);
-    const pl: Pellet = { end, normal: tr.normal, holes: tr.holes.map((h) => ({ point: point(ex, ey, ez, dx, dy, dz, h.t), normal: h.normal })) };
-    if (tr.target) pl.flesh = tr.target.zone;
+    const tr = traceBullet(world, targets, ex, ey, ez, dx, dy, dz, def.range);
+    const at = (t: number) => point(ex, ey, ez, dx, dy, dz, t);
+    const pl: Pellet = { end: at(tr.t), normal: tr.normal, holes: tr.holes.map((h) => ({ point: at(h.t), normal: h.normal })) };
+    if (tr.bodies.length > 0) pl.flesh = tr.bodies.map((b) => ({ point: at(b.t), zone: b.zone }));
     pellets.push(pl);
-    if (tr.target) {
-      const dmg = damageAt(def, tr.t, tr.target.zone) * (tr.penetrated ? SHOOTING.penetrationMul : 1);
-      const prev = perTarget.get(tr.target.body);
+    // 앞사람을 지날 때마다 피해가 줄어든다
+    let through = 1;
+    for (const b of tr.bodies) {
+      const penetrated = b.wall || through < 1;
+      const dmg = damageAt(def, b.t, b.zone) * (b.wall ? SHOOTING.penetrationMul : 1) * through;
+      through *= bodyPenetration(def);
+      const prev = perTarget.get(b.body);
       if (prev) {
         prev.damage += dmg;
-        if (zoneRank[tr.target.zone] > zoneRank[prev.zone]) prev.zone = tr.target.zone;
+        prev.penetrated &&= penetrated;
+        if (zoneRank[b.zone] > zoneRank[prev.zone]) prev.zone = b.zone;
       } else {
-        perTarget.set(tr.target.body, { body: tr.target.body, damage: dmg, zone: tr.target.zone, penetrated: tr.penetrated, point: end });
+        perTarget.set(b.body, { body: b.body, damage: dmg, zone: b.zone, penetrated, point: at(b.t) });
       }
     }
   }

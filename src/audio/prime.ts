@@ -67,18 +67,22 @@ export function renderPrimeFoley(kind: FoleyKind, rate: number, seed: number): F
   };
   if (kind === 'magOut') {
     // 걸쇠가 풀리며 '치익' 빠져나온다
-    breath(0.32, 0.75, 0.62, (t) => Math.min(1, t / 0.006) * (0.42 + 0.7 * Math.exp(-t / 0.045)) * Math.min(1, Math.max(0, (0.31 - t) / 0.05)));
+    breath(0.32, 0.75, 0.62, (t) => Math.min(1, t / 0.006) * (0.42 + 0.7 * Math.exp(-t / 0.045)) * Math.min(1, Math.max(0, (0.32 - t) / 0.05)));
+    noiseInto(out, rng, rate, 0, 0.09, 1200, 4500, (t) => 0.5 * Math.min(1, t / 0.004) * Math.exp(-t / 0.03));
     clack(out, rng, rate, 0.002, 0.3);
     clack(out, rng, rate, 0.155, 0.16);
     punch(out, rate, 0, 0.2, 190, 95, 0.02, 0.14, (t) => Math.exp(-t / 0.09));
+    // 빠져나온 탄창의 낮은 무게
+    punch(out, rate, 0.085, 0.2, 130, 80, 0.03, 0.2, (t) => Math.min(1, t / 0.012) * Math.exp(-t / 0.07));
   } else if (kind === 'magTap') {
     // 새 탄창이 입구에 '톡'
-    breath(0.1, 0.5, 0.6, (t) => hump(t, 0.026, 0.014) + 0.06 * Math.exp(-t / 0.05));
+    breath(0.13, 0.5, 0.5, (t) => hump(t, 0.026, 0.014) + 0.13 * Math.exp(-t / 0.06));
     clack(out, rng, rate, 0.022, 0.6);
   } else if (kind === 'magIn') {
     // 스치며 들어가고('츠츽') → 단단히 박히고('철컥') → 낮게 차오르며 바람이 가라앉는다
     breath(0.6, 1.05, 0.58, (t) => 0.55 * hump(t, 0.045, 0.024) + 0.34 * hump(t, 0.1, 0.035) + 0.85 * hump(t, 0.176, 0.036) + 0.24 * Math.min(1, t / 0.18) * Math.exp(-Math.max(0, t - 0.18) / 0.22));
-    clack(out, rng, rate, 0.036, 0.4);
+    noiseInto(out, rng, rate, 0, 0.6, 3000, 12000, (t) => 0.3 * hump(t, 0.19, 0.022) + 0.17 * hump(t, 0.29, 0.06) + 0.07 * hump(t, 0.44, 0.06));
+    clack(out, rng, rate, 0.036, 0.55);
     clack(out, rng, rate, 0.15, 0.8);
     clack(out, rng, rate, 0.178, 0.45);
     punch(out, rate, 0.142, 0.42, 620, 165, 0.03, 0.17, (t) => Math.min(1, t / 0.01) * (0.65 * Math.exp(-t / 0.05) + 0.35 * Math.exp(-t / 0.2)));
@@ -88,7 +92,9 @@ export function renderPrimeFoley(kind: FoleyKind, rate: number, seed: number): F
     punch(out, rate, 0.022, 0.12, 170, 78, 0.012, 0.36, (t) => Math.exp(-t / 0.03));
   } else if (kind === 'boltForward') {
     // 차오르다 꽉 잠기고 바로 뚝 멎는다
-    breath(0.3, 0.85, 0.72, (t) => 0.34 * Math.min(1, t / 0.004) * Math.exp(-t / 0.05) + 0.8 * hump(t, 0.077, 0.03) + 0.2 * Math.min(1, t / 0.08) * Math.exp(-Math.max(0, t - 0.08) / 0.03) + 0.022 * Math.exp(-t / 0.2));
+    breath(0.3, 0.85, 0.72, (t) => 0.34 * Math.min(1, t / 0.004) * Math.exp(-t / 0.05) + 0.8 * hump(t, 0.079, 0.031) + 0.26 * Math.min(1, t / 0.08) * Math.exp(-Math.max(0, t - 0.08) / 0.036) + 0.03 * Math.exp(-t / 0.2));
+    noiseInto(out, rng, rate, 0, 0.14, 1500, 6000, (t) => 0.34 * Math.exp(-t / 0.014) + 0.45 * hump(t, 0.08, 0.022));
+    noiseInto(out, rng, rate, 0.08, 0.2, 200, 900, (t) => 0.2 * Math.min(1, t / 0.01) * Math.exp(-t / 0.07));
     clack(out, rng, rate, 0.05, 0.6);
     clack(out, rng, rate, 0.07, 1);
     punch(out, rate, 0.062, 0.24, 240, 62, 0.012, 0.36, (t) => 0.8 * Math.exp(-t / 0.03) + 0.2 * Math.exp(-t / 0.1));
