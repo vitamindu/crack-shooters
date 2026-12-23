@@ -54,6 +54,18 @@ describe('캐릭터 모델 "실사 특수부대"', () => {
     expect(meshesOf(buildOperator('them'))[0]!.geometry).toBe(geo);
   });
 
+  it('밝은 고글은 얼굴 앞에만 있어 보는 방향이 구분된다', () => {
+    const geo = meshesOf(buildOperator('us'))[0]!.geometry;
+    const [pos, joint, color] = ['position', 'joint', 'color'].map((n) => geo.getAttribute(n)!) as [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute];
+    let goggle = 0;
+    for (let k = 0; k < pos.count; k++) {
+      if (joint.getX(k) !== 1 || color.getX(k) < 0.6) continue;
+      goggle++;
+      expect(pos.getZ(k)).toBeLessThan(0);
+    }
+    expect(goggle).toBeGreaterThan(0);
+  });
+
   it('그리기 직전에 관절 자세가 캐릭터 기준으로 담긴다(걷기·쓰러짐이 셰이더로 간다)', () => {
     const r = buildOperator('us');
     r.root.position.set(5, 0, -3);

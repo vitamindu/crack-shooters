@@ -272,7 +272,7 @@ function part(color: number, tile: TileId = TILE.plain): THREE.Material {
   return m;
 }
 
-type Palette = Record<'skin' | 'suit' | 'pants' | 'gear' | 'glove' | 'boot' | 'sole' | 'vest' | 'helmet' | 'team' | 'visor' | 'gunDark' | 'gunMid' | 'accent', THREE.Material>;
+type Palette = Record<'suit' | 'pants' | 'gear' | 'glove' | 'boot' | 'sole' | 'vest' | 'helmet' | 'team' | 'goggle' | 'gunDark' | 'gunMid' | 'accent', THREE.Material>;
 
 /** 몸이 그린 픽셀에 스텐실 1을 남긴다: 테두리 빛은 그 밖(실루엣 바깥)에만 그려진다 */
 const BODY_STENCIL = {
@@ -284,7 +284,6 @@ const BODY_STENCIL = {
 
 function palette(): Palette {
   return {
-    skin: part(0xc99878),
     suit: part(0x56604f, TILE.fabric),
     pants: part(0x4a5244, TILE.fabric),
     gear: part(0x22272e, TILE.fabricFine),
@@ -294,7 +293,7 @@ function palette(): Palette {
     vest: part(VEST, TILE.molle),
     helmet: part(HELMET, TILE.fabricFine),
     team: part(PATCH),
-    visor: part(0x4f6b78),
+    goggle: part(0xffb63d),
     gunDark: part(0x1f2226),
     gunMid: part(0x34393f),
     accent: part(0xb07020),
@@ -342,28 +341,34 @@ function buildUpper(t: THREE.Group, p: Palette): void {
   put(t, cyl(0.004, 0.003, 0.3, 4, p.gunDark), 0.08, vy + 0.28, 0.2, 0.15);
 }
 
-/** 머리·헬멧. 좌표는 머리 중심 기준 */
+/** 얼굴 앞(-z)을 감싸는 띠. len: 감싸는 각도(라디안) */
+function faceBand(r: number, h: number, len: number, mat: THREE.Material): THREE.Mesh {
+  return new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 10, 1, true, Math.PI - len / 2, len), mat);
+}
+
+/**
+ * 머리·헬멧. 좌표는 머리 중심 기준.
+ * 보는 방향이 한눈에 보이게 앞에만 밝은 노란 고글과 챙이 있고 뒤는 모두 어둡다(v1.0.11)
+ */
 function buildHead(t: THREE.Group, p: Palette): void {
   const r = H.radius;
-  put(t, sphere(r * 0.95, p.skin, 12, 8)).scale.set(0.92, 1.06, 1);
-  // 발라클라바(아래 절반) + 코
-  put(t, sphere(r * 0.97, p.gear, 12, 6, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.52), 0, 0.005, 0).scale.set(0.95, 1.08, 1.03);
-  put(t, new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.04, 6), p.gear), 0, -0.02, -r * 0.98, -Math.PI / 2);
-  // 고글 렌즈 2개 + 틀
-  for (const s of [-1, 1]) put(t, sphere(0.03, p.visor, 8, 4, Math.PI * 2, 0, Math.PI / 2), s * 0.042, 0.03, -r * 0.9, -Math.PI / 2).scale.set(1.25, 1, 0.55);
-  put(t, rbox(0.13, 0.04, 0.03, 0.012, p.gunDark), 0, 0.03, -r * 0.86);
-  // 헬멧 돔 + 테두리 + 옆 레일 + 헤드셋 + 앞 마운트 + 뒤 배터리 + 팀 표식
+  // 복면
+  put(t, sphere(r * 0.95, p.gear, 14, 10)).scale.set(0.94, 1.08, 1);
+  // 얼굴을 감싸는 큰 고글: 틀 + 렌즈
+  put(t, faceBand(r, 0.096, 2.3, p.gunDark), 0, 0.002, -0.004);
+  put(t, faceBand(r * 1.04, 0.078, 2, p.goggle), 0, 0.002, -0.006);
+  // 헬멧 돔 + 테두리 + 앞챙 + 옆 레일 + 헤드셋 + 앞 마운트 + 뒤 배터리 + 팀 표식
   put(t, sphere(r * 1.16, p.helmet, 14, 6, Math.PI * 2, 0, Math.PI * 0.5), 0, 0.035, 0.005).scale.set(1, 0.92, 1.06);
   put(t, new THREE.Mesh(new THREE.TorusGeometry(r * 1.15, 0.008, 3, 16), p.gear), 0, 0.036, 0.005, Math.PI / 2).scale.set(1, 1.06, 1);
+  put(t, new THREE.Mesh(new THREE.CylinderGeometry(r * 1.05, r * 1.05, 0.014, 12, 1, false, Math.PI * 0.5, Math.PI), p.helmet), 0, 0.038, -0.07, 0.16).scale.set(0.95, 1, 1.05);
   for (const s of [-1, 1]) {
     put(t, rbox(0.016, 0.03, 0.12, 0.005, p.gunDark), s * r * 1.12, 0.05, 0.01);
-    put(t, cyl(0.05, 0.05, 0.045, 10, p.gunDark), s * r * 1.08, -0.02, 0, 0, 0, Math.PI / 2);
-    put(t, cyl(0.035, 0.035, 0.05, 8, p.gear), s * r * 1.12, -0.02, 0, 0, 0, Math.PI / 2);
+    put(t, cyl(0.05, 0.05, 0.045, 10, p.gunDark), s * r * 1.08, -0.02, 0.02, 0, 0, Math.PI / 2);
+    put(t, cyl(0.035, 0.035, 0.05, 8, p.gear), s * r * 1.12, -0.02, 0.02, 0, 0, Math.PI / 2);
   }
-  put(t, rbox(0.06, 0.04, 0.03, 0.008, p.gunDark), 0, 0.12, -r * 1.02, -0.4);
+  put(t, rbox(0.06, 0.045, 0.035, 0.008, p.gunDark), 0, 0.115, -r * 1.05, -0.4);
   put(t, rbox(0.07, 0.04, 0.035, 0.01, p.gear), 0, 0.07, r * 1.1, 0.5);
   put(t, rbox(0.06, 0.012, 0.05, 0.005, p.team), 0, r * 1.06 + 0.03, 0.03);
-  put(t, rbox(0.04, 0.02, 0.008, 0.003, p.team), 0, 0.09, r * 1.13, 0.3);
 }
 
 /** 팔·장갑·견착 소총. 좌표는 팔 축(ARMS_AT) 기준 */
