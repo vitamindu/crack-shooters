@@ -38,7 +38,7 @@ export const TDM = {
   /** 태어날 때 자동으로 입는 방어구 */
   armor: 50,
   /** 킬하면 죽은 자리에 떨어지는 힐팩: 사라지기까지(초), 줍는 거리(수평 m·높이 차 m). 먹으면 체력과 방어구(armor)가 가득 찬다 */
-  healLife: 15,
+  healLife: 7.5,
   healRange: 1.2,
   healRangeY: 1.5,
 } as const;

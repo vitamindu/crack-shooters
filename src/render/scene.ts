@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lightenShadows } from './light-shadows';
 import { VIEW } from '../data/controls';
 import type { MapData } from '../game/map';
 import { buildMapView } from './map-view';
@@ -52,6 +53,7 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
+  lightenShadows();
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -239,6 +241,11 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
         }
       };
       scene.traverse(uncull);
+      // 아직 숨어 있는 것(폭발·폭탄 불빛 등)의 그림도 지금 올린다
+      scene.traverse((o) => {
+        const mat = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | THREE.Material[] | undefined;
+        if (mat && !Array.isArray(mat) && mat.map) renderer.initTexture(mat.map);
+      });
       overlay?.scene.traverse(uncull);
       const tiny = new THREE.WebGLRenderTarget(1, 1);
       renderer.setRenderTarget(tiny);

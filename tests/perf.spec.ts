@@ -85,3 +85,48 @@ test('교전이 벌어져도 그리기 호출이 거의 늘지 않는다(탄흔�
   expect(r.programs).toBe(0);
   expect(r.calls).toBeLessThanOrEqual(6);
 });
+
+test('힐팩이 많이 깔려도 그리기 호출이 거의 늘지 않는다', async ({ page }) => {
+  await page.goto('/');
+  await enter(page);
+  await play(page, 'tdm');
+  const r = await page.evaluate(async () => {
+    const cs = window.__cs!;
+    const m = cs.match()!;
+    const raf = () => new Promise((res) => requestAnimationFrame(res));
+    const p = cs.player();
+    const before = cs.gpu();
+    for (let i = 0; i < 20; i++) m.heals.push({ id: 9000 + i, pos: [p.x + 3 + i * 0.1, p.y, p.z], left: 99 });
+    await raf();
+    await raf();
+    const after = cs.gpu();
+    return { calls: after.calls - before.calls, programs: after.programs - before.programs };
+  });
+  expect(r.programs).toBe(0);
+  // 힐팩 3번 + 그사이 시야에 들어온 봇 몇 명
+  expect(r.calls).toBeLessThanOrEqual(25);
+});
+
+test('폭발과 연막도 몇 번에 묶어 그리고 새 셰이더를 만들지 않는다', async ({ page }) => {
+  await page.goto('/');
+  await enter(page);
+  await play(page, 'practice');
+  const r = await page.evaluate(async () => {
+    const cs = window.__cs!;
+    const raf = () => new Promise((res) => requestAnimationFrame(res));
+    const p = cs.player();
+    const before = cs.gpu();
+    cs.emit({ type: 'explode', pos: [p.x, p.y + 0.1, p.z - 8] } as never);
+    await raf();
+    await raf();
+    const blast = cs.gpu();
+    cs.state().smokes.push({ id: 9100, x: p.x, y: p.y, z: p.z - 8, radius: 3, left: 9 } as never);
+    await raf();
+    await raf();
+    const smoke = cs.gpu();
+    return { blast: blast.calls - before.calls, smoke: smoke.calls - blast.calls, programs: smoke.programs - before.programs };
+  });
+  expect(r.programs).toBe(0);
+  expect(r.blast).toBeLessThanOrEqual(8);
+  expect(r.smoke).toBeLessThanOrEqual(2);
+});

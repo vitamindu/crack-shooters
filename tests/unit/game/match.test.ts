@@ -372,6 +372,24 @@ describe('팀 데스매치 (D2-13)', () => {
     expect(st.heals).toHaveLength(0);
   });
 
+  it('내가 머리를 맞으면 피해 이벤트에 머리 표시가 붙는다(화면 흔들림)', () => {
+    const shoot = (pitch: number) => {
+      const st = createMatch(MAP, 'tdm', 'attack', 1, { ...STILL, teamSize: 1 });
+      run(st, 0.05);
+      const b = st.bots.find((x) => x.team === 'them')!;
+      b.remote = true;
+      b.loadout = createLoadout('lancer', 'spark', true);
+      Object.assign(st.player, { x: 0, y: 0, z: 12, vx: 0, vy: 0, vz: 0, invulnerable: 0 });
+      Object.assign(b.p, { x: 0, y: 0, z: 15, vx: 0, vy: 0, vz: 0, yaw: 0, pitch, invulnerable: 0 });
+      const still: MatchInput = { ...emptyInput(), ...emptyCombatInput(), ...NO_ITEM_INPUT, bombHeld: false };
+      const out: MatchEvent[] = [];
+      for (let i = 0; i < 36; i++) out.push(...stepMatch(MAP, WORLDS, st, still, DT, new Map([[b.id, { ...still, pitch, fire: true }]])));
+      return out.find((e) => e.type === 'playerHurt');
+    };
+    expect(shoot(0)).toMatchObject({ head: true });
+    expect(shoot(-0.2)).not.toHaveProperty('head');
+  });
+
   it('체력은 가득이고 방어구만 닳았어도 힐팩을 먹는다', () => {
     const st = createMatch(MAP, 'tdm', 'attack', 1, STILL);
     st.heals.push({ id: 999, pos: [st.player.x, st.player.y, st.player.z], left: 5 });

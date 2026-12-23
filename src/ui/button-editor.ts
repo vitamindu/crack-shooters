@@ -1,5 +1,5 @@
 /**
- * 버튼 배치 편집(§F-2 F2-11): 원형 버튼 7개를 끌어 옮기고, 고른 버튼 크기를 60~160%로.
+ * 버튼 배치 편집(§F-2 F2-11): 원형 버튼들을 끌어 옮기고, 고른 버튼 크기를 60~160%로.
  * "저장"하기 전까지는 연습본(draft)만 바꾼다. 화면 밖으로는 못 나간다.
  */
 import { BUTTONS, type ButtonId } from '../data/controls';
@@ -11,7 +11,7 @@ import type { TouchControls } from './touch';
 
 const IDS = Object.keys(BUTTONS) as ButtonId[];
 const NAME: Record<ButtonId, string> = {
-  fire: '발사', fire2: '보조 발사', jump: '점프', crouch: '앉기', reload: '장전', scope: '조준', bomb: '설치·해체',
+  fire: '발사', fire2: '보조 발사', jump: '점프', crouch: '앉기', reload: '장전', scope: '조준', knife: '칼', bomb: '설치·해체',
 };
 
 function div(parent: HTMLElement, cls: string, text?: string): HTMLDivElement {

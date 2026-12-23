@@ -1,14 +1,29 @@
 /**
- * 아래 가운데 무기 칸(E1-17): 주무기·보조·칼 + 투척물 3종을 그림으로 보여 주고, 누르면 고른다.
+ * 아래 가운데 무기 칸(E1-17): 주무기 칸, 보조무기 전환 키, 투척물 3종을 그림으로 보여 주고, 누르면 고른다.
+ * 전환 키와 칼 버튼(BUTTONS.knife)은 누르면 그 무기, 한 번 더 누르면 원래 총으로 돌아간다.
  * 누른 것은 다음 틱에 한 번만 입력으로 나간다(take*).
  */
 import { SLOT_BAR } from '../data/controls';
 import { THROWABLE_NAME, THROWABLE_ORDER, type ThrowableId } from '../data/throwables';
 import { WEAPONS, type WeaponSlot } from '../data/weapons';
 import type { Loadout } from '../game/weapons';
-import { throwIcon, weaponIcon } from './icons';
+import { ICON, throwIcon, weaponIcon } from './icons';
 
-const SLOTS: readonly WeaponSlot[] = ['primary', 'secondary', 'melee'];
+type GunSlot = Exclude<WeaponSlot, 'melee'>;
+const SLOTS: readonly GunSlot[] = ['primary', 'secondary'];
+
+/**
+ * 전환 버튼을 눌렀을 때 바꿀 칸(바꿀 것이 없으면 null).
+ * 이미 그 무기면 보조무기는 주무기로, 칼은 칼을 꺼내기 전에 들던 총으로 돌아간다. 투척물을 들고 있으면 먼저 내려놓는다.
+ */
+export function toggleTarget(l: Loadout, key: 'secondary' | 'melee', lastGun: GunSlot): WeaponSlot | null {
+  if (key === 'secondary' && !l.secondary) return null;
+  if (l.current !== key || l.throwReady) return key;
+  if (key === 'secondary') return l.primary ? 'primary' : null;
+  if (l[lastGun]) return lastGun;
+  const other = lastGun === 'primary' ? 'secondary' : 'primary';
+  return l[other] ? other : null;
+}
 
 interface Cell {
   el: HTMLDivElement;
@@ -19,15 +34,17 @@ interface Cell {
 
 export class SlotBar {
   private readonly root: HTMLDivElement;
-  private readonly weapons: Record<WeaponSlot, Cell>;
+  private readonly weapons: Record<GunSlot, Cell>;
   private readonly throws: Record<ThrowableId, Cell>;
-  private pendingSlot: WeaponSlot | null = null;
+  private pendingSlot: GunSlot | null = null;
+  /** 칼을 꺼내기 전에 들던 총 */
+  private lastGun: GunSlot = 'primary';
   private pendingThrow: ThrowableId | null = null;
   private throwsShown = true;
 
   constructor(hud: HTMLElement) {
     const b = SLOT_BAR;
-    const width = 3 * b.weaponW + 3 * b.throwW + 4 * b.gap + b.groupGap;
+    const width = 2 * b.weaponW + 3 * b.throwW + 4 * b.gap + b.groupGap;
     this.root = document.createElement('div');
     this.root.className = 'slot-bar';
     this.root.style.left = `${b.centerX - width / 2}px`;
@@ -55,17 +72,23 @@ export class SlotBar {
       x += w + b.gap;
       return { el, icon, sub, key: '' };
     };
-    this.weapons = {} as Record<WeaponSlot, Cell>;
+    this.weapons = {} as Record<GunSlot, Cell>;
     for (const s of SLOTS) this.weapons[s] = make(b.weaponW, `slot-weapon slot-${s}`, () => { this.pendingSlot = s; });
+    const mark = document.createElement('div');
+    mark.className = 'slot-swap-mark';
+    mark.innerHTML = ICON.swap;
+    this.weapons.secondary.el.appendChild(mark);
     x += b.groupGap;
     this.throws = {} as Record<ThrowableId, Cell>;
     for (const t of THROWABLE_ORDER) this.throws[t] = make(b.throwW, `slot-throw slot-${t}`, () => { this.pendingThrow = t; });
   }
 
-  takeSlot(): WeaponSlot | null {
+  /** 이번 틱에 바꿀 무기. knife = 칼 버튼을 눌렀나 */
+  takeSlot(l: Loadout, knife: boolean): WeaponSlot | null {
     const s = this.pendingSlot;
     this.pendingSlot = null;
-    return s;
+    if (knife) return toggleTarget(l, 'melee', this.lastGun);
+    return s === 'secondary' ? toggleTarget(l, 'secondary', this.lastGun) : s;
   }
 
   takeThrow(): ThrowableId | null {
@@ -80,7 +103,7 @@ export class SlotBar {
     this.throwsShown = show;
     const b = SLOT_BAR;
     for (const t of THROWABLE_ORDER) this.throws[t].el.classList.toggle('hidden', !show);
-    const width = show ? 3 * b.weaponW + 3 * b.throwW + 4 * b.gap + b.groupGap : 3 * b.weaponW + 2 * b.gap;
+    const width = show ? 2 * b.weaponW + 3 * b.throwW + 4 * b.gap + b.groupGap : 2 * b.weaponW + b.gap;
     this.root.style.left = `${b.centerX - width / 2}px`;
     if (!show) this.pendingThrow = null;
   }
@@ -94,8 +117,9 @@ export class SlotBar {
   }
 
   update(l: Loadout): void {
+    if (l.current !== 'melee') this.lastGun = l.current;
     for (const s of SLOTS) {
-      const w = s === 'primary' ? l.primary : s === 'secondary' ? l.secondary : l.melee;
+      const w = l[s];
       const c = this.weapons[s];
       const key = w ? w.id : '';
       if (c.key !== key) {
@@ -105,7 +129,7 @@ export class SlotBar {
       }
       c.el.classList.toggle('empty', !w);
       c.el.classList.toggle('on', !!w && l.current === s && !l.throwReady);
-      const ammo = w && WEAPONS[w.id].cls !== 'knife' ? String(w.mag) : '';
+      const ammo = w ? String(w.mag) : '';
       if (c.sub.textContent !== ammo) c.sub.textContent = ammo;
     }
     for (const t of THROWABLE_ORDER) {

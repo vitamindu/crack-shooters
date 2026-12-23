@@ -52,6 +52,10 @@ const BULLET = svg('0 0 48 48',
 const RELOAD = svg('0 0 48 48',
   '<path d="M37.5 15.5A16 16 0 1 0 40 24" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M42 6v14H28z"/>');
 
+/** 전환 키: 양쪽 화살표 */
+const SWAP = svg('0 0 48 48',
+  '<path d="M32 6l12 10-12 10v-6H8v-8h24zM16 22v6h24v8H16v6L4 32z"/>');
+
 export function weaponIcon(id: WeaponId): string {
   return svg('0 0 120 48', GUN[id]);
 }
@@ -83,6 +87,8 @@ const SCORES = `<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><rect x=
 export const ICON = {
   bullet: BULLET,
   reload: RELOAD,
+  swap: SWAP,
+  knife: svg('0 0 120 48', GUN.knife),
   vestLight: VEST_LIGHT,
   vestHeavy: VEST_HEAVY,
   bomb: BOMB,

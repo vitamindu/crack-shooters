@@ -55,7 +55,7 @@ export type GameEvent =
   | { type: 'smokeEnd'; smokeId: number }
   | { type: 'flash'; id: number; pos: Vec3; duration: number }
   /** id: 다친 사람(온라인에서 누구에게 보낼지) */
-  | { type: 'playerHurt'; damage: number; cause: 'grenade' | 'bomb' | 'shot'; from?: Vec3; id?: number }
+  | { type: 'playerHurt'; damage: number; cause: 'grenade' | 'bomb' | 'shot'; from?: Vec3; id?: number; /** 머리에 맞았다(화면 흔들림) */ head?: boolean }
   | { type: 'dummyRespawn'; id: number };
 
 export function createPractice(map: MapData, seed = 1): PracticeState {

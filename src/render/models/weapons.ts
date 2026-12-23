@@ -945,10 +945,19 @@ export function buildBombViewModel(): THREE.Group {
 }
 
 /** 투척물 모델(손에 든 것과 날아가는 것 공용) */
+/** 종류마다 한 번만 만들어 같이 쓴다(던질 때마다 GPU에 새로 올리지 않게) */
+const THROWABLE_PARTS = new Map<string, { geo: THREE.BufferGeometry; mat: THREE.Material }>();
+
 export function buildThrowableMesh(kind: 'grenade' | 'smoke' | 'flash', radius: number): THREE.Mesh {
-  const color = kind === 'grenade' ? 0x4d5c3a : kind === 'smoke' ? 0x8c8c8c : 0xd8d2b0;
-  return new THREE.Mesh(
-    new THREE.IcosahedronGeometry(radius, 1),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.25, flatShading: true }),
-  );
+  const key = `${kind}:${radius}`;
+  let parts = THROWABLE_PARTS.get(key);
+  if (!parts) {
+    const color = kind === 'grenade' ? 0x4d5c3a : kind === 'smoke' ? 0x8c8c8c : 0xd8d2b0;
+    parts = {
+      geo: new THREE.IcosahedronGeometry(radius, 1),
+      mat: new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.25, flatShading: true }),
+    };
+    THROWABLE_PARTS.set(key, parts);
+  }
+  return new THREE.Mesh(parts.geo, parts.mat);
 }

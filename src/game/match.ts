@@ -651,7 +651,7 @@ function hurt(
   if (book && attacker && attacker.team !== victim.team) noteDamage(book, attacker.id, victim.id, before - p.health - p.armor, weapon);
   if (victim.id === PLAYER_ID || (victim as Bot).remote) {
     out.push(attacker
-      ? { type: 'playerHurt', damage, cause, from: [attacker.p.x, attacker.p.y, attacker.p.z], id: victim.id }
+      ? { type: 'playerHurt', damage, cause, from: [attacker.p.x, attacker.p.y, attacker.p.z], id: victim.id, ...(head ? { head } : {}) }
       : { type: 'playerHurt', damage, cause, id: victim.id });
     if (victim.id === PLAYER_ID) out.push(...evs);
   }

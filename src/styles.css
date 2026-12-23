@@ -218,6 +218,7 @@ html, body {
 .touch-btn.btn-fire svg { width: 54%; height: 54%; color: #ffe7c2; }
 .touch-btn.btn-fire2 svg { color: #ffe7c2; }
 .touch-btn.btn-reload svg { width: 62%; height: 62%; }
+.touch-btn.btn-knife svg { width: 82%; height: 60%; transform: rotate(-35deg); }
 .touch-btn.throw-mode { background: rgb(60 140 70 / 40%); border-color: rgb(170 240 170 / 80%); }
 .touch-btn.throw-mode svg { color: #eaffea; }
 
@@ -251,6 +252,12 @@ html, body {
 .slot.on { border-color: #fff; background: rgb(59 130 246 / 45%); color: #fff; }
 .slot-throw.on { background: rgb(60 140 70 / 55%); }
 .slot.empty { opacity: 0.3; }
+/* 보조무기 전환 키: 칸이 아니라 누르는 키로 보이게 둥글게, 전환 화살표를 붙인다 */
+.slot-secondary { border-radius: 29px; border-color: rgb(255 255 255 / 55%); }
+.slot-secondary .slot-icon svg { width: 66%; height: 56%; }
+.slot-secondary .slot-sub { right: 14px; bottom: 3px; }
+.slot-swap-mark { position: absolute; left: 11px; top: 5px; width: 15px; height: 15px; }
+.slot-swap-mark svg { display: block; width: 100%; height: 100%; }
 
 .hud-ammo {
   position: absolute;

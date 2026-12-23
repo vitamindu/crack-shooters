@@ -96,7 +96,7 @@ test('조준 버튼: 소총은 화면 전체 줌(빨간 점), SMG는 없음, 롱
   await expect(page.locator('.scope-overlay')).toBeHidden();
 });
 
-test('아래 무기 칸: 누르면 바로 그 무기, 투척물을 들면 발사 버튼이 누르면 궤적·떼면 던지기', async ({ page }) => {
+test('무기 전환: 칼 버튼과 보조무기 키는 한 번 더 누르면 총으로, 투척물을 들면 발사 버튼이 누르면 궤적·떼면 던지기', async ({ page }) => {
   await page.goto('/');
   await enter(page);
   await play(page, 'practice');
@@ -105,16 +105,34 @@ test('아래 무기 칸: 누르면 바로 그 무기, 투척물을 들면 발사
   await expect(page.locator('.btn-fire svg')).toBeVisible();
   await expect(page.locator('.btn-reload svg')).toBeVisible();
 
-  await page.locator('.slot-melee').tap();
-  await expect.poll(() => page.evaluate(() => window.__cs!.state().loadout.current)).toBe('melee');
-  await expect(page.locator('.slot-melee')).toHaveClass(/on/);
-  await page.locator('.slot-secondary').tap();
-  await expect.poll(() => page.evaluate(() => window.__cs!.state().loadout.current)).toBe('secondary');
+  await expect(page.locator('.slot-melee')).toHaveCount(0);
+
+  const cdp = await page.context().newCDPSession(page);
+  const current = () => page.evaluate(() => window.__cs!.state().loadout.current);
+  const knife = page.locator('.btn-knife');
+  const swap = page.locator('.slot-secondary');
+  await tap(cdp, 1146, 758);
+  await expect.poll(current).toBe('melee');
+  await expect(knife).toHaveClass(/on/);
+  await tap(cdp, 1146, 758);
+  await expect.poll(current).toBe('primary');
+  await swap.tap();
+  await expect.poll(current).toBe('secondary');
+  await expect(swap).toHaveClass(/on/);
+  await swap.tap();
+  await expect.poll(current).toBe('primary');
+  // 보조무기를 들다 칼을 꺼냈으면 보조무기로 돌아간다
+  await swap.tap();
+  await expect.poll(current).toBe('secondary');
+  await expect(swap).toHaveClass(/on/);
+  await tap(cdp, 1146, 758);
+  await expect.poll(current).toBe('melee');
+  await tap(cdp, 1146, 758);
+  await expect.poll(current).toBe('secondary');
 
   await page.locator('.slot-grenade').tap();
   await expect(page.locator('.btn-fire')).toHaveClass(/throw-mode/);
   await expect(page.locator('.slot-grenade')).toHaveClass(/on/);
-  const cdp = await page.context().newCDPSession(page);
   await touch(cdp, 'touchStart', [{ x: 1110, y: 500, id: 1 }]);
   await expect.poll(() => page.evaluate(() => window.__cs!.state().loadout.throwArmed)).toBe(true);
   await page.screenshot({ path: 'test-results/throw-aim-1280x800.png' });

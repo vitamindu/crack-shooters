@@ -3,6 +3,7 @@
  * 1인칭 모델은 손이 붙어 있어서 바닥용은 따로 만든다(종류별 길이·탄창 모양만 다르게).
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { WEAPONS, type WeaponClass, type WeaponId } from '../data/weapons';
 import type { Drop } from '../game/drops';
 
@@ -19,51 +20,51 @@ const SHAPE: Record<Exclude<WeaponClass, 'knife'>, { body: number; barrel: numbe
   shotgun: { body: 0.4, barrel: 0.42, stock: 0.24, mag: 0 },
 };
 
-/** 같은 크기 상자는 지오메트리를 같이 쓴다(떨어질 때마다 새로 만들지 않게) */
-const BOXES = new Map<string, THREE.BoxGeometry>();
-const RING_GEO = new THREE.RingGeometry(0.32, 0.4, 24);
+const RING_GEO = new THREE.RingGeometry(0.32, 0.4, 24).rotateX(-Math.PI / 2);
+const MAX_RINGS = 32;
 
-function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number): THREE.Mesh {
-  const key = `${w},${h},${d}`;
-  let geo = BOXES.get(key);
-  if (!geo) BOXES.set(key, (geo = new THREE.BoxGeometry(w, h, d)));
-  const m = new THREE.Mesh(geo, mat);
-  m.position.set(x, y, z);
-  m.castShadow = true;
-  return m;
+const box = (w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+
+/** 총 종류마다 몸통·손잡이 두 덩어리로 합쳐 두고 같이 쓴다 */
+const PARTS = new Map<WeaponClass, { body: THREE.BufferGeometry; grip: THREE.BufferGeometry }>();
+function partsOf(cls: WeaponClass): { body: THREE.BufferGeometry; grip: THREE.BufferGeometry } {
+  let p = PARTS.get(cls);
+  if (p) return p;
+  const s = SHAPE[cls === 'knife' ? 'pistol' : cls];
+  const body = [box(s.body, 0.07, 0.05, 0, 0, 0)];
+  if (s.barrel > 0) body.push(box(s.barrel, 0.03, 0.03, s.body / 2 + s.barrel / 2, 0.01, 0));
+  if (s.mag > 0) body.push(box(0.04, s.mag, 0.035, s.body * 0.15, -0.035 - s.mag / 2, 0));
+  if (cls === 'sniper') body.push(box(0.2, 0.05, 0.05, 0, 0.07, 0));
+  const grip = [box(0.04, 0.09, 0.04, -s.body * 0.2, -0.07, 0)];
+  if (s.stock > 0) grip.push(box(s.stock, 0.06, 0.04, -s.body / 2 - s.stock / 2, -0.01, 0));
+  // x가 총의 길이 방향, 바닥에 눕힌다
+  const lay = (g: THREE.BufferGeometry[]): THREE.BufferGeometry => mergeGeometries(g)!.rotateX(Math.PI / 2).translate(0, 0.04, 0);
+  p = { body: lay(body), grip: lay(grip) };
+  PARTS.set(cls, p);
+  return p;
 }
 
 function buildDropModel(id: WeaponId): THREE.Group {
   const g = new THREE.Group();
-  const cls = WEAPONS[id].cls;
-  const s = SHAPE[cls === 'knife' ? 'pistol' : cls];
-  // 옆으로 눕힌 총: x가 총의 길이 방향
-  const gun = new THREE.Group();
-  gun.add(box(s.body, 0.07, 0.05, BODY, 0, 0, 0));
-  if (s.barrel > 0) gun.add(box(s.barrel, 0.03, 0.03, BODY, s.body / 2 + s.barrel / 2, 0.01, 0));
-  if (s.stock > 0) gun.add(box(s.stock, 0.06, 0.04, GRIP, -s.body / 2 - s.stock / 2, -0.01, 0));
-  gun.add(box(0.04, 0.09, 0.04, GRIP, -s.body * 0.2, -0.07, 0));
-  if (s.mag > 0) gun.add(box(0.04, s.mag, 0.035, BODY, s.body * 0.15, -0.035 - s.mag / 2, 0));
-  if (cls === 'sniper') gun.add(box(0.2, 0.05, 0.05, BODY, 0, 0.07, 0));
-  // 바닥에 눕힌다
-  gun.rotation.x = Math.PI / 2;
-  gun.position.y = 0.04;
-  g.add(gun);
-  const ring = new THREE.Mesh(RING_GEO, RING);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.02;
-  ring.name = 'ring';
-  g.add(ring);
+  const p = partsOf(WEAPONS[id].cls);
+  g.add(new THREE.Mesh(p.body, BODY), new THREE.Mesh(p.grip, GRIP));
   return g;
 }
+
+const tmp = new THREE.Object3D();
 
 export class DropsView {
   readonly group = new THREE.Group();
   private readonly shown = new Map<number, { obj: THREE.Group; weapon: WeaponId }>();
+  /** 발밑 고리는 모두 한 번에 그린다 */
+  private readonly rings = new THREE.InstancedMesh(RING_GEO, RING, MAX_RINGS);
   private t = 0;
 
   constructor() {
-    // 셰이더를 미리 만들기 위한 숨은 견본(처음 떨어질 때 멈추지 않게)
+    this.rings.count = 0;
+    this.rings.frustumCulled = false;
+    this.group.add(this.rings);
+    // 셰이더와 총 모양을 미리 만들기 위한 숨은 견본(처음 떨어질 때 멈추지 않게)
     const sample = buildDropModel('lancer');
     sample.visible = false;
     this.group.add(sample);
@@ -72,6 +73,7 @@ export class DropsView {
   update(drops: readonly Drop[], dt: number): void {
     this.t += dt;
     const keep = new Set<number>();
+    let n = 0;
     for (const d of drops) {
       keep.add(d.id);
       let s = this.shown.get(d.id);
@@ -84,9 +86,14 @@ export class DropsView {
         this.group.add(s.obj);
       }
       s.obj.position.set(d.pos[0], d.pos[1], d.pos[2]);
-      const ring = s.obj.getObjectByName('ring');
-      if (ring) ring.scale.setScalar(1 + 0.08 * Math.sin(this.t * 4 + d.id));
+      if (n === MAX_RINGS) continue;
+      tmp.position.set(d.pos[0], d.pos[1] + 0.02, d.pos[2]);
+      tmp.scale.setScalar(1 + 0.08 * Math.sin(this.t * 4 + d.id));
+      tmp.updateMatrix();
+      this.rings.setMatrixAt(n++, tmp.matrix);
     }
+    this.rings.count = n;
+    if (n > 0) this.rings.instanceMatrix.needsUpdate = true;
     for (const [id, s] of this.shown) {
       if (keep.has(id)) continue;
       this.group.remove(s.obj);

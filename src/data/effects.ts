@@ -26,3 +26,23 @@ export function damageFlashOpacity(damage: number): number {
 export const RECOIL_FX = {
   smoothTime: 0.045,
 } as const;
+
+/** 내가 머리를 맞으면 화면이 홱 젖혀졌다 흔들리며 돌아온다(라디안, 초). 화면만 움직이고 조준·탄 방향은 그대로 */
+export const HEAD_HIT_FX = {
+  time: 0.38,
+  pitch: 0.05,
+  roll: 0.075,
+  /** 흔들리는 빠르기(초당 라디안) */
+  speed: 34,
+} as const;
+
+/** 맞은 지 t초 뒤의 화면 기울기. side: 맞은 쪽(오른쪽 1, 왼쪽 -1) */
+export function headHitKick(t: number, side: number): { pitch: number; roll: number } {
+  if (t < 0 || t >= HEAD_HIT_FX.time) return { pitch: 0, roll: 0 };
+  const fade = (1 - t / HEAD_HIT_FX.time) ** 2;
+  // 첫 화면부터 바로 젖혀져 있다(부드럽게 시작하면 맞은 느낌이 안 난다)
+  return {
+    pitch: HEAD_HIT_FX.pitch * fade * Math.cos(t * HEAD_HIT_FX.speed),
+    roll: HEAD_HIT_FX.roll * side * fade * Math.cos(t * HEAD_HIT_FX.speed * 0.8),
+  };
+}

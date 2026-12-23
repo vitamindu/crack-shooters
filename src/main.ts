@@ -13,7 +13,7 @@ import { ReloadCues } from './audio/reload-cues';
 import { SoundEngine } from './audio/sound';
 import { GAME_TITLE, GAME_VERSION } from './config';
 import { VIEW } from './data/controls';
-import { DAMAGE_FX, RECOIL_FX, damageFlashOpacity } from './data/effects';
+import { DAMAGE_FX, RECOIL_FX, damageFlashOpacity, headHitKick } from './data/effects';
 import { BOMB_MODE, TDM } from './data/match';
 import { TEST_BOX_MAP } from './data/maps/test-box';
 import { TWINROOF_MAP } from './data/maps/twinroof';
@@ -384,6 +384,9 @@ const healFx = new HealFx(damageVignette);
 let shakeLeft = 0;
 let shakePower = 0;
 const SHAKE_TIME = 0.45;
+/** 머리를 맞은 뒤 지난 시간과 맞은 쪽(오른쪽 1, 왼쪽 -1) */
+let headHitAge = Infinity;
+let headHitSide = 1;
 /** 폭발이 가까울수록 크게. reach(m) 밖은 없음 */
 function shakeFrom(pos: Vec3, reach: number): void {
   const c = view.camera.position;
@@ -471,6 +474,7 @@ function resetView(full: boolean): void {
   damageFlash = 0;
   healFx.clear();
   shakeLeft = 0;
+  headHitAge = Infinity;
   deadFor = 0;
   deadShown = 0;
   deathCam = 0;
@@ -829,7 +833,7 @@ function tick(dt: number): void {
     fire: controls.heldForTick('fire', 'fire2'),
     reload: controls.takePressed('reload'),
     switchWeapon: false,
-    selectSlot: slotBar.takeSlot(),
+    selectSlot: slotBar.takeSlot(st.loadout, controls.takePressed('knife')),
     scope: controls.takePressed('scope'),
     throwHeld: false,
     selectThrow: slotBar.takeThrow(),
@@ -1031,7 +1035,10 @@ function handle(e: MatchEvent): void {
       if (e.from) {
         const a = Math.atan2(-(e.from[0] - view.camera.position.x), -(e.from[2] - view.camera.position.z));
         hud.damageFrom(a - controls.yaw);
+        // a - yaw > 0이면 왼쪽에서 맞았다
+        if (e.head) headHitSide = Math.sin(a - controls.yaw) > 0 ? -1 : 1;
       }
+      if (e.head) headHitAge = 0;
       break;
     case 'botShot': {
       const isSpectated = spectatingAllyId !== null && e.id === spectatingAllyId;
@@ -1324,6 +1331,13 @@ function frame(now: number): void {
     cam.yaw += Math.sin(t * 71 + 1) * s * 0.7;
     cam.roll = (cam.roll ?? 0) + Math.sin(t * 59 + 2) * s;
   }
+  // 뚝배기를 맞으면 홱 젖혀진다(관전 중인 아군 화면은 그대로)
+  if (!ally) {
+    const kick = headHitKick(headHitAge, headHitSide);
+    cam.pitch += kick.pitch;
+    cam.roll = (cam.roll ?? 0) + kick.roll;
+  }
+  headHitAge += simElapsed;
   hud.setSpectate(ally ? `관전 중: ${ally.name} · 눌러서 다른 아군` : null);
   if (ally) deathLabel.classList.add('hidden');
   view.setPose(cam, fov);
@@ -1346,7 +1360,7 @@ function frame(now: number): void {
   } else {
     botsView.update([], poses, simElapsed, () => 'off', null);
   }
-  effects.sync(st.projectiles, st.smokes, simElapsed);
+  effects.sync(st.projectiles, st.smokes, simElapsed, view.camera);
   if (l.throwArmed && p.alive) {
     const start = launch(0, l.throwType, p.x, p.y + eyeHeight(p), p.z, controls.yaw, controls.pitch, p.vx, p.vz);
     effects.showTrajectory(previewPath(world.boxes, start, STEP));
@@ -1404,6 +1418,7 @@ function frame(now: number): void {
   slotBar.setThrowsShown(mode !== 'tdm');
   slotBar.update(l);
   controls.buttons.scope.classList.toggle('on', scoped);
+  controls.buttons.knife.classList.toggle('on', l.current === 'melee' && !l.throwReady);
 
   // 경기: 점수판, 설치·해체 버튼과 진행, 무기 선택 창
   if (m) {
