@@ -24,7 +24,7 @@ import { WEAPONS, type WeaponId } from './data/weapons';
 import { AllyCover, type Cover } from './render/ally-cover';
 import { throughSmoke, type Bot } from './game/bots';
 import { EnemySpotter, type Watcher } from './game/spotting';
-import { BOT } from './data/bots';
+import { BOT, BOT_SKILL } from './data/bots';
 import { GRENADE } from './data/throwables';
 import { worldFromMap, type MapData, type Vec3, type World } from './game/map';
 import {
@@ -52,7 +52,7 @@ import { Hud } from './ui/hud';
 import { KillBanner } from './ui/kill-banner';
 import { applyDesignFit, fitDesign, type DesignFit } from './ui/layout';
 import { MapOverlay } from './ui/map-overlay';
-import { LoadingScreen } from './ui/loading-screen';
+import { LoadingScreen, type LoadingInfo, type LoadingPlayer } from './ui/loading-screen';
 import { AceTracker, MatchHud, warmKillPhoto, type EndingOutcome } from './ui/match-hud';
 import { QueueBar, RankedScreen } from './ui/ranked';
 import { signed } from './ui/rank-badge';
@@ -526,7 +526,7 @@ function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void
   resetView(true);
   paused = false;
   const label = mode === 'practice' ? '연습' : `${mode === 'tdm' ? '팀 데스매치' : '폭파'} · ${opts.teamSize}대${opts.teamSize}`;
-  void prepareMatch(label, () => {
+  void prepareMatch(label, m ? loadingTeams(m, BOT_SKILL[opts.difficulty].name, new Map()) : null, () => {
     if (!m) return;
     if (m.mode === 'bomb') {
       matchHud.showBanner('라운드 1', sideHint(m), 'info', 3);
@@ -544,6 +544,23 @@ let loadingRun = 0;
 /** 온라인은 서버 경기가 이미 시작됐으므로 꼭 필요한 준비가 끝난 뒤 이만큼만 더 준비한다(초). 남은 소리는 뒤에서 이어 굽는다 */
 const ONLINE_EXTRA_LOAD = 1.5;
 
+/** 두 팀을 보여 주는 최소 시간(초) */
+const MIN_LOADING = 2;
+
+/** 로딩 화면의 두 팀. ranks는 온라인에서 받은 닉네임 → 랭크 점수 */
+function loadingTeams(m: MatchState, difficulty: string | null, ranks: ReadonlyMap<string, number | undefined>): LoadingInfo['teams'] {
+  const me = netClient.account;
+  const others = (team: 'us' | 'them'): LoadingPlayer[] => m.bots.filter((b) => b.team === team).map((b) => ({
+    name: b.name, me: false, bot: difficulty, rank: ranks.get(b.name) ?? null,
+  }));
+  const attack = m.side === 'attack';
+  const title = (ours: boolean): string => (m.mode !== 'bomb' ? (ours ? '우리 팀' : '상대 팀') : attack === ours ? '공격' : '수비');
+  return {
+    us: { title: title(true), players: [{ name: me?.nickname ?? '나', me: true, bot: null, rank: me?.rank ?? null }, ...others('us')] },
+    them: { title: title(false), players: others('them') },
+  };
+}
+
 function stopLoading(): void {
   loadingRun++;
   loading = false;
@@ -551,10 +568,11 @@ function stopLoading(): void {
 }
 
 /** 경기 중에 처음 만들면 멈칫하는 것을 로딩 화면 뒤에서 모두 만든다(F2-13) */
-async function prepareMatch(label: string, onReady: () => void): Promise<void> {
+async function prepareMatch(label: string, teams: LoadingInfo['teams'], onReady: () => void): Promise<void> {
   const run = ++loadingRun;
   loading = true;
-  loadingScreen.show(map.name, label);
+  const shownAt = performance.now();
+  loadingScreen.show({ map: map.name, label, teams, avatars: onlineScreen.avatars });
   // 막대가 화면에 그려질 틈을 준다. 끊긴 준비면 false
   const breathe = async (): Promise<boolean> => {
     await new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
@@ -562,6 +580,8 @@ async function prepareMatch(label: string, onReady: () => void): Promise<void> {
   };
   // 두 프레임이면 frame()이 캐릭터 모델까지 만들어 둔다
   if (!(await breathe()) || !(await breathe())) return;
+  view.renderAerial(map);
+  loadingScreen.reveal();
   loadingScreen.progress(0.15, '무기를 준비하는 중');
   if (!(await breathe())) return;
   viewModel.prepareAll(equippedSkins);
@@ -584,6 +604,10 @@ async function prepareMatch(label: string, onReady: () => void): Promise<void> {
   if (!(await chunk(warmKillPhoto, () => undefined))) return;
   if (!(await chunk(() => sound.bakeStep(), () => loadingScreen.progress(0.7 + 0.3 * sound.bakeProgress, '소리를 준비하는 중')))) return;
   loadingScreen.progress(1, '준비 완료');
+  // 준비가 금방 끝나도 상대가 누구인지 볼 시간은 준다
+  const rest = teams ? MIN_LOADING * 1000 - (performance.now() - shownAt) : 0;
+  if (rest > 0) await new Promise((res) => setTimeout(res, rest));
+  if (run !== loadingRun) return;
   loading = false;
   autoQuality.pause();
   // 첫 화면을 그린 다음에 걷는다
@@ -721,7 +745,7 @@ function startOnline(info: MatchStartInfo): void {
   paused = false;
   const n = info.roster.length / 2;
   const ranked = info.ranked ? '랭크전 · ' : '';
-  void prepareMatch(`${ranked}${m.mode === 'bomb' ? '폭파' : '팀 데스매치'} · ${n}대${n}`, () => {
+  void prepareMatch(`${ranked}${m.mode === 'bomb' ? '폭파' : '팀 데스매치'} · ${n}대${n}`, loadingTeams(m, null, new Map(info.roster.map((x) => [x.name, x.rank]))), () => {
     matchHud.showBanner(
       `${ranked}${m.mode === 'bomb' ? '라운드 1' : '팀 데스매치'}`,
       m.mode === 'bomb' ? sideHint(m) : `${n}대${n} · 먼저 ${TDM.killTarget}킬`,

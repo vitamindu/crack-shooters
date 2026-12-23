@@ -217,6 +217,8 @@ export interface RosterEntry {
   id: number;
   name: string;
   team: Team;
+  /** 랭크 점수(로딩 화면 F2-13). 예전 서버는 보내지 않는다 */
+  rank?: number;
 }
 
 export interface MatchStartInfo {

@@ -178,7 +178,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   };
 
   const startRoom = (mode: MatchMode, map: MatchMapId, ranked: boolean, sides: { us: string[]; them: string[] }, matched = false): void => {
-    const members = (['us', 'them'] as const).flatMap((team) => sides[team].map((key) => ({ key, name: accounts.nickname(key) ?? '?', team })));
+    const members = (['us', 'them'] as const).flatMap((team) => sides[team].map((key) => ({ key, name: accounts.nickname(key) ?? '?', team, rank: accounts.rankOf(key) })));
     const room = new MatchRoom(mode, members, randomInt(1, 2 ** 31), sendKey, matchMapById(map), (k, r, delta) => {
       const change = accounts.addMatch(k, r, delta);
       if (change) sendKey(k, { t: 'rank', r: change });

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { enter } from './helpers/login';
+import { E2E_NICK, enter } from './helpers/login';
 import { loaded, openPlay } from './helpers/menu';
 
 test('경기 전 로딩 화면: 준비하는 동안 봇 경기는 멈춰 있고, 다 되면 걷힌다 (F2-13)', async ({ page }) => {
@@ -12,6 +12,15 @@ test('경기 전 로딩 화면: 준비하는 동안 봇 경기는 멈춰 있고,
   await expect(loading).toBeVisible();
   await expect(loading.locator('.ld-title')).toHaveText('TWINROOF');
   await expect(loading.locator('.ld-sub')).toContainText('팀 데스매치');
+  // 양쪽에 두 팀(F2-13): 왼쪽 맨 위가 나(닉네임·랭크), 봇은 난이도
+  await expect(loading.locator('.ld-team.us .ld-card')).toHaveCount(5);
+  await expect(loading.locator('.ld-team.them .ld-card')).toHaveCount(5);
+  const me = loading.locator('.ld-card.me');
+  await expect(me.locator('.ld-name')).toHaveText(E2E_NICK);
+  await expect(me.locator('.rk-badge')).toBeVisible();
+  await expect(loading.locator('.ld-team.them .ld-note').first()).toContainText('봇');
+  await expect(loading).toHaveClass(/has-view/);
+  await page.screenshot({ path: 'test-results/loading.png' });
   const left = () => page.evaluate(() => window.__cs!.match()!.phaseLeft);
   const before = await left();
   await loaded(page);

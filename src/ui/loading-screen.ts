@@ -1,8 +1,10 @@
 /**
- * 경기 전 로딩 화면(F2-13): 맵·모드 이름, 진행 막대, 도움말 한 줄.
+ * 경기 전 로딩 화면(F2-13): 뒤에는 게임 캔버스에 그린 맵 항공 사진, 양쪽에 두 팀 선수(사진·이름·랭크), 가운데 맵 이름, 아래 진행 막대.
  * 무엇을 준비하는지는 모른다. 준비 순서는 main.ts의 prepareMatch가 정한다.
  */
+import { avatarEl, type AvatarBook } from './avatars';
 import { setText } from './dom';
+import { rankBadge } from './rank-badge';
 
 export const LOADING_TIPS: readonly string[] = [
   '저격총과 지정사수 소총은 멀리서 쏴도 피해가 줄지 않는다.',
@@ -12,44 +14,99 @@ export const LOADING_TIPS: readonly string[] = [
   '적 테두리 색은 설정의 그래픽 탭에서 바꿀 수 있다.',
 ];
 
+export interface LoadingPlayer {
+  name: string;
+  me: boolean;
+  /** 봇이면 난이도 이름 */
+  bot: string | null;
+  /** 랭크 점수(모르면 null) */
+  rank: number | null;
+}
+
+export interface LoadingTeam {
+  title: string;
+  players: readonly LoadingPlayer[];
+}
+
+export interface LoadingInfo {
+  map: string;
+  label: string;
+  /** 왼쪽 우리 팀, 오른쪽 상대 팀. 연습이면 null */
+  teams: { us: LoadingTeam; them: LoadingTeam } | null;
+  avatars: AvatarBook | null;
+}
+
+function el(cls: string, parent: HTMLElement, text = ''): HTMLDivElement {
+  const d = document.createElement('div');
+  d.className = cls;
+  if (text) d.textContent = text;
+  parent.appendChild(d);
+  return d;
+}
+
 export class LoadingScreen {
   readonly root = document.createElement('div');
-  private readonly title = document.createElement('div');
-  private readonly sub = document.createElement('div');
-  private readonly bar = document.createElement('div');
-  private readonly step = document.createElement('span');
-  private readonly percent = document.createElement('span');
-  private readonly tip = document.createElement('div');
+  private readonly us: HTMLElement;
+  private readonly them: HTMLElement;
+  private readonly title: HTMLElement;
+  private readonly sub: HTMLElement;
+  private readonly versus: HTMLElement;
+  private readonly bar: HTMLElement;
+  private readonly step: HTMLElement;
+  private readonly percent: HTMLElement;
+  private readonly tip: HTMLElement;
   private tipIndex = Math.floor(Math.random() * LOADING_TIPS.length);
 
   constructor(parent: HTMLElement) {
     this.root.id = 'loading';
     this.root.className = 'hidden';
-    const box = document.createElement('div');
-    box.className = 'ld-box';
-    this.sub.className = 'ld-sub';
-    this.title.className = 'ld-title';
-    const track = document.createElement('div');
-    track.className = 'ld-track';
-    this.bar.className = 'ld-bar';
-    track.appendChild(this.bar);
-    const line = document.createElement('div');
-    line.className = 'ld-line';
-    this.percent.className = 'ld-percent';
-    line.append(this.step, this.percent);
-    this.tip.className = 'ld-tip';
-    box.append(this.sub, this.title, track, line, this.tip);
-    this.root.appendChild(box);
+    this.us = el('ld-team us', this.root);
+    const center = el('ld-center', this.root);
+    this.title = el('ld-title', center);
+    this.sub = el('ld-sub', center);
+    this.versus = el('ld-vs', center, 'VS');
+    this.them = el('ld-team them', this.root);
+    const foot = el('ld-foot', this.root);
+    this.tip = el('ld-tip', foot);
+    const line = el('ld-line', foot);
+    this.step = el('ld-step', line);
+    this.percent = el('ld-percent', line);
+    this.bar = el('ld-bar', el('ld-track', foot));
     parent.appendChild(this.root);
   }
 
-  show(title: string, sub: string): void {
-    setText(this.title, title);
-    setText(this.sub, sub);
+  show(info: LoadingInfo): void {
+    setText(this.title, info.map);
+    setText(this.sub, info.label);
+    this.root.classList.remove('has-view');
+    this.versus.classList.toggle('hidden', !info.teams);
+    this.fill(this.us, info.teams?.us ?? null, info.avatars);
+    this.fill(this.them, info.teams?.them ?? null, info.avatars);
     this.tipIndex = (this.tipIndex + 1) % LOADING_TIPS.length;
     setText(this.tip, LOADING_TIPS[this.tipIndex]!);
     this.progress(0, '맵을 준비하는 중');
     this.root.classList.remove('hidden');
+    document.body.classList.add('is-loading');
+  }
+
+  private fill(box: HTMLElement, team: LoadingTeam | null, avatars: AvatarBook | null): void {
+    box.replaceChildren();
+    if (!team) return;
+    el('ld-team-title', box, team.title);
+    for (const p of team.players) {
+      const card = el(`ld-card${p.me ? ' me' : ''}`, box);
+      avatarEl(p.bot ? null : avatars, p.name, 'ld-av', card);
+      const text = el('ld-info', card);
+      el('ld-name', text, p.name);
+      const note = el('ld-note', text);
+      if (p.bot) note.textContent = `봇 · ${p.bot}`;
+      else if (p.rank !== null) note.appendChild(rankBadge(p.rank));
+    }
+  }
+
+  /** 캔버스에 항공 사진이 그려졌다: 가리던 바탕을 걷는다 */
+  reveal(): void {
+    this.root.classList.add('has-view');
   }
 
   /** ratio 0~1 */
@@ -62,5 +119,6 @@ export class LoadingScreen {
 
   hide(): void {
     this.root.classList.add('hidden');
+    document.body.classList.remove('is-loading');
   }
 }

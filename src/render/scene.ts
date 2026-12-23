@@ -38,6 +38,8 @@ export interface GameView {
    * 안 하면 처음 총을 쏘고 맞는 순간(=교전 시작) 셰이더 컴파일로 화면이 멈춘다.
    */
   warm(overlay?: { scene: THREE.Scene; camera: THREE.Camera }): void;
+  /** 맵만 하늘에서 비스듬히 내려다본 모습을 화면에 한 번 그린다(로딩 화면 배경) */
+  renderAerial(map: MapData): void;
   /** 그래픽 품질(§F-2 F2-8): 해상도 배율·그림자. 그림자를 바꾸면 재질을 다시 만든다 */
   setQuality(pixelRatio: number, shadows: boolean): void;
 }
@@ -245,6 +247,26 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
       renderer.setRenderTarget(null);
       tiny.dispose();
       for (const o of unculled) o.frustumCulled = true;
+    },
+    renderAerial(m) {
+      const box = new THREE.Box3();
+      for (const b of m.boxes) box.expandByPoint(new THREE.Vector3(...b.min)).expandByPoint(new THREE.Vector3(...b.max));
+      const mid = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const cam = new THREE.PerspectiveCamera(32, camera.aspect, 1, 600);
+      // 맵이 화면을 꽉 채우는 거리. 모서리가 조금 잘려도 빈 하늘이 안 보이는 쪽이 낫다
+      const reach = Math.max(size.x / camera.aspect, size.z * 0.82) / (2 * Math.tan((32 * Math.PI) / 360));
+      cam.position.set(mid.x + reach * 0.36, reach * 1.05, mid.z + reach * 0.66);
+      cam.lookAt(mid.x, 0, mid.z);
+      const hidden = scene.children.filter((o) => o !== mapGroup && !(o as THREE.Light).isLight && o.visible);
+      for (const o of hidden) o.visible = false;
+      const { near, far } = fog;
+      fog.near = 500;
+      fog.far = 900;
+      renderer.render(scene, cam);
+      fog.near = near;
+      fog.far = far;
+      for (const o of hidden) o.visible = true;
     },
     render(overlay, scope) {
       renderer.autoClear = true;

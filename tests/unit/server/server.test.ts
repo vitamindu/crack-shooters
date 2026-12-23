@@ -128,6 +128,8 @@ describe('서버 통합(WebSocket)', () => {
     const start = await b.until<Extract<ServerMsg, { t: 'start' }>>((m) => m.t === 'start', mark);
     expect(start.m.mode).toBe('tdm');
     expect(start.m.roster).toHaveLength(2);
+    // 로딩 화면에 보일 랭크 점수(F2-13)
+    expect(start.m.roster.every((r: { rank?: number }) => typeof r.rank === 'number')).toBe(true);
     await a.stateWhere((s) => s.lobby.inMatch && s.friends[0]!.status === 'match');
 
     // 입력을 보내면 스냅샷 ack가 따라온다

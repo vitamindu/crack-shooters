@@ -766,24 +766,45 @@
 #menu .play-start-btn:active { transform: scale(0.98); }
 
 
-/* ---- 경기 전 로딩 화면 (F2-13) ---- */
+/* ---- 경기 전 로딩 화면 (F2-13): 뒤는 게임 캔버스의 맵 항공 사진 ---- */
 #loading {
   position: fixed;
   inset: 0;
   z-index: 200;
-  display: flex;
-  align-items: flex-end;
-  background:
-    linear-gradient(180deg, rgb(6 10 18 / 35%) 0%, rgb(6 10 18 / 45%) 45%, rgb(4 7 13 / 94%) 100%),
-    url('../assets/lobby-bg.jpg') center / cover no-repeat #0a0e16;
+  display: grid;
+  grid-template: 1fr auto / minmax(230px, 25%) 1fr minmax(230px, 25%);
+  color: #fff;
+  background: #0a0f19;
   touch-action: none;
 }
 #loading.hidden { display: none; }
-.ld-box { width: 100%; padding: 0 clamp(28px, 5vw, 72px) clamp(28px, 5vh, 56px); color: #fff; }
-.ld-sub { font-size: clamp(15px, 1.6vw, 21px); font-weight: 700; color: rgb(255 255 255 / 80%); }
-.ld-title { margin: 2px 0 18px; font-size: clamp(40px, 6.4vw, 84px); font-weight: 700; line-height: 1.05; letter-spacing: 2px; }
-.ld-track { height: 6px; background: rgb(255 255 255 / 18%); overflow: hidden; }
-.ld-bar { height: 100%; background: #fff; transform: scaleX(0); transform-origin: left; }
-.ld-line { display: flex; justify-content: space-between; margin-top: 10px; font-size: clamp(14px, 1.4vw, 18px); font-weight: 700; }
+/* 로딩 중에는 맵 사진만 비치고 경기 화면의 버튼·글자는 숨긴다 */
+body.is-loading > :not(#game):not(#loading) { opacity: 0 !important; }
+/* 가운데는 맵이 보이게 옅게, 카드가 놓이는 양쪽은 팀 색으로 짙게 */
+#loading.has-view {
+  background:
+    linear-gradient(90deg, rgb(12 34 74 / 90%) 0%, rgb(12 28 58 / 62%) 24%, transparent 42%, transparent 58%, rgb(64 16 24 / 62%) 76%, rgb(84 16 26 / 90%) 100%),
+    linear-gradient(180deg, rgb(6 10 18 / 58%) 0%, rgb(6 10 18 / 14%) 34%, rgb(6 10 18 / 14%) 62%, rgb(6 10 18 / 82%) 100%);
+}
+.ld-team { display: flex; flex-direction: column; justify-content: center; gap: clamp(8px, 1.6vh, 14px); padding: 24px 0 0 clamp(20px, 2.6vw, 40px); min-width: 0; }
+.ld-team.them { grid-column: 3; padding: 24px clamp(20px, 2.6vw, 40px) 0 0; }
+.ld-team-title { font-size: clamp(16px, 1.7vw, 22px); font-weight: 700; color: #9cc2ff; }
+.ld-team.them .ld-team-title { color: #ffa3a3; text-align: right; }
+.ld-card { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; background: rgb(8 14 26 / 72%); border-left: 4px solid var(--team-ally); }
+.ld-team.them .ld-card { flex-direction: row-reverse; padding: 8px 8px 8px 12px; border-left: 0; border-right: 4px solid var(--team-enemy); text-align: right; }
+.ld-card.me { background: rgb(34 74 142 / 78%); }
+.ld-av { width: clamp(44px, 7.4vh, 60px); height: clamp(44px, 7.4vh, 60px); border-radius: 4px; font-size: 24px; }
+.ld-info { min-width: 0; flex: 1; }
+.ld-name { font-family: 'Noto Sans KR', sans-serif; font-size: clamp(15px, 1.6vw, 20px); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ld-note { min-height: 22px; font-size: clamp(13px, 1.2vw, 15px); color: rgb(255 255 255 / 76%); }
+.ld-center { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; align-items: center; padding-top: clamp(28px, 8vh, 72px); text-align: center; text-shadow: 0 2px 14px rgb(0 0 0 / 65%); }
+.ld-title { font-size: clamp(38px, 6vw, 78px); font-weight: 700; line-height: 1.05; letter-spacing: 2px; }
+.ld-sub { margin-top: 6px; font-size: clamp(15px, 1.6vw, 21px); font-weight: 700; }
+.ld-vs { margin: auto 0; font-size: clamp(44px, 6vw, 76px); font-weight: 700; }
+.ld-vs.hidden { display: none; }
+.ld-foot { grid-column: 1 / -1; padding: 18px clamp(20px, 2.6vw, 40px) clamp(18px, 3.4vh, 30px); }
+.ld-tip { text-align: center; font-size: clamp(14px, 1.4vw, 18px); color: rgb(255 255 255 / 86%); }
+.ld-line { display: flex; justify-content: space-between; margin: 8px 0; font-size: clamp(13px, 1.3vw, 16px); font-weight: 700; }
 .ld-percent { font-variant-numeric: tabular-nums; }
-.ld-tip { margin-top: 18px; font-size: clamp(14px, 1.4vw, 18px); color: rgb(255 255 255 / 75%); }
+.ld-track { height: 5px; background: rgb(255 255 255 / 20%); overflow: hidden; }
+.ld-bar { height: 100%; background: #fff; transform: scaleX(0); transform-origin: left; }

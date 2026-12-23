@@ -39,6 +39,8 @@ export interface RoomMember {
   key: string;
   name: string;
   team: Team;
+  /** 랭크 점수(로딩 화면에 보인다) */
+  rank?: number;
 }
 
 interface Player extends RoomMember {
@@ -126,7 +128,7 @@ export class MatchRoom {
 
   /** 시작 알림(각자 자기 id) */
   start(): void {
-    const roster = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team }));
+    const roster = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, rank: p.rank }));
     for (const p of this.players.values()) {
       const m: MatchStartInfo = { mode: this.mode, map: this.map.id, startSide: this.st.startSide, seed: this.seed, you: p.id, roster, ranked: this.ranked, matched: this.matched };
       this.send(p.key, { t: 'start', m });
