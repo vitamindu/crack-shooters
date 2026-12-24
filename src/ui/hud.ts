@@ -3,15 +3,12 @@ import { FlashFx } from './screen-fx';
 import { DESIGN_HEIGHT } from '../config';
 import { DUMMY } from '../data/practice';
 import type { SkinAdsReticle } from '../data/skins';
-import { WEAPONS, WEAPON_ORDER, type WeaponClass, type WeaponId } from '../data/weapons';
+import { WEAPONS, WEAPON_GROUPS, type WeaponId } from '../data/weapons';
 import type { DesignFit } from './layout';
 import { Crosshair } from './crosshair';
 import type { CrosshairSettings } from '../data/settings';
 import { setText } from './dom';
-
-const CLASS_NAME: Record<WeaponClass, string> = {
-  pistol: '권총', rifle: '소총', smg: 'SMG', sniper: '저격', shotgun: '샷건', knife: '근접',
-};
+import { weaponIcon } from './icons';
 
 /** 스킨별 소총 ADS 홀로그래픽 레티클 SVG */
 export const ADS_RETICLE_SVG: Record<SkinAdsReticle, string> = {
@@ -140,18 +137,23 @@ export class Hud {
     this.menuBtn = btn;
     this.panel = div(root, 'weapon-panel hidden');
     this.panelTitle = div(this.panel, 'weapon-panel-title', '연습용 무기 선택');
+    // 한 화면에 종류별 세로 줄(사이에 선), 줄 안에서는 값싼 것부터(구매 창과 같은 순서)
     const grid = div(this.panel, 'weapon-grid');
-    for (const id of WEAPON_ORDER) {
-      const w = WEAPONS[id];
-      const b = div(grid, 'weapon-choice');
-      b.dataset.weapon = id;
-      div(b, 'wc-name', w.name);
-      div(b, 'wc-class', CLASS_NAME[w.cls]);
-      b.addEventListener('pointerup', (e) => {
-        e.stopPropagation();
-        onSelectWeapon(id);
-        this.panel.classList.add('hidden');
-      });
+    for (const group of WEAPON_GROUPS) {
+      const col = div(grid, 'weapon-col');
+      col.dataset.group = group.id;
+      div(col, 'weapon-col-head', group.name);
+      for (const id of group.items) {
+        const b = div(col, 'weapon-choice');
+        b.dataset.weapon = id;
+        div(b, 'wc-icon').innerHTML = weaponIcon(id);
+        div(b, 'wc-name', WEAPONS[id].name);
+        b.addEventListener('pointerup', (e) => {
+          e.stopPropagation();
+          onSelectWeapon(id);
+          this.panel.classList.add('hidden');
+        });
+      }
     }
     const close = div(this.panel, 'weapon-close', '닫기');
     close.addEventListener('pointerup', () => this.panel.classList.add('hidden'));

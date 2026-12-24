@@ -166,6 +166,9 @@ test('데스매치: 죽어 있을 때도 무기 선택 버튼으로 고른 총�
   });
   await page.locator('.weapon-menu-btn').tap();
   await expect(page.locator('.weapon-panel')).toBeVisible();
+  // 종류별 세로 줄로 나뉜다
+  await expect(page.locator('.weapon-col-head')).toHaveText(['권총', '기관단총', '산탄총', '소총', '저격총']);
+  await expect(page.locator('.weapon-col[data-group="rifle"] .wc-name')).toHaveText(['랜서', '바이퍼']);
   await page.screenshot({ path: 'test-results/respawn-pick.png' });
   await page.locator('.weapon-panel [data-weapon="viper"]').tap();
   await expect(page.locator('.weapon-panel')).toBeHidden();

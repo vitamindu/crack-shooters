@@ -399,27 +399,37 @@ html, body {
 }
 .weapon-panel {
   position: absolute;
-  left: 290px;
-  top: 150px;
-  width: 700px;
-  padding: 24px;
+  left: 240px;
+  top: 118px;
+  width: 800px;
+  box-sizing: border-box;
+  padding: 20px 14px;
   border-radius: 12px;
   background: rgb(14 17 22 / 92%);
   border: 2px solid rgb(255 255 255 / 25%);
   pointer-events: auto;
 }
-.weapon-panel-title { font-family: 'Noto Sans KR', sans-serif; font-size: 22px; margin-bottom: 16px; }
-.weapon-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.weapon-panel-title { font-family: 'Noto Sans KR', sans-serif; font-size: 22px; margin: 0 10px 14px; }
+/* 종류별 세로 줄. 줄 사이를 선으로 나눈다 */
+.weapon-grid { display: grid; grid-template-columns: repeat(5, 1fr); font-family: 'Noto Sans KR', sans-serif; }
+.weapon-col { display: flex; flex-direction: column; gap: 10px; padding: 0 10px; }
+.weapon-col + .weapon-col { border-left: 2px solid rgb(255 255 255 / 28%); }
+.weapon-col-head { font-size: 18px; font-weight: 700; text-align: center; color: #ffd36a; margin-bottom: 2px; }
 .weapon-choice {
-  padding: 16px 8px;
+  height: 78px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   border-radius: 10px;
   background: rgb(255 255 255 / 8%);
   border: 2px solid rgb(255 255 255 / 20%);
-  text-align: center;
 }
 .weapon-choice:active { background: rgb(59 130 246 / 40%); }
-.wc-name { font-family: 'Noto Sans KR', sans-serif; font-size: 22px; }
-.wc-class { font-family: 'Noto Sans KR', sans-serif; font-size: 15px; opacity: 0.7; margin-top: 4px; }
+.wc-icon svg { display: block; width: 92px; height: 34px; }
+.wc-name { font-size: 19px; line-height: 1.1; }
 .weapon-close {
   margin: 18px auto 0;
   width: 160px;
