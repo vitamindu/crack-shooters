@@ -2,6 +2,7 @@
 import { AGENTS, type AgentDef, type Dash, type Regen } from '../data/agents';
 import type { Anchor } from './anchor';
 import type { Snare, Trap } from './trap';
+import type { DuelSelf } from './ults';
 import { CAMERA_FX } from '../data/effects';
 import { MOVEMENT, PLAYER_SHAPE, PLAYER_STATS, fallDamage, jumpSpeed } from '../data/movement';
 import { isFree, moveVertical, slideHorizontal, touchingLadder } from './collision';
@@ -23,6 +24,8 @@ export interface PlayerInput {
   /** 이번 틱에 능력 버튼이 눌렸는가(§P: 대쉬, 앵커 설치·이동, 보호막, 화염병) / 앵커 회수 버튼 */
   skill?: boolean;
   recall?: boolean;
+  /** 이번 틱에 궁극기 버튼이 눌렸는가(§P-1) */
+  ult?: boolean;
 }
 
 export interface PlayerState {
@@ -82,6 +85,16 @@ export interface PlayerState {
   /** 상대 트랩에 묶임 / 뇌진탕 남은 시간(초) */
   snare: Snare | null;
   concuss: number;
+  /** 불사(AGENT H 궁극기): 생명의 표식 자리, 남은 시간, 쓸 때의 방어구 */
+  undying: { x: number; y: number; z: number; left: number; armor: number } | null;
+  /** 표식에서 다시 짜 맞춰지는 중(초). 이 동안 못 움직이고 피해도 안 받는다 */
+  rebirth: number;
+  /** 파동을 쏠 준비(MR. PIG 궁극기) */
+  riftHeld: boolean;
+  /** 결투장에 있다 */
+  duel: DuelSelf | null;
+  /** 이번 라운드에 가장 많이 입었던 방어구(결투장 전용 방어구) */
+  armorMax: number;
 }
 
 const TRAP = AGENTS.museong.trap!;
@@ -96,7 +109,7 @@ export type PlayerEvent =
   | { type: 'death'; cause: DeathCause };
 
 /** left: 온라인 경기에서 나감(탈주) */
-export type DeathCause = 'fall' | 'grenade' | 'bomb' | 'shot' | 'left' | 'fire';
+export type DeathCause = 'fall' | 'grenade' | 'bomb' | 'shot' | 'left' | 'fire' | 'rift';
 
 export function emptyInput(): PlayerInput {
   return { moveX: 0, moveY: 0, yaw: 0, pitch: 0, jump: false, crouch: false };
@@ -115,6 +128,7 @@ export function createPlayer(spawn: Spawn): PlayerState {
     anchor: null, anchorCool: 0, anchorHeld: false, anchorSnap: 0,
     skillUsed: false, shieldLeft: 0, molotovHeld: false,
     traps: [], trapsLeft: TRAP.count, trapHeld: false, snare: null, concuss: 0,
+    undying: null, rebirth: 0, riftHeld: false, duel: null, armorMax: 0,
   };
 }
 

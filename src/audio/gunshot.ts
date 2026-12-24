@@ -50,6 +50,12 @@ export const GUN_VOICES: Record<GunId, GunVoice> = {
   // 저격총: 가장 크고 길게 돌아온다
   longshot: { crack: 1.5, blast: 1.3, blastTime: 0.085, bright: 7000, dark: 300, boom: 1.35, boomHz: [130, 34], boomTime: 0.112, action: 0, actionAt: 0, tail: 0.42, tailTime: 0.5, drive: 5.5, length: 2, gain: 0.7 },
   falcon: { crack: 1.45, blast: 1.1, blastTime: 0.055, bright: 7800, dark: 420, boom: 1, boomHz: [155, 46], boomTime: 0.068, action: 0, actionAt: 0, tail: 0.32, tailTime: 0.36, drive: 4.6, length: 1.5, gain: 0.61 },
+  // 명품: 롱샷보다 맑고 단단하게 울린다
+  opus: { crack: 1.6, blast: 1.05, blastTime: 0.062, bright: 9200, dark: 460, boom: 1.25, boomHz: [165, 42], boomTime: 0.095, action: 0.12, actionAt: 0.09, tail: 0.46, tailTime: 0.6, drive: 4.6, length: 2, gain: 0.68 },
+  // 칼바람: 날이 바람을 가르는 짧은 소리
+  blades: { crack: 0.5, blast: 0.7, blastTime: 0.05, bright: 9800, dark: 2600, boom: 0.05, boomHz: [600, 300], boomTime: 0.03, action: 0.3, actionAt: 0.012, tail: 0.12, tailTime: 0.14, drive: 1.6, length: 0.5, gain: 0.34 },
+  // 물감포: 굵은 통이 '퉁'
+  rocket: { crack: 0.35, blast: 1, blastTime: 0.09, bright: 2400, dark: 260, boom: 1.6, boomHz: [190, 48], boomTime: 0.13, action: 0, actionAt: 0, tail: 0.3, tailTime: 0.4, drive: 3.6, length: 1.3, gain: 0.62 },
   // 샷건: 파열보다 넓은 폭압
   breacher: { crack: 0.85, blast: 1.45, blastTime: 0.08, bright: 4600, dark: 330, boom: 1.3, boomHz: [140, 40], boomTime: 0.086, action: 0, actionAt: 0, tail: 0.32, tailTime: 0.33, drive: 5, length: 1.35, gain: 0.66 },
   scatter: { crack: 0.95, blast: 1.25, blastTime: 0.055, bright: 5400, dark: 440, boom: 1.05, boomHz: [160, 50], boomTime: 0.06, action: 0.1, actionAt: 0.08, tail: 0.24, tailTime: 0.23, drive: 4.5, length: 1, gain: 0.58 },

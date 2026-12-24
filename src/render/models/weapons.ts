@@ -6,7 +6,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bombLeftHand, bombRightHand, gripHand, knifeHand, pistolSupportHand, supportHand } from './arms';
 import { buildKarambitVoid } from './karambit';
+import { buildBlades, buildOpus, buildRocket, shellGeometry } from './ult-weapons';
 import type { SkinId } from '../../data/skins';
+import type { ProjectileId } from '../../data/throwables';
 import type { WeaponClass, WeaponId } from '../../data/weapons';
 import { neonPunkMagTexture, neonPunkTexture, woodGrainTexture } from '../textures';
 
@@ -67,7 +69,7 @@ function npMagMat(): THREE.MeshStandardMaterial {
   return npMagMatCache;
 }
 
-function box(
+export function box(
   g: THREE.Group, mat: THREE.Material,
   w: number, h: number, d: number,
   x: number, y: number, z: number,
@@ -81,7 +83,7 @@ function box(
 }
 
 /** Z축(앞뒤)으로 누운 원통(총열·가스튜브·스코프 경통 등) */
-function cylZ(
+export function cylZ(
   g: THREE.Group, mat: THREE.Material,
   rTop: number, rBot: number, len: number, segs: number,
   x: number, y: number, z: number,
@@ -120,7 +122,7 @@ function curvedMag(
  * 움직이는 부품(§H1-6): name으로 찾는 회전축(pivot) 그룹을 만들고, 안쪽 그룹을 돌려준다.
  * 안쪽 그룹은 축 위치만큼 되돌려 두어서, 부품 좌표를 총 기준 그대로 쓸 수 있다.
  */
-function part(g: THREE.Object3D, name: string, px = 0, py = 0, pz = 0): THREE.Group {
+export function part(g: THREE.Object3D, name: string, px = 0, py = 0, pz = 0): THREE.Group {
   const pivot = new THREE.Group();
   pivot.name = name;
   pivot.position.set(px, py, pz);
@@ -141,14 +143,14 @@ function ejectPoint(g: THREE.Group, x: number, y: number, z: number): void {
 }
 
 /** 배출구(우측) + 덮개 */
-function ejectionPort(g: THREE.Group, x: number, y: number, z: number, len = 0.05): void {
+export function ejectionPort(g: THREE.Group, x: number, y: number, z: number, len = 0.05): void {
   box(g, POLYMER, 0.004, 0.022, len, x, y, z);
   box(g, STEEL, 0.003, 0.008, len * 0.8, x + 0.002, y + 0.002, z);
   ejectPoint(g, x + 0.012, y + 0.004, z);
 }
 
 /** 방아쇠 울 + 방아쇠 + 권총 손잡이 + 오른손/팔 */
-function gripAndTrigger(g: THREE.Group, gripMat: THREE.Material, z: number, y = -0.055): void {
+export function gripAndTrigger(g: THREE.Group, gripMat: THREE.Material, z: number, y = -0.055): void {
   // 방아쇠 울
   box(g, DARK_METAL, 0.016, 0.008, 0.058, 0, y - 0.01, z - 0.045);
   box(g, DARK_METAL, 0.016, 0.028, 0.008, 0, y + 0.003, z - 0.072);
@@ -839,7 +841,7 @@ export interface GunRig {
   shell: boolean;
 }
 
-interface Built {
+export interface Built {
   muzzleZ: number;
   muzzleY: number;
   cycle: CycleKind;
@@ -863,6 +865,9 @@ export function buildViewModel(id: WeaponId, cls: WeaponClass, skin: SkinId = 'd
   else if (id === 'hornet') res = buildHornet(g);
   else if (id === 'falcon') res = buildFalcon(g);
   else if (id === 'blitz') res = buildBlitz(g);
+  else if (id === 'opus') res = buildOpus(g);
+  else if (id === 'blades') res = buildBlades(g);
+  else if (id === 'rocket') res = buildRocket(g);
   else if (cls === 'knife' && skin === 'void_karambit') {
     // 카람빗: 꺼낼 때 고리 축 회전·손가락·연기는 viewmodel.ts가 userData.karambit으로 움직인다
     g.userData.karambit = buildKarambitVoid(g);
@@ -969,12 +974,15 @@ function molotovParts(): { geo: THREE.BufferGeometry; mat: THREE.Material } {
   };
 }
 
-export function buildThrowableMesh(kind: 'grenade' | 'smoke' | 'flash' | 'molotov', radius: number): THREE.Mesh {
+export function buildThrowableMesh(kind: ProjectileId, radius: number): THREE.Mesh {
   const key = `${kind}:${radius}`;
   let parts = THROWABLE_PARTS.get(key);
   if (!parts) {
     const color = kind === 'grenade' ? 0x4d5c3a : kind === 'smoke' ? 0x8c8c8c : 0xd8d2b0;
-    parts = kind === 'molotov' ? molotovParts() : {
+    parts = kind === 'molotov' ? molotovParts() : kind === 'rocket' ? {
+      geo: shellGeometry(),
+      mat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.05, flatShading: true }),
+    } : {
       geo: new THREE.IcosahedronGeometry(radius, 1),
       mat: new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.25, flatShading: true }),
     };

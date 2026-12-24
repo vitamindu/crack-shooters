@@ -187,7 +187,8 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
   // 스코프: 같은 위치·방향에서 좁은 시야각으로 렌더 타깃에 그린 뒤 원 모양으로 붙인다
   const scopeCam = new THREE.PerspectiveCamera(VIEW.fovY, 1, 0.05, 300);
   let scopeTarget: THREE.WebGLRenderTarget | null = null;
-  const scopeMat = new THREE.MeshBasicMaterial();
+  // 처음부터 그림이 붙은 셰이더로 만든다(처음 줌할 때 새로 만들면 멈칫한다)
+  const scopeMat = new THREE.MeshBasicMaterial({ map: new THREE.WebGLRenderTarget(16, 16).texture });
   const scopeCircle = new THREE.Mesh(new THREE.CircleGeometry(1, 72), scopeMat);
   const scopeRim = new THREE.Mesh(new THREE.RingGeometry(1, 1.035, 72), new THREE.MeshBasicMaterial({ color: 0x0b0b0b }));
   const scopeScene = new THREE.Scene();

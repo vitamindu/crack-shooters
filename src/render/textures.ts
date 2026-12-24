@@ -408,3 +408,54 @@ export function neonPunkMagTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+
+let fanTexCache: THREE.CanvasTexture | null = null;
+/** 명품 총몸의 부채 무늬: 검은 바탕에 금 줄이 퍼지는 부채꼴을 비늘처럼 겹치고, 한 줄 걸러 흰 부채 */
+export function fanTexture(): THREE.CanvasTexture {
+  if (fanTexCache) return fanTexCache;
+  const n = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d');
+  if (g) {
+    g.fillStyle = '#121318';
+    g.fillRect(0, 0, n, n);
+    const r = n / 4;
+    const scale = (x: number, y: number, light: boolean): void => {
+      g.save();
+      g.translate(x, y);
+      g.beginPath();
+      g.arc(0, 0, r, Math.PI, 0);
+      g.closePath();
+      g.fillStyle = light ? '#f2ede1' : '#15161b';
+      g.fill();
+      g.strokeStyle = '#e0ab3c';
+      g.lineWidth = 6;
+      g.stroke();
+      g.clip();
+      g.lineWidth = 3.5;
+      for (let i = 1; i < 6; i++) {
+        const a = Math.PI + (i * Math.PI) / 6;
+        g.beginPath();
+        g.moveTo(Math.cos(a) * r * 0.34, Math.sin(a) * r * 0.34);
+        g.lineTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8);
+        g.stroke();
+      }
+      g.beginPath();
+      g.arc(0, 0, r * 0.3, 0, Math.PI * 2);
+      g.fillStyle = '#e0ab3c';
+      g.fill();
+      g.restore();
+    };
+    // 위 줄부터 아래로 겹친다(이어 붙여도 맞물리게 한 줄 더)
+    for (let row = 0; row <= 5; row++) {
+      for (let i = -1; i <= 2; i++) scale(i * 2 * r + (row % 2 ? r : 0) + r, row * r, row % 2 === 0);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  fanTexCache = tex;
+  return tex;
+}

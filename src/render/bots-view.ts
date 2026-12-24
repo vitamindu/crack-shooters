@@ -20,6 +20,9 @@ const FLINCH_ANGLE = 0.22;
 /** 쓰러진 몸을 보여 주는 시간(초). 1.0.0: 바로 사라진다 */
 const BODY_TIME = 0.3;
 
+/** 되살아나기 이만큼 전부터 몸이 보인다(초) */
+const REBIRTH_SHOW = 0.3;
+
 interface LegRig {
   hip: THREE.Group;
   knee: THREE.Group;
@@ -165,9 +168,9 @@ export class BotsView {
 
   /**
    * poses는 보간한 위치. coverOf(b)는 아군이 벽·연막에 가려졌나(가려졌을 때만 실루엣을 그린다).
-   * hiddenId는 관전 중인 봇(1인칭이라 몸을 숨긴다).
+   * hidden(b)면 몸을 숨긴다(1인칭으로 관전 중인 봇, 다른 차원에 있는 사람). 모델은 지우지 않는다.
    */
-  update(bots: readonly Bot[], poses: ReadonlyMap<number, BotPose>, dt: number, coverOf: (b: Bot) => Cover, hiddenId: number | null): void {
+  update(bots: readonly Bot[], poses: ReadonlyMap<number, BotPose>, dt: number, coverOf: (b: Bot) => Cover, hidden: (b: Bot) => boolean): void {
     const seen = new Set<number>();
     const legTop = HITBOX.leg.max[1];
     const legH = HITBOX.leg.max[1] - HITBOX.leg.min[1];
@@ -189,7 +192,8 @@ export class BotsView {
         }
         e.dead = 0;
       } else e.dead += dt;
-      const visible = bot.id !== hiddenId && (p.alive || e.dead < BODY_TIME);
+      // 표식에서 되살아나는 동안은 조각이 모이는 모습만 보인다
+      const visible = !hidden(bot) && p.rebirth < REBIRTH_SHOW && (p.alive || e.dead < BODY_TIME);
       e.root.visible = visible;
       if (!visible) continue;
       e.root.position.set(pose.x, pose.y, pose.z);

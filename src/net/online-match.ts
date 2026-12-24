@@ -6,6 +6,8 @@
  * - 내 이동·무기는 입력을 보내면서 바로 예측하고, 스냅샷이 오면 서버 값으로 맞춘 뒤 아직 처리 안 된 입력을 다시 돌린다.
  * - 다른 사람은 100ms 늦게 두 스냅샷 사이를 보간해서 그린다.
  */
+import { ULT } from '../data/ults';
+import { fieldSlow, stepUltClock, ultInput, useUlt, worldOf } from '../game/ults';
 import { AGENTS } from '../data/agents';
 import { SIM } from '../data/movement';
 import type { Bot } from '../game/bots';
@@ -13,6 +15,7 @@ import { createBrain } from '../game/bots';
 import {
   canChooseWeapon, canDefuse, createMatch, dashInput, meFighter, plantableSite,
   type MatchEvent, type MatchState, type MatchWorlds,
+  type KillEntry,
 } from '../game/match';
 import { useAnchor } from '../game/anchor';
 import { useTrap } from '../game/trap';
@@ -40,7 +43,7 @@ const NO_INPUT = { ...emptyInput(), ...emptyCombatInput(), bombHeld: false };
 /** 내 위치 보정을 화면에서 녹이는 시간(초). 이보다 멀리(m) 어긋나면 바로 옮긴다(부활·순간이동) */
 export const CORRECTION = { smooth: 0.12, snap: 2 } as const;
 const BUFFER = 20;
-const DEATH_CAUSES: readonly string[] = ['fall', 'grenade', 'bomb', 'shot', 'left', 'fire'];
+const DEATH_CAUSES: readonly string[] = ['fall', 'grenade', 'bomb', 'shot', 'left', 'fire', 'rift'];
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
@@ -139,6 +142,16 @@ export class NetMatch {
     this.pick = null;
     this.seq++;
     this.pending.push({ seq: this.seq, input: inp });
+    // 빠른 포탄과 파동은 스냅샷 사이에도 매끄럽게 나아간다
+    for (const pr of this.st.projectiles) {
+      if (pr.kind !== 'rocket') continue;
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+      pr.z += pr.vz * dt;
+    }
+    for (const w of this.st.waves) w.d = Math.min(ULT.rift.range, w.d + ULT.rift.speed * dt);
+    for (const s of this.st.scans) s.t += dt;
+    for (const d of this.st.duels) d.left = Math.max(0, d.left - dt);
     // 랙 보상(§J-4): 지금 화면에 그린 서버 시각을 같이 보낸다(예측에는 쓰지 않는다)
     this.outbox.push(encodeInput(this.seq, { ...inp, viewTime: this.viewTime ?? undefined }));
     if (this.pending.length > 240) this.pending.shift();
@@ -183,10 +196,15 @@ export class NetMatch {
       st.loadout.throwArmed = false;
       i = { ...i, fire: false, throwHeld: false };
     }
+    i = ultInput(p, i);
+    const u = useUlt({ world: this.worlds.world, team: 'us', corpses: st.corpses, allowed: st.phase !== 'buy' }, p, st.loadout, st.wallet, meFighter(st).agent, i, dt);
+    // 파동과 업로드는 서버가 돌린다. 여기서는 소리와 효과만
+    if (u && emit) out.push({ type: 'ult', id: 0, act: u.act, pos: 'pos' in u ? u.pos : [p.x, p.y, p.z] });
     const d = dashInput(p, st.loadout, AGENTS[meFighter(st).agent].dash, i, st.phase !== 'buy');
     i = d.inp;
     if (d.started && emit) out.push({ type: 'dash', id: 0, pos: [p.x, p.y, p.z] });
-    const world = st.mode === 'bomb' && st.phase === 'buy' ? this.worlds.buy[st.side] : this.worlds.world;
+    const world = worldOf(st.mode === 'bomb' && st.phase === 'buy' ? this.worlds.buy[st.side] : this.worlds.world, p);
+    if (p.duel && st.duels.some((x) => x.slot === p.duel!.slot && x.over !== null)) i = { ...i, fire: false };
     const an = useAnchor(world, p, st.loadout, AGENTS[meFighter(st).agent].anchor, i, dt);
     if (an && emit) {
       out.push({ type: 'anchor', id: 0, ...an });
@@ -206,8 +224,11 @@ export class NetMatch {
         selectSlot: null, selectThrow: null, reload: false, scope: false,
       };
     }
-    const slow = fireSlow(this.worlds.world, st.fires, p, (o) => st.bots.some((b) => b.id === o && b.team === 'them'));
+    const isFoe = (o: number): boolean => st.bots.some((b) => b.id === o && b.team === 'them');
+    const slow = Math.min(fireSlow(this.worlds.world, st.fires, p, isFoe), fieldSlow(st.fields, p, isFoe));
     const pe = stepPlayer(world, p, i, dt, moveSpeedOf(st.loadout) * slow);
+    // 불사 시간이 다 됐을 때 되살리는 것은 서버가 한다
+    stepUltClock(p, dt);
     const actions = p.alive ? stepWeapons(st.loadout, p, i, dt) : [];
     if (!emit) return out;
     for (const e of pe) if (e.type !== 'death') out.push(e);
@@ -217,10 +238,12 @@ export class NetMatch {
     for (const a of actions) {
       if (a.type === 'fire') {
         // 화면용(탄흔·예광): 판정은 서버가 한다
-        const { pellets } = resolveFire(this.worlds.world, this.rng, [], ex, ey, ez, a);
+        const { pellets } = resolveFire(worldOf(this.worlds.world, p), this.rng, [], ex, ey, ez, a);
         out.push({ type: 'shot', weapon: a.weapon, origin: [ex, ey, ez], pellets, tracer: a.shotNumber % SHOOTING.tracerEvery === 0 });
       } else if (a.type === 'melee') {
         out.push({ type: 'swing', weapon: a.weapon, hit: false });
+      } else if (a.type === 'launch') {
+        out.push({ type: 'shot', weapon: a.weapon, origin: [ex, ey, ez], pellets: [], tracer: false });
       } else if (a.type === 'throwRelease') {
         out.push({ type: 'throw', id: -1, kind: a.kind });
       } else {
@@ -250,6 +273,12 @@ export class NetMatch {
       id: d.id, weapon: createWeapon(d.weapon), pos: d.pos, owner: this.id(d.owner), lockLeft: d.lockLeft, life: Infinity,
     }));
     st.heals = s.heals.map((h) => ({ id: h.id, pos: h.pos, left: Infinity }));
+    st.waves = s.waves.map((w) => ({ ...w, owner: this.id(w.owner)! }));
+    st.duels = s.duels.map((d) => ({ ...d, a: this.id(d.a)!, b: this.id(d.b)! }));
+    st.fields = s.fields.map((f) => ({ ...f, owner: this.id(f.owner)! }));
+    st.scans = s.scans.map((x) => ({ ...x, owner: this.id(x.owner)!, team: this.team(x.team) }));
+    st.corpses = s.corpses.map((c) => ({ ...c, victim: this.id(c.victim)!, team: this.team(c.team) }));
+    st.wallet.ult = s.me.ult;
     st.fires = s.fires.map((f) => ({ ...f, tick: 0, owner: this.id(f.owner)! }));
     st.projectiles = s.projectiles;
     st.smokes = s.smokes;
@@ -259,6 +288,7 @@ export class NetMatch {
     const before = { x: st.player.x, y: st.player.y + eyeHeight(st.player), z: st.player.z, alive: st.player.alive };
     st.player = clone(s.me.p);
     if (st.player.snare) st.player.snare.owner = this.id(st.player.snare.owner)!;
+    if (st.player.duel) st.player.duel.foe = this.id(st.player.duel.foe)!;
     st.loadout = clone(s.me.l);
     st.flashLeft = s.me.flashLeft;
     if (s.me.flashLeft > 0) st.flashTotal = Math.max(st.flashTotal, s.me.flashTotal);
@@ -302,6 +332,10 @@ export class NetMatch {
       b.p.anchor = f.anchor ? { pos: f.anchor, hp: 1 } : null;
       b.p.shieldLeft = f.shield ? 1 : 0;
       b.p.traps = f.traps ?? [];
+      b.p.undying = f.mark ? { x: f.mark[0], y: f.mark[1], z: f.mark[2], left: 1, armor: 0 } : null;
+      b.p.rebirth = f.rebirth ?? 0;
+      b.p.riftHeld = f.rift === true;
+      b.p.duel = f.duel === undefined ? null : { slot: f.duel, host: false, foe: 0, x: f.x, y: f.y, z: f.z, yaw: f.yaw, health: 0, armor: 0, barrier: 0 };
       b.p.snare = f.snare ? { ...f.snare, owner: this.id(f.snare.owner)! } : null;
     }
     this.visibleIds = new Set(fighters.keys());
@@ -323,6 +357,11 @@ export class NetMatch {
     for (const e of s.events) this.serverEvents.push(...this.translate(e, wasAlive));
   }
 
+  /** 킬로그 줄의 팀을 보는 사람 기준으로 */
+  private entry(e: KillEntry): KillEntry {
+    return { ...e, killerTeam: e.killerTeam === null ? null : this.team(e.killerTeam), victimTeam: this.team(e.victimTeam) };
+  }
+
   /** 서버 이벤트를 보는 사람 기준으로 */
   private translate(e: MatchEvent, wasAlive: boolean): MatchEvent[] {
     switch (e.type) {
@@ -332,13 +371,15 @@ export class NetMatch {
         const { id: _id, ...rest } = e;
         return [rest];
       }
+      case 'undying':
+        return [{ ...e, id: this.id(e.id)!, ...(e.entry ? { entry: this.entry(e.entry) } : {}) }];
+      case 'duel':
+        return [{ ...e, a: this.id(e.a)!, b: this.id(e.b)!, winner: this.id(e.winner) }];
+      case 'reveal':
+        return [{ ...e, id: this.id(e.id)!, team: this.team(e.team), spots: e.spots.map((s) => ({ ...s, id: this.id(s.id)! })) }];
       case 'kill': {
         const victimId = this.id(e.victimId)!;
-        const entry = {
-          ...e.entry,
-          killerTeam: e.entry.killerTeam === null ? null : this.team(e.entry.killerTeam),
-          victimTeam: this.team(e.entry.victimTeam),
-        };
+        const entry = this.entry(e.entry);
         const out: MatchEvent[] = [];
         if (victimId === 0 && wasAlive) {
           const cause = (DEATH_CAUSES.includes(entry.weapon) ? entry.weapon : 'shot') as DeathCause;
@@ -366,6 +407,7 @@ export class NetMatch {
       case 'dash':
       case 'anchor':
       case 'shield':
+      case 'ult':
         return [{ ...e, id: this.id(e.id)! }];
       case 'trap':
         return [{ ...e, id: this.id(e.id)!, ...(e.victim === undefined ? {} : { victim: this.id(e.victim)! }), ...(e.by === undefined ? {} : { by: this.id(e.by)! }) }];

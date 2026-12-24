@@ -1,6 +1,7 @@
 /** 온라인 경기 클라이언트(NetMatch): 위치 보정을 화면에서 녹이기, 입력 묶어 보내기(v0.10.2) */
 import { describe, expect, it } from 'vitest';
 import { MatchRoom } from '../../../server/src/room';
+import type { AgentId } from '../../../src/data/agents';
 import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
 import { matchWorlds, type MatchEvent } from '../../../src/game/match';
 import { currentWeapon, giveWeapon } from '../../../src/game/weapons';
@@ -352,5 +353,115 @@ describe('온라인 트랩(§P P-11)', () => {
       a: ['catch 상대것 내가', 'concuss 상대것 내가'],
       b: ['place 내것', 'catch 내것', 'concuss 내것'],
     });
+  });
+});
+
+describe('온라인 궁극기(§P-1)', () => {
+  function duo(agentA: AgentId, agentB: AgentId) {
+    const inbox: Record<string, ServerMsg[]> = { a: [], b: [] };
+    const r = new MatchRoom('tdm', [{ key: 'a', name: '나', team: 'us' }, { key: 'b', name: '너', team: 'them' }], 3, (k, m) => void inbox[k]!.push(m), TWINROOF_MAP);
+    r.select(9);
+    r.pickAgent('a', agentA, true);
+    r.pickAgent('b', agentB, true);
+    r.step();
+    const nets = Object.fromEntries(['a', 'b'].map((k) => [k, new NetMatch(TWINROOF_MAP, matchWorlds(TWINROOF_MAP), (inbox[k]!.find((m) => m.t === 'start') as { t: 'start'; m: MatchStartInfo }).m)])) as Record<'a' | 'b', NetMatch>;
+    const bot = (k: 'a' | 'b') => r.st.bots.find((x) => x.id === nets[k].myId)!;
+    const seen: Record<'a' | 'b', MatchEvent[]> = { a: [], b: [] };
+    const go = (n: number, inp: Partial<Record<'a' | 'b', object>> = {}): void => {
+      for (let i = 0; i < n; i++) {
+        for (const k of ['a', 'b'] as const) {
+          seen[k].push(...nets[k].tick({ ...idle(), yaw: nets[k].st.player.yaw, ...inp[k] }));
+          r.input(k, nets[k].takeOutbox());
+        }
+        r.step();
+        for (const k of ['a', 'b'] as const) {
+          for (const m of inbox[k]!.splice(0)) if (m.t === 'snap') nets[k].applySnap(m.s, m.s.time);
+          seen[k].push(...nets[k].takeEvents());
+        }
+      }
+    };
+    go(2);
+    r.st.phase = 'live';
+    // 트인 길에 마주 선다
+    Object.assign(bot('a').p, { x: 10.5, y: 0, z: -4.75, yaw: 0, invulnerable: 0 });
+    Object.assign(bot('b').p, { x: 10.5, y: 0, z: -7, invulnerable: 0 });
+    bot('a').wallet.ult = 100;
+    go(4);
+    return { r, nets, bot, seen, go };
+  }
+
+  it('불사: 표식이 상대에게도 보이고, 쓰러지면 제자리로 돌아오며 점수 없이 킬로그만 남는다', () => {
+    const { r, nets, bot, seen, go } = duo('h', 'h');
+    go(1, { a: { ult: true } });
+    go(4);
+    expect(nets.a.st.player.undying?.left).toBeGreaterThan(14);
+    expect(nets.a.st.wallet.ult).toBe(0);
+    expect(nets.b.st.bots[0]!.p.undying).toMatchObject({ x: bot('a').p.undying!.x, z: bot('a').p.undying!.z });
+    expect(seen.a.filter((e) => e.type === 'ult')).toHaveLength(1);
+    expect(seen.b.filter((e) => e.type === 'ult')).toHaveLength(1);
+
+    const home = { x: bot('a').p.x, z: bot('a').p.z };
+    Object.assign(bot('a').p, { x: 12, health: 0, alive: false });
+    bot('a').killedBy = { by: bot('b').id, weapon: 'viper', head: false };
+    go(6);
+    expect(bot('a').p.alive).toBe(true);
+    expect(nets.a.st.player.x).toBeCloseTo(home.x, 2);
+    expect(nets.a.st.player.undying).toBeNull();
+    expect(nets.b.st.bots[0]!.p.rebirth).toBeGreaterThan(0);
+    expect([r.st.score.us, r.st.score.them]).toEqual([0, 0]);
+    for (const [k, team] of [['a', 'us'], ['b', 'them']] as const) {
+      const downs = seen[k].flatMap((e) => (e.type === 'undying' && e.act === 'down' ? [e.entry] : []));
+      expect(downs).toHaveLength(1);
+      expect(downs[0]).toMatchObject({ undying: true, victimTeam: team, weapon: 'viper' });
+      // 킬로 세지 않으니 킬 이벤트(배너·소리)도 없다
+      expect(seen[k].some((e) => e.type === 'kill')).toBe(false);
+    }
+  });
+
+  it('결투: 두 사람이 같은 결투장에 가고, 예측과 서버가 같은 자리에 있으며, 끝나면 원래 자리로 돌아온다', () => {
+    const { nets, bot, go } = duo('pig', 'h');
+    const home = { a: { ...bot('a').p }, b: { ...bot('b').p } };
+    go(1, { a: { ult: true } });
+    go(4);
+    expect(nets.a.st.player.riftHeld).toBe(true);
+    go(1, { a: { fire: true } });
+    go(30);
+    for (const k of ['a', 'b'] as const) {
+      expect(nets[k].st.player.duel).not.toBeNull();
+      expect(nets[k].st.player.duel!.foe).toBe(nets[k].st.bots[0]!.id);
+      expect(nets[k].st.bots[0]!.p.duel?.slot).toBe(nets[k].st.player.duel!.slot);
+      expect(nets[k].st.duels).toHaveLength(1);
+    }
+    go(60, { a: { moveX: 1 }, b: { moveX: 1 } });
+    for (const k of ['a', 'b'] as const) {
+      expect(nets[k].st.player.x).toBeCloseTo(bot(k).p.x, 2);
+      expect(nets[k].st.player.z).toBeCloseTo(bot(k).p.z, 2);
+    }
+    Object.assign(bot('b').p, { health: 0, alive: false });
+    bot('b').killedBy = { by: bot('a').id, weapon: 'viper', head: false };
+    go(120);
+    expect(nets.a.st.player.duel).toBeNull();
+    expect(nets.a.st.player.x).toBeCloseTo(home.a.x, 1);
+    expect(nets.a.st.player.z).toBeCloseTo(home.a.z, 1);
+  });
+
+  it('위치 추출: 시체 표식은 MUSEONG에게만, 드러난 위치는 그 팀에게만 전해지고 업로드는 모두가 안다', () => {
+    const { r, nets, bot, seen, go } = duo('museong', 'museong');
+    r.st.corpses.push({ id: 900, victim: bot('b').id, team: bot('b').team, pos: [10.5, 0, -7], left: 10 });
+    go(4);
+    expect(nets.a.st.corpses).toHaveLength(1);
+    // 자기 팀이 쓰러진 자리는 안 보인다
+    expect(nets.b.st.corpses).toHaveLength(0);
+    const p = nets.a.st.player;
+    const pitch = -Math.atan2(1.6, Math.abs(p.z + 7));
+    go(1, { a: { yaw: 0, pitch, ult: true } });
+    go(4, { a: { yaw: 0, pitch } });
+    expect(nets.a.st.scans).toHaveLength(1);
+    expect(nets.b.st.scans[0]!.team).toBe('them');
+    go(130);
+    expect(seen.a.filter((e) => e.type === 'reveal')).toHaveLength(1);
+    expect(seen.b.filter((e) => e.type === 'reveal')).toHaveLength(0);
+    go(240);
+    expect(seen.a.filter((e) => e.type === 'reveal')).toHaveLength(2);
   });
 });

@@ -1,3 +1,4 @@
+import type { UltId } from './ults';
 /** 캐릭터(§P). 체력·속도·히트박스는 모두 같고, 작은 능력 하나와 겉모습만 다르다 */
 /** soldier는 봇과 연습장의 헬멧 쓴 모습. 고를 수는 없다 */
 export type AgentId = 'soldier' | 'h' | 'gangdu' | 'lee' | 'pig' | 'woo' | 'museong';
@@ -90,6 +91,8 @@ export interface AgentDef {
   shield?: ShieldSkill;
   molotov?: MolotovSkill;
   trap?: TrapSkill;
+  /** 궁극기(§P-1) */
+  ult?: { id: UltId; name: string; text: string };
 }
 
 export const AGENTS: Readonly<Record<AgentId, AgentDef>> = {
@@ -100,6 +103,7 @@ export const AGENTS: Readonly<Record<AgentId, AgentDef>> = {
     regen: { delay: 10, interval: 0.3 },
     dash: null,
     anchor: null,
+    ult: { id: 'undying', name: '불사의 표식', text: '그 자리에 생명의 표식을 남기고 15초 동안 불사가 된다. 죽거나 시간이 다 되면 체력이 가득 찬 채 표식에서 되살아난다' },
   },
   gangdu: {
     id: 'gangdu', name: 'GANGDU',
@@ -107,6 +111,7 @@ export const AGENTS: Readonly<Record<AgentId, AgentDef>> = {
     regen: null,
     dash: { time: 0.3, speed: 25, kills: 2 },
     anchor: null,
+    ult: { id: 'blades', name: '칼바람', text: '던지는 칼날 5개를 든다. 톡 치면 하나, 꾹 누르면 남은 것을 한꺼번에 던지고, 적을 처치하면 다시 5개가 된다' },
   },
   lee: {
     id: 'lee', name: 'LEE',
@@ -114,24 +119,28 @@ export const AGENTS: Readonly<Record<AgentId, AgentDef>> = {
     regen: null,
     dash: null,
     anchor: { reach: 4, range: 15, hp: 1, arm: 1, cooldown: 20, broken: 20, snap: 0.15, settle: 0.3 },
+    ult: { id: 'opus', name: '명품', text: '롱샷만큼 강한 5발짜리 저격총을 꺼낸다. 이 총으로 처치한 자리에는 상대를 느리게 하는 장판이 남는다' },
   },
   pig: {
     id: 'pig', name: 'MR. PIG',
     skill: '라운드마다 한 번 보호막을 두른다. 10초 안에 받는 상대 공격 한 번을 완전히 막아 준다(낙하·설치 폭탄 제외). 2킬하면 다시 쓸 수 있다',
     regen: null, dash: null, anchor: null,
     shield: { time: 10, kills: 2 },
+    ult: { id: 'rift', name: '결투장', text: '벽을 뚫고 나아가는 파동을 쏜다. 처음 맞은 적과 다른 차원에서 능력 없이 1대1로 싸운다. 15초 안에 승부가 안 나면 둘 다 죽는다' },
   },
   woo: {
     id: 'woo', name: 'DR. WOO',
     skill: '라운드마다 한 번 화염병을 꺼내 던진다. 불길은 5초 동안 상대를 태우고 느리게 하며, 던진 자신은 그 안에서 체력을 회복한다(방어구 제외). 2킬하면 다시 쓸 수 있다',
     regen: null, dash: null, anchor: null,
     molotov: { kills: 2, radius: 1.8, duration: 5, tick: 0.25, damage: 5, heal: 3, slow: 0.6, settle: 0.3 },
+    ult: { id: 'rocket', name: '물감포', text: '10초 동안 물감포를 들고 포탄 한 발을 쏜다. 맞으면 방어구를 입어도 한 방이다' },
   },
   museong: {
     id: 'museong', name: 'MUSEONG',
     skill: '벽과 벽 사이에 와이어 트랩을 친다(2개). 걸린 상대는 줄에 묶여 벽 너머로도 보이고, 1.5초 안에 벽의 장치를 못 부수면 뇌진탕에 걸린다. 줄 높이는 조준한 곳에 맞춰지고, 상대는 점프하거나 숙여서 피할 수 있다',
     regen: null, dash: null, anchor: null,
     trap: { count: 2, reach: 4, span: 10, low: 0.15, high: 2.5, hold: 1.5, leash: 1, jump: 0.3, concuss: 3, move: 0.3, fire: 0.2, rearm: 5, near: 4, settle: 0.3 },
+    ult: { id: 'scan', name: '업로드', text: '가까운 적 시체 표식을 조준하고 쓴다. 2초 뒤와 다시 4초 뒤에 모든 적의 위치가 드러난다' },
   },
 };
 

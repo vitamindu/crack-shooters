@@ -8,6 +8,11 @@ import {
 } from './anchor';
 import { snareBy, touchesWire, trapDevices, useTrap } from './trap';
 import { fireSlow, healPlayer, ignite, inFire, launchMolotov, useMolotov, useShield, type Fire } from './skills';
+import {
+  chargeUlt, enterDuel, fieldSlow, isUltWeapon, launchRocket, leaveDuel, rebirth, rocketDamage, sameRealm, stepRocket, stepUltClock, stepWave,
+  ultInput, useUlt, worldOf, type Corpse, type Duel, type Field, type Scan, type Wave,
+} from './ults';
+import { ULT } from '../data/ults';
 import { BOT, BOT_NAMES, BOT_WEAPONS, type BotDifficulty } from '../data/bots';
 import { DROPS, ECONOMY, type ShopItem } from '../data/economy';
 import { AGENTS, type AgentId, type Dash } from '../data/agents';
@@ -28,7 +33,7 @@ import { dirFromAngles } from './ray';
 import { createRng, type Rng } from './rng';
 import { matchWinner, otherSide, sideFor, type Score, type Team } from './score';
 import { explosionDamage, flashDuration, grenadeDamage, launch } from './throwables';
-import { createLoadout, moveSpeedOf, stepWeapons, takeWeapon, type Loadout, type WeaponAction, type WeaponState } from './weapons';
+import { createLoadout, dropUlt, moveSpeedOf, stepWeapons, takeWeapon, type Loadout, type WeaponAction, type WeaponState } from './weapons';
 import { botBuy, buy, createWallet, earn, lossReward, sell, teamPlan, type Wallet } from './economy';
 import { addDrop, aheadPos, floorBelow, stepDrops, type Drop, type DropEvent } from './drops';
 import { addFighter, clearLives, emptyBook, noteDamage, noteDeath, noteDefuse, notePlant, type StatsBook } from './stats';
@@ -69,6 +74,8 @@ export interface KillEntry {
   /** 요원(킬로그 초상화, §P P-6). 스스로·환경이면 killerAgent가 없다 */
   killerAgent?: AgentId;
   victimAgent?: AgentId;
+  /** 불사 상태의 AGENT H를 쓰러뜨렸다: 킬이 아니다(배너·소리·점수 없음) */
+  undying?: true;
 }
 
 export interface MatchOptions {
@@ -114,6 +121,12 @@ export interface MatchState extends PracticeState {
   drops: Drop[];
   /** 화염병 불길(§P P-10) */
   fires: Fire[];
+  /** 궁극기(§P-1): 시체 표식, 파동, 결투, 둔화 장판, 업로드 */
+  corpses: Corpse[];
+  waves: Wave[];
+  duels: Duel[];
+  fields: Field[];
+  scans: Scan[];
   /** 데스매치 힐팩(킬하면 죽은 자리에 떨어진다) */
   heals: HealPack[];
   /** 데스매치 부활까지 남은 시간(살아 있으면 0) */
@@ -180,6 +193,18 @@ export type MatchEvent =
   | { type: 'ignite'; id: number; pos: Vec3 }
   /** id의 트랩(§P P-11): 침 / victim이 걸림 / 부서짐(by가 부숨) / victim이 뇌진탕 */
   | { type: 'trap'; act: 'place' | 'catch' | 'break' | 'concuss'; id: number; pos: Vec3; victim?: number; by?: number }
+  /** id가 궁극기를 썼다(표식·꺼내기·준비·파동·업로드) */
+  | { type: 'ult'; id: number; act: 'mark' | 'equip' | 'ready' | 'wave' | 'scan'; pos: Vec3 }
+  /** 불사의 AGENT H: 쓰러짐(entry는 킬로그 줄) / 시간이 다 됨. pos에서 사라져 mark에서 되살아난다 */
+  | { type: 'undying'; id: number; act: 'down' | 'back'; pos: Vec3; mark: Vec3; entry?: KillEntry }
+  /** 결투 시작 / 끝(winner가 null이면 둘 다 죽었거나 떠났다) */
+  | { type: 'duel'; act: 'start' | 'end'; a: number; b: number; winner: number | null }
+  /** 물감포가 터졌다 */
+  | { type: 'blast'; pos: Vec3; normal: Vec3 }
+  /** LEE의 장판이 생겼다 */
+  | { type: 'field'; pos: Vec3 }
+  /** 업로드: team에게 상대 위치를 알린다(n번째) */
+  | { type: 'reveal'; id: number; team: Team; n: 1 | 2; spots: { id: number; pos: Vec3; yaw: number }[] }
   /** 봇이 쐈다(화면: 총구 화염·예광·소리) */
   | { type: 'botShot'; id: number; weapon: WeaponId; origin: Vec3; pellets: Pellet[]; tracer: boolean }
   | { type: 'botRespawn'; id: number }
@@ -256,6 +281,8 @@ function refill(l: Loadout, mode: MatchMode = 'tdm'): void {
     w.kickYaw = 0;
   }
   if (mode === 'tdm') l.throwables = { ...NO_THROWABLES };
+  // 물감포는 시간으로만 가지는 것이라 라운드를 넘기지 않는다
+  if (l.ult && l.ultLeft >= 0) dropUlt(l);
   l.throwArmed = false;
   l.throwReady = false;
   l.throwCooldown = 0;
@@ -444,6 +471,11 @@ export function createMatch(map: MapData, mode: MatchMode, startSide: Side, seed
     drops: [],
     heals: [],
     fires: [],
+    corpses: [],
+    waves: [],
+    duels: [],
+    fields: [],
+    scans: [],
     respawnLeft: 0,
     seenAlive: true,
     playerKilledBy: null,
@@ -490,6 +522,8 @@ function placeTeams(layout: MatchLayout, st: MatchState, keep: boolean): void {
 /** round번째 라운드를 시작한다(폭파 모드) */
 export function startRound(map: MapData, st: MatchState, round: number): MatchEvent[] {
   const layout = layoutOf(map);
+  // 결투 중에 라운드가 끝났으면 원래 체력과 방어구로
+  for (const f of fighters(st)) leaveDuel(f.p, true);
   // 전반이 끝나 진영을 바꿀 때와 연장 시작: 돈·무기·방어구를 처음부터(§E-2 E2-4)
   const reset = round === BOMB_MODE.halfRounds + 1 || round === BOMB_MODE.regulationRounds + 1;
   const keep = round > 1 && !reset && st.player.alive;
@@ -520,6 +554,11 @@ export function startRound(map: MapData, st: MatchState, round: number): MatchEv
   st.projectiles = [];
   st.smokes = [];
   st.fires = [];
+  st.corpses = [];
+  st.waves = [];
+  st.duels = [];
+  st.fields = [];
+  st.scans = [];
   st.flashLeft = 0;
   st.flashTotal = 0;
   st.bomb = emptyBomb();
@@ -674,6 +713,8 @@ function hurt(
   out: MatchEvent[],
   book?: StatsBook,
   pen = false,
+  /** 데스매치: 준 피해로 궁극기를 채운다 */
+  charge = false,
 ): void {
   const p = victim.p;
   if (!p.alive || damage <= 0 || p.invulnerable > 0) return;
@@ -685,12 +726,17 @@ function hurt(
   }
   const before = p.health + p.armor;
   const evs = damagePlayer(p, damage, cause);
-  if (book && attacker && attacker.team !== victim.team) noteDamage(book, attacker.id, victim.id, before - p.health - p.armor, weapon);
+  if (attacker && attacker.team !== victim.team) {
+    const dealt = before - p.health - p.armor;
+    if (book) noteDamage(book, attacker.id, victim.id, dealt, weapon);
+    if (charge && !isUltWeapon(weapon)) chargeUlt(attacker.wallet, attacker.agent, (dealt / ULT.tdmDamage) * 100);
+  }
   if (victim.id === PLAYER_ID || (victim as Bot).remote) {
     out.push(attacker
       ? { type: 'playerHurt', damage, cause, from: [attacker.p.x, attacker.p.y, attacker.p.z], id: victim.id, ...(head ? { head } : {}) }
       : { type: 'playerHurt', damage, cause, id: victim.id });
-    if (victim.id === PLAYER_ID) out.push(...evs);
+    // 불사 상태면 죽은 것이 아니다
+    if (victim.id === PLAYER_ID && !p.undying) out.push(...evs);
   }
   if (!p.alive) victim.killedBy = { by: attacker ? attacker.id : null, weapon, head, ...(pen ? { pen } : {}) };
   if (attacker && 'brain' in victim) hearSound((victim as Bot).brain, [attacker.p.x, attacker.p.y, attacker.p.z]);
@@ -707,10 +753,35 @@ function explodeBomb(world: World, st: MatchState, all: Fighter[], out: MatchEve
     const dmg = explosionDamage(world.boxes, bx, cy, bz, p.x, p.y + HITBOX.body.min[1], p.z, BOMB_MODE.bombDamage, BOMB_MODE.bombRadius);
     if (dmg <= 0) continue;
     const evs = damagePlayer(p, dmg, 'bomb');
-    if (f.id === PLAYER_ID) out.push({ type: 'playerHurt', damage: dmg, cause: 'bomb', id: f.id }, ...evs);
+    if (f.id === PLAYER_ID) out.push({ type: 'playerHurt', damage: dmg, cause: 'bomb', id: f.id }, ...(p.undying ? [] : evs));
     else if ((f as Bot).remote) out.push({ type: 'playerHurt', damage: dmg, cause: 'bomb', id: f.id });
     if (!p.alive) f.killedBy = { by: null, weapon: 'bomb', head: false };
+    if (!p.alive && p.undying) comeBack(st, f, out, { ...killLine(f, null, f.killedBy!), undying: true });
   }
+}
+
+/** 폭파: 궁극기 점수 1점(킬·죽음·설치·해체) */
+function pointUlt(st: MatchState, f: Fighter | null | undefined): void {
+  if (f && st.mode === 'bomb') chargeUlt(f.wallet, f.agent, 100 / ULT.points);
+}
+
+/** 이 공격으로 정말 쓰러졌는가(불사 상태는 킬이 아니다) */
+function slain(f: Fighter): boolean {
+  return !f.p.alive && !f.p.undying;
+}
+
+/** 불사 상태에서 쓰러졌거나 시간이 다 되었다: 사라졌다가 표식에서 되살아난다 */
+function comeBack(st: MatchState, f: Fighter, out: MatchEvent[], entry?: KillEntry): void {
+  const p = f.p;
+  if (!p.undying) return;
+  const pos: Vec3 = [p.x, p.y, p.z];
+  const mark: Vec3 = [p.undying.x, p.undying.y, p.undying.z];
+  rebirth(p, PLAYER_STATS.maxHealth);
+  f.killedBy = null;
+  f.loadout.throwArmed = false;
+  f.loadout.scopeLevel = 0;
+  delete st.stats.life[f.id];
+  out.push({ type: 'undying', id: f.id, act: entry ? 'down' : 'back', pos, mark, ...(entry ? { entry } : {}) });
 }
 
 function plantBomb(st: MatchState, site: BombSite, pos: Vec3, by: number, out: MatchEvent[]): void {
@@ -723,6 +794,7 @@ function plantBomb(st: MatchState, site: BombSite, pos: Vec3, by: number, out: M
   st.phase = 'planted';
   st.phaseLeft = BOMB_MODE.bombTimer;
   notePlant(st.stats, by);
+  pointUlt(st, fighters(st).find((f) => f.id === by));
   out.push({ type: 'planted', site: site.id, pos, by });
   // 설치 보상(E2-3): 공격팀 전원
   const atk = attackTeam(st);
@@ -807,13 +879,16 @@ export function stepMatch(
   let defuser: Fighter | null = null;
   for (const f of all) {
     if (!f.p.alive) continue;
+    f.p.armorMax = st.phase === 'buy' ? f.p.armor : Math.max(f.p.armorMax, f.p.duel ? 0 : f.p.armor);
     let inp: MatchInput;
     if (f.id === PLAYER_ID) inp = input;
     else if ((f as Bot).remote) inp = remote?.get(f.id) ?? idleInput(f.p);
     else if (st.opts.ai) {
       const ctx = (ctxs[f.team] ??= botContext(map, worlds, st, f.team, all));
-      inp = leaveFire(worlds.world, st, f, byId, thinkBot(ctx, f as Bot, dt));
+      inp = f.p.duel ? duelBot(ctx, f as Bot, byId.get(f.p.duel.foe), dt) : leaveFire(worlds.world, st, f, byId, thinkBot(ctx, f as Bot, dt));
     } else inp = idleInput(f.p);
+    inp = ultInput(f.p, inp);
+    ultimate(worlds.world, st, f, inp, dt, out);
     const d = dashInput(f.p, f.loadout, AGENTS[f.agent].dash, inp, st.phase !== 'buy');
     inp = d.inp;
     if (d.started) out.push({ type: 'dash', id: f.id, pos: [f.p.x, f.p.y, f.p.z] });
@@ -840,6 +915,7 @@ export function stepMatch(
       f.loadout.throwArmed = false;
       inp = frozenInput(inp);
     }
+    if (f.p.duel && !st.duels.some((x) => x.slot === f.p.duel!.slot && x.over === null)) inp = { ...inp, fire: false };
     if (planting && site) planter = { f, site };
     if (defusing) defuser = f;
     items(worlds.world, st, f, inp, out);
@@ -849,16 +925,19 @@ export function stepMatch(
   // ── 2. 이동과 무기
   const acted: { f: Fighter; actions: WeaponAction[] }[] = [];
   for (const [f, inp] of inputs) {
-    const w = st.mode === 'bomb' && st.phase === 'buy' ? worlds.buy[sideOfTeam(st, f.team)] : worlds.world;
-    const slow = fireSlow(worlds.world, st.fires, f.p, (o) => (byId.get(o)?.team ?? f.team) !== f.team);
+    const w = worldOf(st.mode === 'bomb' && st.phase === 'buy' ? worlds.buy[sideOfTeam(st, f.team)] : worlds.world, f.p);
+    const isFoe = (o: number): boolean => (byId.get(o)?.team ?? f.team) !== f.team;
+    const slow = Math.min(fireSlow(worlds.world, st.fires, f.p, isFoe), fieldSlow(st.fields, f.p, isFoe));
     const snare = f.p.snare;
     const pe = stepPlayer(w, f.p, inp, dt, moveSpeedOf(f.loadout) * slow);
     for (const e of pe) {
       if (e.type === 'death') f.killedBy = { by: null, weapon: e.cause, head: false };
     }
     if (snare && !f.p.snare) out.push({ type: 'trap', act: 'concuss', id: snare.owner, victim: f.id, pos: [f.p.x, f.p.y, f.p.z] });
-    regenPlayer(f.p, AGENTS[f.agent].regen, dt);
-    if (f.id === PLAYER_ID) out.push(...pe);
+    // 결투장에서는 능력이 막힌다(자동 재생도)
+    regenPlayer(f.p, f.p.duel ? null : AGENTS[f.agent].regen, dt);
+    if (f.id === PLAYER_ID) out.push(...(f.p.undying ? pe.filter((e) => e.type !== 'death') : pe));
+    if (stepUltClock(f.p, dt)) comeBack(st, f, out);
     if (f.p.alive) {
       const actions = stepWeapons(f.loadout, f.p, inp, dt);
       // 먼저 공격하면 태어난 무적이 풀린다
@@ -889,6 +968,7 @@ export function stepMatch(
     }
   };
 
+  const tdm = st.mode === 'tdm';
   // ── 3. 사격·칼·투척 판정(같은 팀은 맞지 않는다)
   for (const { f, actions } of acted) {
     const [ex, ey, ez] = eye(f.p);
@@ -897,17 +977,18 @@ export function stepMatch(
     const person = human || !!(f as Bot).remote;
     // 랙 보상(§J-4): 쏜 사람이 보던 시각의 몸으로 판정한다(그때 살아 있던 몸만)
     const when = st.lagHistory ? rewindTime(st.time, inputs.get(f)?.viewTime) : st.time;
-    const targets = all.filter((o) => o.team !== f.team && o.p.alive).flatMap((o) => {
+    const targets = all.filter((o) => o.team !== f.team && o.p.alive && sameRealm(o.p, f.p)).flatMap((o) => {
       if (when >= st.time) return [{ o, b: o.p as Body }];
       const b = bodyAt(st.lagHistory!, o.id, when);
       return !b ? [{ o, b: o.p as Body }] : b.alive ? [{ o, b }] : [];
     });
+    const here = worldOf(worlds.world, f.p);
     const foes = targets.map((x) => x.o);
     const bodies = targets.map((x) => x.b);
     for (const a of actions) {
       if (!f.p.alive) break;
       if (a.type === 'fire') {
-        const { pellets, hits } = resolveFire(worlds.world, st.rng, bodies, ex, ey, ez, a);
+        const { pellets, hits } = resolveFire(here, st.rng, bodies, ex, ey, ez, a);
         hitDevices(f, (b) => boxShotDamage(b, a.weapon, [ex, ey, ez], pellets));
         const tracer = a.shotNumber % SHOOTING.tracerEvery === 0;
         if (human) out.push({ type: 'shot', weapon: a.weapon, origin: [ex, ey, ez], pellets, tracer });
@@ -919,8 +1000,8 @@ export function stepMatch(
           const victim = foes[bodies.indexOf(h.body)]!;
           // 무적인 적에게는 피해 0(화면에 '무효!', v0.10.7)
           const immune = guarded(victim.p);
-          hurt(victim, h.damage, 'shot', f, a.weapon, h.zone === 'head', out, st.stats, h.penetrated);
-          if (person) out.push({ type: 'hit', targetId: victim.id, zone: h.zone, damage: immune ? 0 : h.damage, killed: !victim.p.alive, penetrated: h.penetrated, point: h.point, source: a.weapon, by: f.id });
+          hurt(victim, h.damage, 'shot', f, a.weapon, h.zone === 'head', out, st.stats, h.penetrated, tdm);
+          if (person) out.push({ type: 'hit', targetId: victim.id, zone: h.zone, damage: immune ? 0 : h.damage, killed: slain(victim), penetrated: h.penetrated, point: h.point, source: a.weapon, by: f.id });
         }
         // 총소리: 상대 팀 봇이 듣는다
         for (const b of st.bots) {
@@ -928,16 +1009,20 @@ export function stepMatch(
         }
       } else if (a.type === 'melee') {
         const def = WEAPONS[a.weapon];
-        const m = meleeTrace(worlds.world, bodies, ex, ey, ez, a.yaw, a.pitch, def.range);
+        const m = meleeTrace(here, bodies, ex, ey, ez, a.yaw, a.pitch, def.range);
         if (human) out.push({ type: 'swing', weapon: a.weapon, hit: m !== null });
         if (!m) hitDevices(f, (b) => boxMeleeDamage(worlds.world, b, a.weapon, [ex, ey, ez], dirFromAngles(a.yaw, a.pitch)));
         if (m) {
           const victim = foes[bodies.indexOf(m.body)]!;
           const damage = damageAt(def, m.t, m.zone);
           const immune = guarded(victim.p);
-          hurt(victim, damage, 'shot', f, a.weapon, m.zone === 'head', out, st.stats);
-          if (person) out.push({ type: 'hit', targetId: victim.id, zone: m.zone, damage: immune ? 0 : damage, killed: !victim.p.alive, penetrated: false, point: m.point, source: a.weapon, by: f.id });
+          hurt(victim, damage, 'shot', f, a.weapon, m.zone === 'head', out, st.stats, false, tdm);
+          if (person) out.push({ type: 'hit', targetId: victim.id, zone: m.zone, damage: immune ? 0 : damage, killed: slain(victim), penetrated: false, point: m.point, source: a.weapon, by: f.id });
         }
+      } else if (a.type === 'launch') {
+        st.projectiles.push(launchRocket(st.nextId++, f.id, f.p, a.yaw, a.pitch));
+        if (human) out.push({ type: 'shot', weapon: a.weapon, origin: [ex, ey, ez], pellets: [], tracer: false });
+        else out.push({ type: 'botShot', id: f.id, weapon: a.weapon, origin: botMuzzle(f.p), pellets: [], tracer: false });
       } else if (a.type === 'throwRelease') {
         const id = st.nextId++;
         const pr = launch(id, a.kind, ex, ey, ez, f.p.yaw, f.p.pitch, f.p.vx, f.p.vz);
@@ -963,9 +1048,9 @@ export function stepMatch(
         const dmg = grenadeDamage(worlds.world.boxes, pr.x, pr.y, pr.z, f.p.x, cy, f.p.z);
         if (dmg <= 0) continue;
         const immune = guarded(f.p);
-        hurt(f, dmg, 'grenade', owner && owner !== f ? owner : null, 'grenade', false, out, st.stats);
+        hurt(f, dmg, 'grenade', owner && owner !== f ? owner : null, 'grenade', false, out, st.stats, false, tdm);
         if (owner && owner !== f && (owner.id === PLAYER_ID || (owner as Bot).remote)) {
-          out.push({ type: 'hit', targetId: f.id, zone: 'body', damage: immune ? 0 : dmg, killed: !f.p.alive, penetrated: false, point: [f.p.x, cy, f.p.z], source: 'grenade', by: owner.id });
+          out.push({ type: 'hit', targetId: f.id, zone: 'body', damage: immune ? 0 : dmg, killed: slain(f), penetrated: false, point: [f.p.x, cy, f.p.z], source: 'grenade', by: owner.id });
         }
       }
     },
@@ -997,6 +1082,7 @@ export function stepMatch(
   for (const b of st.bots) b.flashLeft = Math.max(0, b.flashLeft - dt);
 
   stepFires(worlds.world, st, all, byId, dt, out);
+  stepUlts(worlds.world, st, all, byId, dt, out, hitDevices);
 
   // ── 4-1. 떨어진 무기 줍기(§E-2-1)
   const swaps = new Set<Fighter>();
@@ -1013,6 +1099,19 @@ export function stepMatch(
     b.seenAlive = b.p.alive;
   }
   for (const f of deaths) {
+    // 결투장에서 쓰러지면 원래 자리로 돌아와 쓰러진다
+    if (f.p.duel) leaveDuel(f.p, false);
+    if (f.p.undying && f.killedBy?.weapon !== 'left') {
+      const k0: NonNullable<Fighter['killedBy']> = f.killedBy ?? { by: null, weapon: 'fall', head: false };
+      const by = k0.by !== null && k0.by !== f.id ? byId.get(k0.by) : undefined;
+      dropCarried(st, f, out);
+      comeBack(st, f, out, { ...killLine(f, by ?? null, k0), undying: true });
+      if (f.id === PLAYER_ID) {
+        st.seenAlive = true;
+        st.playerKilledBy = null;
+      } else (f as Bot).seenAlive = true;
+      continue;
+    }
     // 죽으면 앵커도 사라진다
     f.p.anchor = null;
     f.p.anchorHeld = false;
@@ -1023,6 +1122,9 @@ export function stepMatch(
     f.p.trapHeld = false;
     f.p.snare = null;
     f.p.concuss = 0;
+    f.p.riftHeld = false;
+    f.p.undying = null;
+    dropUlt(f.loadout);
     const k: NonNullable<Fighter['killedBy']> = f.killedBy ?? { by: null, weapon: 'fall', head: false };
     f.killedBy = k;
     if (f.id === PLAYER_ID) st.playerKilledBy = k;
@@ -1030,9 +1132,15 @@ export function stepMatch(
     noteDeath(st.stats, f.id, killer ? killer.id : null, k.head, k.weapon === 'left', k.weapon);
     out.push({
       type: 'kill', victimId: f.id, pos: [f.p.x, f.p.y, f.p.z],
-      entry: { killer: killer ? killer.name : f.name, victim: f.name, killerTeam: killer ? killer.team : null, victimTeam: f.team, weapon: k.weapon, head: k.head, ...(k.pen ? { pen: true } : {}), ...(killer ? { killerAgent: killer.agent } : {}), victimAgent: f.agent },
+      entry: killLine(f, killer, k),
     });
-    if (killer && killer.team !== f.team) skillKill(killer.p, AGENTS[killer.agent]);
+    if (k.weapon !== 'left') pointUlt(st, f);
+    if (killer && killer.team !== f.team) {
+      skillKill(killer.p, AGENTS[killer.agent]);
+      pointUlt(st, killer);
+      ultKill(worlds.world, st, killer, f, k.weapon, out);
+    }
+    st.corpses.push({ id: st.nextId++, victim: f.id, team: f.team, pos: [f.p.x, floorBelow(worlds.world, f.p.x, f.p.y, f.p.z), f.p.z], left: ULT.scan.corpse });
     // 킬 보상(E2-3)과 무기 떨어뜨리기(§E-2-1): 주무기, 없으면 기본이 아닌 권총
     if (st.mode === 'bomb' && killer && killer.team !== f.team) earn(killer.wallet, ECONOMY.killReward);
     if (st.mode === 'bomb') deathDrop(worlds.world, st, f);
@@ -1045,12 +1153,7 @@ export function stepMatch(
       if (st.phase === 'live' && k.weapon !== 'left') st.score[otherTeam(f.team)] += 1;
       if (f.id === PLAYER_ID) st.respawnLeft = TDM.respawnDelay;
       else if (!(f as Bot).gone) (f as Bot).respawnLeft = TDM.respawnDelay;
-    } else if (st.bomb.status === 'carried' && st.bomb.carrier === f.id) {
-      st.bomb.status = 'dropped';
-      st.bomb.carrier = null;
-      st.bomb.pos = [f.p.x, f.p.y, f.p.z];
-      out.push({ type: 'bombDrop', pos: st.bomb.pos });
-    }
+    } else dropCarried(st, f, out);
   }
 
   if (st.mode === 'tdm') {
@@ -1112,6 +1215,7 @@ export function stepMatch(
         if (st.bomb.defuseProgress >= BOMB_MODE.defuseTime - 1e-9) {
           st.bomb.status = 'defused';
           noteDefuse(st.stats, defuser.id);
+          pointUlt(st, defuser);
           out.push({ type: 'defused', by: defuser.id });
           endRound(st, otherTeam(atk), 'defuse', out);
           break;
@@ -1122,6 +1226,7 @@ export function stepMatch(
       }
       if (st.phaseLeft <= 0) {
         explodeBomb(worlds.world, st, all, out);
+        st.playerKilledBy = me.killedBy;
         endRound(st, atk, 'bomb', out);
       } else if (defAlive === 0) {
         endRound(st, atk, 'elimination', out);
@@ -1239,13 +1344,162 @@ function stepFires(world: World, st: MatchState, all: readonly Fighter[], byId: 
       }
       if (f.p.invulnerable > 0) continue;
       const immune = guarded(f.p);
-      hurt(f, def.damage, 'fire', owner, 'fire', false, out, st.stats);
+      hurt(f, def.damage, 'fire', owner, 'fire', false, out, st.stats, false, st.mode === 'tdm');
       if (owner.id === PLAYER_ID || (owner as Bot).remote) {
-        out.push({ type: 'hit', targetId: f.id, zone: 'body', damage: immune ? 0 : def.damage, killed: !f.p.alive, penetrated: false, point: [f.p.x, f.p.y + HITBOX.body.min[1], f.p.z], source: 'fire', by: owner.id });
+        out.push({ type: 'hit', targetId: f.id, zone: 'body', damage: immune ? 0 : def.damage, killed: slain(f), penetrated: false, point: [f.p.x, f.p.y + HITBOX.body.min[1], f.p.z], source: 'fire', by: owner.id });
       }
     }
     return true;
   });
+}
+
+/** 킬로그 한 줄 */
+function killLine(f: Fighter, killer: Fighter | null, k: NonNullable<Fighter['killedBy']>): KillEntry {
+  return {
+    killer: killer ? killer.name : f.name, victim: f.name, killerTeam: killer ? killer.team : null, victimTeam: f.team,
+    weapon: k.weapon, head: k.head, ...(k.pen ? { pen: true } : {}), ...(killer ? { killerAgent: killer.agent } : {}), victimAgent: f.agent,
+  };
+}
+
+/** 들고 있던 폭탄을 그 자리에 떨어뜨린다 */
+function dropCarried(st: MatchState, f: Fighter, out: MatchEvent[]): void {
+  if (st.bomb.status !== 'carried' || st.bomb.carrier !== f.id) return;
+  st.bomb.status = 'dropped';
+  st.bomb.carrier = null;
+  st.bomb.pos = [f.p.x, f.p.y, f.p.z];
+  out.push({ type: 'bombDrop', pos: st.bomb.pos });
+}
+
+/** 궁극기 버튼을 처리한다 */
+function ultimate(world: World, st: MatchState, f: Fighter, inp: MatchInput, dt: number, out: MatchEvent[]): void {
+  const env = { world, team: f.team, corpses: st.corpses, allowed: st.phase !== 'buy' };
+  const u = useUlt(env, f.p, f.loadout, f.wallet, f.agent, inp, dt);
+  if (!u) return;
+  const pos: Vec3 = 'pos' in u ? u.pos : [f.p.x, f.p.y, f.p.z];
+  if (u.act === 'wave') st.waves.push({ id: st.nextId++, owner: f.id, pos, yaw: u.yaw, d: 0 });
+  if (u.act === 'scan') st.scans.push({ id: st.nextId++, owner: f.id, team: f.team, t: 0, pos });
+  out.push({ type: 'ult', id: f.id, act: u.act, pos });
+}
+
+/** 킬했을 때: 칼바람은 다시 5개, 명품으로 잡으면 그 자리에 둔화 장판 */
+function ultKill(world: World, st: MatchState, killer: Fighter, victim: Fighter, weapon: WeaponId | DeathCause, out: MatchEvent[]): void {
+  const w = killer.loadout.ult;
+  if (killer.p.alive && w?.id === 'blades') w.mag = WEAPONS.blades.magSize;
+  if (weapon !== 'opus') return;
+  const { x, y, z } = victim.p;
+  const pos: Vec3 = [x, floorBelow(world, x, y, z), z];
+  st.fields.push({ id: st.nextId++, pos, left: ULT.opus.time, owner: killer.id });
+  out.push({ type: 'field', pos });
+}
+
+/** 결투장의 봇: 상대를 보고 싸우고, 안 보이면 다가간다(맵 길찾기는 쓰지 않는다) */
+function duelBot(ctx: BotContext, bot: Bot, foe: Fighter | undefined, dt: number): MatchInput {
+  const inp = thinkBot({ ...ctx, world: worldOf(ctx.world, bot.p), mode: 'tdm' }, bot, dt);
+  if (!foe || bot.brain.targetVisible) return { ...inp, bombHeld: false };
+  const yaw = Math.atan2(bot.p.x - foe.p.x, bot.p.z - foe.p.z);
+  bot.brain.yaw = yaw;
+  return { ...inp, yaw, moveX: 0, moveY: 1, crouch: false, bombHeld: false, fire: false };
+}
+
+/** 궁극기 한 틱: 파동 → 결투 → 물감포 → 장판·시체 표식 → 업로드 */
+function stepUlts(
+  world: World, st: MatchState, all: readonly Fighter[], byId: ReadonlyMap<number, Fighter>, dt: number, out: MatchEvent[],
+  hitDevices: (by: Fighter, damageTo: (b: Aabb) => number) => void,
+): void {
+  st.waves = st.waves.filter((w) => {
+    const host = byId.get(w.owner);
+    if (!host?.p.alive || host.p.duel) return false;
+    const hit = stepWave(w, all.filter((o) => o.team !== host.team), dt);
+    if (hit === null) return w.d < ULT.rift.range;
+    startDuel(st, host, byId.get(hit)!, out);
+    return false;
+  });
+
+  st.duels = st.duels.filter((d) => {
+    const pair = [byId.get(d.a), byId.get(d.b)].filter((f) => f?.p.alive && f.p.duel?.slot === d.slot) as Fighter[];
+    if (d.over !== null || pair.length < 2) {
+      d.over = (d.over ?? ULT.rift.after) - dt;
+      if (d.over > 0 && pair.length > 0) return true;
+      for (const f of pair) leaveDuel(f.p, true);
+      out.push({ type: 'duel', act: 'end', a: d.a, b: d.b, winner: pair.length === 1 ? pair[0]!.id : null });
+      return false;
+    }
+    d.left = Math.max(0, d.left - dt);
+    if (d.left > 0) return true;
+    // 시간이 다 되면 둘 다 죽는다
+    for (const f of pair) {
+      f.p.shieldLeft = 0;
+      f.p.invulnerable = 0;
+      const evs = damagePlayer(f.p, 9999, 'rift');
+      if (f.id === PLAYER_ID && !f.p.undying) out.push(...evs);
+      f.killedBy = { by: null, weapon: 'rift', head: false };
+    }
+    out.push({ type: 'duel', act: 'end', a: d.a, b: d.b, winner: null });
+    return false;
+  });
+
+  st.projectiles = st.projectiles.filter((pr) => {
+    if (pr.kind !== 'rocket') return true;
+    const owner = byId.get(pr.owner);
+    const foes = all.filter((o) => o.team !== owner?.team && o.p.alive && !o.p.duel);
+    const hit = stepRocket(world, pr, foes.map((o) => o.p), dt);
+    if (!hit) return true;
+    if (hit === 'lost') return false;
+    const at: Vec3 = [pr.x, pr.y, pr.z];
+    out.push({ type: 'blast', pos: at, normal: hit.normal });
+    if (!owner) return false;
+    hitDevices(owner, ({ min, max }) => rocketDamage(world, at, { x: (min[0] + max[0]) / 2, y: (min[1] + max[1]) / 2 - 0.9, z: (min[2] + max[2]) / 2 }));
+    for (const f of owner.p.alive && !owner.p.duel ? [...foes, owner] : foes) {
+      // 직격은 확정 피해
+      const full = f.p === hit.body ? ULT.rocket.damage : rocketDamage(world, at, f.p);
+      const dmg = f === owner ? Math.round(full * ULT.rocket.self) : full;
+      if (dmg <= 0) continue;
+      const immune = guarded(f.p);
+      hurt(f, dmg, 'grenade', f === owner ? null : owner, 'rocket', false, out, st.stats, false, st.mode === 'tdm');
+      if (f !== owner && (owner.id === PLAYER_ID || (owner as Bot).remote)) {
+        out.push({ type: 'hit', targetId: f.id, zone: 'body', damage: immune ? 0 : dmg, killed: slain(f), penetrated: false, point: [f.p.x, f.p.y + 1, f.p.z], source: 'rocket', by: owner.id });
+      }
+    }
+    return false;
+  });
+
+  for (const x of [...st.fields, ...st.corpses]) x.left -= dt;
+  st.fields = st.fields.filter((f) => f.left > 0);
+  st.corpses = st.corpses.filter((c) => c.left > 0);
+
+  st.scans = st.scans.filter((s) => {
+    const before = s.t;
+    s.t += dt;
+    const end = ULT.scan.first + ULT.scan.again;
+    for (const [n, at] of [[1, ULT.scan.first], [2, end]] as const) {
+      if (before >= at || s.t < at) continue;
+      const spots = all.filter((o) => o.team !== s.team && o.p.alive).map((o) => {
+        // 결투장에 있으면 원래 자리
+        const q = o.p.duel ?? o.p;
+        return { id: o.id, pos: [q.x, q.y, q.z] as Vec3, yaw: q.yaw };
+      });
+      out.push({ type: 'reveal', id: s.owner, team: s.team, n, spots });
+    }
+    return s.t < end;
+  });
+}
+
+/** 결투를 시작한다: 둘 다 체력·방어구·탄이 가득 찬 채 결투장으로 */
+function startDuel(st: MatchState, host: Fighter, foe: Fighter, out: MatchEvent[]): void {
+  let slot = 0;
+  while (st.duels.some((d) => d.slot === slot)) slot++;
+  const at = (f: Fighter): Vec3 => [f.p.x, f.p.y, f.p.z];
+  st.duels.push({ id: st.nextId++, slot, a: host.id, b: foe.id, posA: at(host), posB: at(foe), left: ULT.rift.time, over: null });
+  for (const [f, isHost, other] of [[host, true, foe], [foe, false, host]] as const) {
+    enterDuel(f.p, f.loadout, slot, isHost, other.id, PLAYER_STATS.maxHealth, f.p.armorMax);
+    freshAmmo(f.loadout);
+    f.loadout.scopeLevel = 0;
+    f.loadout.throwArmed = false;
+    f.loadout.throwReady = false;
+    if ('brain' in f) resetBrain((f as Bot).brain, f.p.yaw);
+  }
+  host.p.shieldLeft = AGENTS.pig.shield!.time;
+  out.push({ type: 'duel', act: 'start', a: host.id, b: foe.id, winner: null });
 }
 
 /** 봇이 상대의 불 속에 있으면 가장 가까운 바깥으로 걸어 나온다 */

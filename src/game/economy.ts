@@ -25,10 +25,12 @@ export interface Purchase {
 export interface Wallet {
   money: number;
   buys: Purchase[];
+  /** 궁극기 충전(0~100%). 죽어도 라운드가 바뀌어도 남는다(§P-1) */
+  ult: number;
 }
 
 export function createWallet(money: number = ECONOMY.startMoney): Wallet {
-  return { money, buys: [] };
+  return { money, buys: [], ult: 0 };
 }
 
 export function earn(w: Wallet, amount: number): void {
@@ -131,7 +133,7 @@ export function sell(f: Fighter, item: ShopItem): boolean {
   else if (isThrowable(item)) f.loadout.throwables[item] -= 1;
   else {
     const slot = WEAPONS[item].slot;
-    if (slot === 'melee') return false;
+    if (slot === 'melee' || slot === 'ult') return false;
     takeWeapon(f.loadout, slot);
     // 보조 칸이 비면 기본 권총을 돌려준다
     if (slot === 'secondary' && !f.loadout.secondary) {

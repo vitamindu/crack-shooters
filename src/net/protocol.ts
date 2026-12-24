@@ -2,6 +2,7 @@
  * 클라이언트 ↔ 서버 메시지(WebSocket, JSON). docs/00-spec.md §J-2, §J-3.
  * 계정·친구·로비와 경기 입력·스냅샷을 한 연결로 주고받는다. 서버와 클라이언트가 같이 쓴다(DOM 없음).
  */
+import type { Corpse, Duel, Field, Scan, Wave } from '../game/ults';
 import type { Snare, Trap } from '../game/trap';
 import type { AgentId } from '../data/agents';
 import type { BombState, KillEntry, MatchEvent, MatchMode, Phase, RoundReason } from '../game/match';
@@ -17,7 +18,7 @@ import type { MatchInput } from '../game/match';
 import type { FighterStats } from '../game/stats';
 import { SHOP_ITEMS, type ShopItem } from '../data/economy';
 
-export const PROTOCOL_VERSION = 20;
+export const PROTOCOL_VERSION = 21;
 
 /**
  * 프로필 사진(§J-7): 가운데를 정사각형으로 잘라 size px JPEG data URL로 보낸다.
@@ -140,7 +141,7 @@ export interface AccountState {
 }
 
 // ── 경기 입력 ─────────────────────────────────────────
-const SLOT_CODE: readonly WeaponSlot[] = ['primary', 'secondary', 'melee'];
+const SLOT_CODE: readonly WeaponSlot[] = ['primary', 'secondary', 'melee', 'ult'];
 const WEAPON_CODE = Object.keys(WEAPONS) as WeaponId[];
 
 /** 무기 선택 창으로 고른 무기(구매 단계·데스매치, D2-11)까지 담은 경기 입력 */
@@ -151,7 +152,7 @@ export interface NetInput extends MatchInput {
 /**
  * 한 틱 입력을 짧은 배열로: [seq, moveX, moveY, yaw, pitch, 단추 비트, 칸, 투척물, 무기, 상점]
  * 비트: 1 점프, 2 앉기, 4 발사, 8 장전, 16 조준, 32 투척 누름, 64 설치·해체, 128 다음 무기,
- *       256 총 버리기, 512 폭탄 버리기, 1024 줍기, 2048 능력, 4096 앵커 회수
+ *       256 총 버리기, 512 폭탄 버리기, 1024 줍기, 2048 능력, 4096 앵커 회수, 8192 궁극기
  * 상점: 0 없음, n>0 SHOP_ITEMS[n-1] 사기, n<0 SHOP_ITEMS[-n-1] 되팔기
  * 본 시각: 그 입력 때 화면에 그린 서버 시각(초, 랙 보상 §J-4). 모르면 -1
  */
@@ -162,7 +163,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 export function encodeInput(seq: number, i: NetInput): WireInput {
   const bits = (i.jump ? 1 : 0) | (i.crouch ? 2 : 0) | (i.fire ? 4 : 0) | (i.reload ? 8 : 0) | (i.scope ? 16 : 0)
     | (i.throwHeld ? 32 : 0) | (i.bombHeld ? 64 : 0) | (i.switchWeapon ? 128 : 0)
-    | (i.drop ? 256 : 0) | (i.dropBomb ? 512 : 0) | (i.pickup ? 1024 : 0) | (i.skill ? 2048 : 0) | (i.recall ? 4096 : 0);
+    | (i.drop ? 256 : 0) | (i.dropBomb ? 512 : 0) | (i.pickup ? 1024 : 0) | (i.skill ? 2048 : 0) | (i.recall ? 4096 : 0) | (i.ult ? 8192 : 0);
   const shop = i.buy ? SHOP_ITEMS.indexOf(i.buy) + 1 : i.sell ? -(SHOP_ITEMS.indexOf(i.sell) + 1) : 0;
   return [
     seq, r3(i.moveX), r3(i.moveY), r3(i.yaw), r3(i.pitch), bits,
@@ -172,6 +173,11 @@ export function encodeInput(seq: number, i: NetInput): WireInput {
     shop,
     i.viewTime !== undefined && i.viewTime >= 0 ? r3(i.viewTime) : -1,
   ];
+}
+
+/** 무기 선택 창에 있는 총만(궁극기 무기는 고를 수 없다) */
+function pickable(id: WeaponId | undefined): WeaponId | null {
+  return id && WEAPONS[id].slot !== 'ult' ? id : null;
 }
 
 const clamp = (v: unknown, lo: number, hi: number): number => {
@@ -205,8 +211,8 @@ export function decodeInput(w: unknown): { seq: number; input: NetInput } | null
       throwHeld: (b & 32) !== 0, bombHeld: (b & 64) !== 0, switchWeapon: (b & 128) !== 0,
       selectSlot: SLOT_CODE[Math.trunc(slot!)] ?? null,
       selectThrow: (THROWABLE_ORDER[Math.trunc(thr!)] as ThrowableId | undefined) ?? null,
-      pick: WEAPON_CODE[Math.trunc(pick!)] ?? null,
-      drop: (b & 256) !== 0, dropBomb: (b & 512) !== 0, pickup: (b & 1024) !== 0, skill: (b & 2048) !== 0, recall: (b & 4096) !== 0,
+      pick: pickable(WEAPON_CODE[Math.trunc(pick!)]),
+      drop: (b & 256) !== 0, dropBomb: (b & 512) !== 0, pickup: (b & 1024) !== 0, skill: (b & 2048) !== 0, recall: (b & 4096) !== 0, ult: (b & 8192) !== 0,
       buy: shop > 0 ? item : null,
       sell: shop < 0 ? item : null,
       viewTime: view! >= 0 ? view : undefined,
@@ -278,6 +284,11 @@ export interface SnapFighter {
   traps?: Trap[];
   /** 트랩에 묶여 있다 */
   snare?: Snare;
+  /** 궁극기(§P-1): 생명의 표식 자리 / 되살아나는 중(초) / 파동 준비 / 결투장 번호 */
+  mark?: Vec3;
+  rebirth?: number;
+  rift?: true;
+  duel?: number;
 }
 
 export interface SnapGame {
@@ -301,6 +312,8 @@ export interface SnapGame {
 
 /** 나만 아는 내 상태(서버가 정한 값으로 예측을 맞춘다) */
 export interface SnapMe {
+  /** 궁극기 충전(%) */
+  ult: number;
   p: PlayerState;
   l: Loadout;
   flashLeft: number;
@@ -345,6 +358,12 @@ export interface Snapshot {
   /** 데스매치 힐팩(모두에게) */
   heals: SnapHeal[];
   fires: SnapFire[];
+  /** 궁극기(§P-1): 파동·결투·장판·업로드, 그리고 상대 시체 표식(MUSEONG에게만) */
+  waves: Wave[];
+  duels: Duel[];
+  fields: Field[];
+  scans: Scan[];
+  corpses: Corpse[];
   /** 지난 스냅샷 뒤에 생긴 일(나에게 해당하는 것만) */
   events: MatchEvent[];
 }

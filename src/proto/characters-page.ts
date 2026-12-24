@@ -47,7 +47,7 @@ const fake = {
   id: 1, name: '', team,
   p: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, alive: true, crouched: false, vx: 0, vz: 0 },
 } as unknown as Bot;
-bots.update([fake], new Map([[1, { x: 0, y: 0, z: 0, speed: 0 }]]), 0, () => 'off', null);
+bots.update([fake], new Map([[1, { x: 0, y: 0, z: 0, speed: 0 }]]), 0, () => 'off', () => false);
 entries.push({ label: '지금 모델', obj: bots.group });
 
 const variants: [VariantId, string][] = [['rounded', 'A · 둥근 택티컬'], ['operator', 'B · 실사 특수부대'], ['camo', 'C · 실사 위장복']];

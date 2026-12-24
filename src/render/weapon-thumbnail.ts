@@ -84,6 +84,9 @@ export function renderWeaponPhoto(id: WeaponId, skin: SkinId, width = 440, heigh
     pivot.rotation.set(0.05, 0.22, 0);
   }
 
+  // 칼바람은 부채꼴이 보이게 정면에서
+  if (id === 'blades') pivot.rotation.set(0.35, 0, 0);
+
   scene.add(pivot);
   pivot.updateMatrixWorld(true);
 

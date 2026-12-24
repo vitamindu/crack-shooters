@@ -3,6 +3,7 @@
  * 총은 오른쪽을 향한 옆모습, viewBox 120×48. 투척물·버튼은 48×48.
  */
 import type { WeaponId } from '../data/weapons';
+import type { UltId } from '../data/ults';
 import type { ThrowableId } from '../data/throwables';
 
 const svg = (vb: string, body: string): string =>
@@ -31,6 +32,12 @@ const GUN: Record<WeaponId, string> = {
   falcon: '<path d="M6 17h4v12H6zM6 17h18v4H6zM6 26h18v3H6z"/><path d="M24 17h40v11H24z"/><path d="M64 20h38v4H64z"/><path d="M98 19h6v6h-6z"/><path d="M34 9h24v6H34z"/><path d="M38 15h3v2h-3zM51 15h3v2h-3z"/><path d="M34 28h9l-2 12h-7z"/><path d="M48 28h8v7h-8z"/>',
   // 기관단총 2: 굵은 소음기, 레드닷, 곧은 탄창, 짧은 개머리판
   blitz: '<path d="M6 17h14v9H6z"/><path d="M20 15h46v13H20z"/><path d="M66 17h28v8H66z"/><path d="M36 9h12v6H36z"/><path d="M48 28h8v15h-8z"/><path d="M26 28h10l-2 13h-7z"/>',
+  // 칼바람: 부채꼴로 펼친 칼날 다섯
+  blades: '<path d="M60 44l-4-6 4-34 4 34z"/><path d="M52 44l-6-4-8-30 15 27z"/><path d="M68 44l6-4 8-30-15 27z"/><path d="M45 45l-7-1-20-20 23 13z" opacity=".85"/><path d="M75 45l7-1 20-20-23 13z" opacity=".85"/>',
+  // 명품: 긴 팔각 총열, 스코프, 세모 무늬 개머리판
+  opus: '<path d="M2 17h24l5 4v8l-6 2H8l-6-5z"/><path d="M9 20l5 7H7zM19 20l-5 7h9z" fill="#111" opacity=".55"/><path d="M30 17h40v11H30z"/><path d="M36 20l4 5h-7zM46 20l4 5h-7zM56 20l4 5h-7z" fill="#111" opacity=".55"/><path d="M70 20h42v5H70z"/><path d="M110 17h7v11h-7z"/><path d="M36 7h32v7H36z"/><path d="M33 8l4-2v9l-4-2zM67 6l5-1v11l-5-1z"/><path d="M44 14h3v3h-3zM58 14h3v3h-3z"/><path d="M42 28h9l-3 13h-7z"/><path d="M56 28h9v8h-9z"/>',
+  // 물감포: 굵은 통, 물감통, 앞뒤 나팔
+  rocket: '<path d="M22 14h64v14H22z"/><path d="M86 11h12v20H86z"/><path d="M10 12l12 3v12l-12 3z"/><path d="M48 4h22v10H48z"/><path d="M53 7h12v4H53z" fill="#111" opacity=".5"/><path d="M36 28h9l-2 14h-8z"/><path d="M64 28h8l-1 10h-7z"/>',
   // 칼: 날 + 손잡이
   knife: '<path d="M8 20h30v8H8z"/><path d="M38 17h4v14h-4z"/><path d="M42 20h50l20 4-22 4H42z"/>',
 };
@@ -101,6 +108,21 @@ const TRAP = svg('0 0 48 48', '<path d="M3 8h6v32H3zM39 8h6v32h-6z" opacity=".7"
 const SHIELD = svg('0 0 48 48', '<path d="M24 4l17 6v13c0 10-7 17-17 21C14 40 7 33 7 23V10z" opacity=".55"/><path d="M24 10l11 4v9c0 7-4.500 11.500-11 14.500z"/>');
 /** 화염병 */
 const MOLOTOV = svg('0 0 48 48', '<path d="M29 14l5 5-3 4c2 4 1 7-1 9L18 44c-2 2-5 2-7 0l-7-7c-2-2-2-5 0-7l12-12c2-2 5-3 9-1z"/><path d="M36 17c-5-3-5-7-1-10 0 2 1 3 2 3 1-3 3-5 6-6-1 4 4 7 0 11-2 2-4 3-7 2z" opacity=".85"/>');
+
+/** 궁극기(§P-1): 요원마다 하나 */
+const ULT_ICON: Record<UltId, string> = {
+  // 불꽃 날개 사이의 씨앗
+  undying: svg('0 0 48 48', '<path d="M24 14c5 5 8 8 8 13a8 8 0 0 1-16 0c0-5 3-8 8-13z"/><path d="M13 7C5 15 4 30 14 40c-2-6-3-10-2-15s3-9 1-18zM35 7c8 8 9 23-1 33 2-6 3-10 2-15s-3-9-1-18z" opacity=".8"/><circle cx="24" cy="7" r="3"/>'),
+  blades: svg('0 0 48 48', '<path d="M24 2l4 32-4 6-4-6z"/><path d="M9 9l12 25-1 7-5-3zM39 9L27 34l1 7 5-3z" opacity=".85"/><path d="M1 23l15 14 1 5-6-1zM47 23L32 37l-1 5 6-1z" opacity=".65"/>'),
+  opus: svg('0 0 48 48', '<path d="M24 4a20 20 0 1 0 0 40 20 20 0 0 0 0-40zm0 5a15 15 0 1 1 0 30 15 15 0 0 1 0-30z"/><path d="M24 15l8 9-8 9-8-9z"/><path d="M22 0h4v11h-4zM22 37h4v11h-4zM0 22h11v4H0zM37 22h11v4H37z"/>'),
+  rift: svg('0 0 48 48', '<path d="M24 1l13 23-13 23-13-23z" opacity=".5"/><path d="M24 9l8.5 15L24 39l-8.5-15z"/><path d="M4 14l5 10-5 10zM44 14l-5 10 5 10z"/>'),
+  rocket: svg('0 0 48 48', '<path d="M30 5c7-3 12-3 13-2s1 6-2 13L25 32l-9-9z"/><path d="M14 22l-8 2 6-9 8-1zM26 34l-2 8 9-6 1-8z" opacity=".8"/><path d="M13 29c-6 1-9 7-10 16 9-1 15-4 16-10z" opacity=".7"/>'),
+  scan: svg('0 0 48 48', '<path d="M4 17c0-4 3-6 7-6h26c4 0 7 2 7 6v8c0 5-4 9-9 9-6 0-7-6-11-6s-5 6-11 6c-5 0-9-4-9-9z"/><path d="M9 17h11v8H9zM28 17h11v8H28z" fill="#111" opacity=".6"/><path d="M23 0h2v8h-2zM23 38h2v10h-2z" opacity=".8"/>'),
+};
+
+export function ultIcon(id: UltId): string {
+  return ULT_ICON[id];
+}
 
 export const ICON = {
   shield: SHIELD,

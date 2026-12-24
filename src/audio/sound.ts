@@ -98,6 +98,7 @@ const STEP_LEVEL = 0.4;
 /** 총 만지는 소리의 높낮이: 작은 총은 가볍게, 큰 총은 묵직하게 */
 const FOLEY_PITCH: Record<GunId, number> = {
   spark: 1.16, hammer: 1, hornet: 1.18, buzz: 1.1, blitz: 1.06, lancer: 1, viper: 0.95, scatter: 0.98, breacher: 0.88, falcon: 0.94, longshot: 0.84,
+  opus: 0.9, blades: 1.3, rocket: 0.8,
 };
 /** 프라임 처치음 번호에서 에이스음 자리(1~5는 처치음) */
 const PRIME_ACE = 6;
@@ -416,6 +417,78 @@ export class SoundEngine {
     const t = this.ctx!.currentTime;
     this.tone(this.master!, t, sec, 0.16, 4100, 4060, 'sine');
     this.tone(this.master!, t, sec * 0.8, 0.07, 5870, 5850, 'sine');
+  }
+
+  /** 궁극기(§P-1) */
+  ult(kind: 'ready' | 'mark' | 'down' | 'back' | 'blades' | 'opus' | 'rocket' | 'aim' | 'wave' | 'duel' | 'return' | 'scan' | 'reveal' | 'field' | 'splat', pos: Pos | null): void {
+    if (!this.ready) return;
+    const o = this.out(pos, 1.6, 7);
+    if (!o) return;
+    const t = this.ctx!.currentTime;
+    const chord = (hz: readonly number[], step: number, dur: number, gain: number, type: OscillatorType = 'sine', bend = 1.01): void => hz.forEach((f, i) => this.tone(o, t + i * step, dur, gain, f, f * bend, type));
+    switch (kind) {
+      case 'ready':
+        chord([523, 784, 1047], 0.08, 0.5, 0.14);
+        break;
+      case 'mark':
+        chord([196, 294, 392, 587], 0.07, 0.9, 0.2);
+        this.noiseBurst(o, t, 0.6, 0.25, 'bandpass', 900, 0.8);
+        break;
+      case 'down':
+        // 재처럼 흩어진다
+        this.tone(o, t, 0.7, 0.35, 620, 90, 'triangle');
+        this.noiseBurst(o, t, 0.8, 0.5, 'highpass', 3200);
+        break;
+      case 'back':
+        // 거꾸로 모여든다
+        this.tone(o, t, 0.75, 0.28, 110, 660, 'triangle');
+        [392, 587, 784].forEach((f, i) => this.tone(o, t + 0.55 + i * 0.05, 0.8, 0.2, f, f, 'sine'));
+        this.noiseBurst(o, t + 0.1, 0.6, 0.25, 'bandpass', 2400, 1.2);
+        break;
+      case 'blades':
+        for (let i = 0; i < 5; i++) this.tone(o, t + i * 0.055, 0.22, 0.12, 1500 + i * 260, 2100 + i * 260, 'triangle');
+        this.noiseBurst(o, t, 0.4, 0.4, 'highpass', 4200);
+        break;
+      case 'opus':
+        chord([330, 415, 494, 659], 0.06, 0.8, 0.13, 'triangle');
+        this.noiseBurst(o, t + 0.24, 0.05, 0.7, 'bandpass', 2600, 2);
+        break;
+      case 'rocket':
+        this.tone(o, t, 0.35, 0.4, 90, 210, 'sawtooth');
+        this.noiseBurst(o, t + 0.25, 0.08, 0.8, 'bandpass', 1500, 1.4);
+        break;
+      case 'aim':
+        this.tone(o, t, 0.5, 0.22, 140, 330, 'sine');
+        break;
+      case 'wave':
+        this.tone(o, t, 1.1, 0.5, 260, 60, 'sawtooth');
+        this.noiseBurst(o, t, 0.9, 0.5, 'bandpass', 700, 0.7);
+        break;
+      case 'duel':
+        this.tone(o, t, 1.2, 0.5, 75, 300, 'sine');
+        chord([311, 370, 466], 0.1, 1, 0.16, 'triangle', 0.98);
+        break;
+      case 'return':
+        this.tone(o, t, 0.6, 0.35, 300, 80, 'sine');
+        this.noiseBurst(o, t, 0.4, 0.4, 'highpass', 2800);
+        break;
+      case 'scan':
+        for (let i = 0; i < 8; i++) this.tone(o, t + i * 0.09, 0.05, 0.12, i % 3 === 0 ? 1320 : 990, 1100, 'square');
+        break;
+      case 'reveal':
+        this.tone(o, t, 0.5, 0.3, 1480, 1470, 'sine');
+        this.tone(o, t + 0.12, 0.6, 0.22, 740, 735, 'sine');
+        break;
+      case 'field':
+        this.tone(o, t, 0.6, 0.35, 330, 150, 'triangle');
+        this.noiseBurst(o, t, 0.5, 0.3, 'bandpass', 1200, 1);
+        break;
+      case 'splat':
+        this.noiseBurst(o, t, 0.35, 0.9, 'lowpass', 1300);
+        this.tone(o, t, 0.3, 0.7, 170, 45, 'sine');
+        this.noiseBurst(o, t + 0.12, 0.5, 0.35, 'bandpass', 2600, 1);
+        break;
+    }
   }
 
   /** 보호막: 켜기(차오르는 울림), 막음(유리처럼 깨짐) */

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AGENTS } from '../data/agents';
 import { buildHeldAnchor } from './anchors-view';
+import { buildHeldOrb } from './ult-view';
 import { buildHeldTrap } from './traps-view';
 import { anchorHoldHand, bottleHand, snapHand } from './models/arms';
 import { buildThrowableMesh } from './models/weapons';
@@ -32,6 +33,7 @@ export class AnchorHands {
   private readonly snap = new THREE.Group();
   private readonly anchor = buildHeldAnchor();
   private readonly trap = buildHeldTrap();
+  private readonly orb = buildHeldOrb();
   private readonly spark: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly setSnapped: (on: boolean) => void;
   private readonly bottle = new THREE.Group();
@@ -53,7 +55,8 @@ export class AnchorHands {
     // 줄이 나오는 쪽을 위로 해서 손바닥에 얹는다
     this.trap.rotation.x = -Math.PI / 2 + 0.25;
     this.trap.position.set(0, 0.022, 0);
-    this.hold.add(this.anchor, this.trap);
+    this.orb.position.set(0, 0.07, 0);
+    this.hold.add(this.anchor, this.trap, this.orb);
     anchorHoldHand(this.hold);
     this.bottle.add(this.flask);
     bottleHand(this.bottle);
@@ -112,12 +115,13 @@ export class AnchorHands {
     this.bottle.rotation.set(0.18 - (1 - up) * 0.5, 0, -0.12);
   }
 
-  /** held: 앵커나 트랩을 든 중, snapLeft: 이동까지 남은 시간(0이면 아님) */
-  update(held: 'anchor' | 'trap' | null, snapLeft: number, sway: number, dt: number): void {
+  /** held: 앵커나 트랩, 파동의 구슬을 든 중, snapLeft: 이동까지 남은 시간(0이면 아님) */
+  update(held: 'anchor' | 'trap' | 'rift' | null, snapLeft: number, sway: number, dt: number): void {
     if (this.warming) return;
     if (held) {
       this.anchor.visible = held === 'anchor';
       this.trap.visible = held === 'trap';
+      this.orb.visible = held === 'rift';
     }
     this.t += dt;
     this.raise = Math.min(1, Math.max(0, this.raise + (held ? dt / 0.16 : -dt / 0.12)));
@@ -126,6 +130,8 @@ export class AnchorHands {
     this.hold.position.set(HOLD_POS.x + sway, HOLD_POS.y - (1 - up) * 0.3, HOLD_POS.z);
     this.hold.rotation.set(-(1 - up) * 0.5, 0, 0);
     this.anchor.children[1]!.rotation.y = this.t * 1.8;
+    this.orb.rotation.set(this.t * 1.1, this.t * 1.7, 0);
+    this.orb.scale.setScalar(1 + Math.sin(this.t * 9) * 0.06);
 
     if (snapLeft > 0 && (this.snapT < 0 || this.snapT > SNAP_AT + 0.05)) this.snapT = 0;
     if (this.snapT < 0) return;

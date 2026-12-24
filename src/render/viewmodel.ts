@@ -197,6 +197,10 @@ export interface ViewModelPose {
   trapHeld?: boolean;
   molotovHeld?: boolean;
   molotovThrown?: boolean;
+  /** MR. PIG(§P-1): 파동을 쏠 준비 중 */
+  riftHeld?: boolean;
+  /** 남은 탄(칼바람은 남은 칼날만 보인다) */
+  rounds?: number;
   /** 폭탄 설치 진행률(0..1). 설치 중이 아니면 null */
   plantingProgress?: number | null;
   /** 재장전 진행(0..1, 한 발씩 넣는 총은 한 발마다 0→1) */
@@ -240,6 +244,7 @@ export class ViewModel {
   /** 볼트·펌프: 쏜 뒤 지난 시간(-1이면 쉬는 중) */
   private cycleT = -1;
   private cycleEjected = true;
+  private orbitT = 0;
   private casings: Casing[] = [];
   private casingNext = 0;
   private shellCasings: Casing[] = [];
@@ -405,7 +410,7 @@ export class ViewModel {
     const skin: SkinId = pose.skin ?? 'default';
     const key = `${pose.weapon}:${skin}`;
     // 앵커를 들거나 튕기는 동안은 총을 아래로 내려 둔다(꺼내는 동작 대신)
-    const handsOff = pose.visible && ((pose.anchorHeld ?? false) || (pose.trapHeld ?? false) || (pose.molotovHeld ?? false) || (pose.anchorSnap ?? 0) > 0 || this.anchorHands.busy);
+    const handsOff = pose.visible && ((pose.anchorHeld ?? false) || (pose.trapHeld ?? false) || (pose.riftHeld ?? false) || (pose.molotovHeld ?? false) || (pose.anchorSnap ?? 0) > 0 || this.anchorHands.busy);
     if (handsOff) this.lowered = 0.3;
     else this.lowered = Math.max(0, this.lowered - dt);
     const sameGun = this.currentWeapon === pose.weapon;
@@ -497,7 +502,7 @@ export class ViewModel {
       this.bombHolder.visible = false;
     }
 
-    this.anchorHands.update(!pose.visible ? null : pose.anchorHeld ? 'anchor' : pose.trapHeld ? 'trap' : null, pose.visible ? (pose.anchorSnap ?? 0) : 0, Math.sin(this.bobPhase) * 0.01 * bob, dt);
+    this.anchorHands.update(!pose.visible ? null : pose.anchorHeld ? 'anchor' : pose.trapHeld ? 'trap' : pose.riftHeld ? 'rift' : null, pose.visible ? (pose.anchorSnap ?? 0) : 0, Math.sin(this.bobPhase) * 0.01 * bob, dt);
     this.anchorHands.updateBottle(pose.visible && (pose.molotovHeld ?? false), pose.visible && (pose.molotovThrown ?? false), Math.sin(this.bobPhase) * 0.01 * bob, dt);
 
     this.flashLeft -= dt;
@@ -543,6 +548,18 @@ export class ViewModel {
     const blade = this.partOf('blade');
     const r = pose.reloading ? pose.reloadProgress ?? 0 : 0;
 
+    // 칼바람: 칼날이 손 위에서 떠다니고, 꺼낼 때 펼쳐지고, 던지면 앞으로 튄다
+    const orbit = this.partOf('orbit');
+    if (orbit) {
+      this.orbitT += dt;
+      const open = 1 - smooth(raise);
+      orbit.children.forEach((b, i) => {
+        const rest = (b.userData.rest ??= { p: b.position.clone(), r: b.rotation.z }) as { p: THREE.Vector3; r: number };
+        b.visible = i < (pose.rounds ?? 5);
+        b.position.set(rest.p.x * open, rest.p.y * (0.6 + 0.4 * open) + Math.sin(this.orbitT * 2.4 + i * 1.3) * 0.005, rest.p.z - this.kick * 0.09);
+        b.rotation.z = rest.r * open + (1 - open) * 5;
+      });
+    }
     // 칼: 꺼내며 손잡이 축으로 한 바퀴
     if (blade) blade.rotation.x = -smooth(raise) * Math.PI * 2;
 
@@ -750,7 +767,7 @@ function swingPose(u: number, side: number): { x: number; y: number; z: number; 
 }
 
 export interface ViewModelSource {
-  p: Pick<PlayerState, 'alive' | 'vx' | 'vz' | 'grounded'> & Partial<Pick<PlayerState, 'anchorHeld' | 'trapHeld' | 'anchorSnap' | 'molotovHeld' | 'skillUsed'>>;
+  p: Pick<PlayerState, 'alive' | 'vx' | 'vz' | 'grounded'> & Partial<Pick<PlayerState, 'anchorHeld' | 'trapHeld' | 'anchorSnap' | 'molotovHeld' | 'skillUsed' | 'riftHeld'>>;
   loadout: Loadout;
   plantingProgress: number | null;
 }
@@ -786,6 +803,8 @@ export function resolveViewModelPose(
     anchorHeld: isSelf && (self.p.anchorHeld ?? false),
     anchorSnap: isSelf ? (self.p.anchorSnap ?? 0) : 0,
     trapHeld: isSelf && (self.p.trapHeld ?? false),
+    riftHeld: isSelf && (self.p.riftHeld ?? false),
+    rounds: w.mag,
     molotovHeld: isSelf && (self.p.molotovHeld ?? false),
     molotovThrown: isSelf && (self.p.skillUsed ?? false),
     plantingProgress: src ? src.plantingProgress : null,

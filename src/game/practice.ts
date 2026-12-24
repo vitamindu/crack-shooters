@@ -43,7 +43,7 @@ export interface Pellet {
 
 export type GameEvent =
   | PlayerEvent
-  | Exclude<WeaponAction, { type: 'fire' } | { type: 'melee' } | { type: 'throwRelease' }>
+  | Exclude<WeaponAction, { type: 'fire' } | { type: 'launch' } | { type: 'melee' } | { type: 'throwRelease' }>
   | { type: 'shot'; weapon: WeaponId; origin: Vec3; pellets: Pellet[]; tracer: boolean }
   | { type: 'swing'; weapon: WeaponId; hit: boolean }
   /** by: 맞힌 사람(온라인에서 누구에게 보낼지) */
@@ -185,14 +185,14 @@ export interface BodyHit<T extends Body> {
  */
 export function resolveFire<T extends Body>(
   world: World, rng: Rng, targets: readonly T[], ex: number, ey: number, ez: number,
-  a: { weapon: WeaponId; yaw: number; pitch: number; spread: number },
+  a: { weapon: WeaponId; yaw: number; pitch: number; spread: number; count?: number },
 ): { pellets: Pellet[]; hits: BodyHit<T>[] } {
   const def = WEAPONS[a.weapon];
   const pellets: Pellet[] = [];
   const perTarget = new Map<T, BodyHit<T>>();
   const zoneRank = { head: 2, body: 1, leg: 0 };
   const pen = penetrationOf(def);
-  for (let i = 0; i < def.pellets; i++) {
+  for (let i = 0; i < (a.count ?? def.pellets); i++) {
     const [dx, dy, dz] = sampleCone(rng, a.yaw, a.pitch, a.spread);
     const tr = traceBullet(world, targets, ex, ey, ez, dx, dy, dz, def.range);
     const at = (t: number) => point(ex, ey, ez, dx, dy, dz, t);
@@ -233,6 +233,8 @@ export function stepThrown(
   world: World, st: Pick<PracticeState, 'projectiles' | 'smokes' | 'nextId'>, dt: number, events: GameEvent[], on: ThrownHandlers,
 ): void {
   for (const pr of [...st.projectiles]) {
+    // 물감포 포탄은 경기가 따로 움직인다(ults.ts)
+    if (pr.kind === 'rocket') continue;
     if (moveProjectile(world.boxes, pr, dt)) {
       if (pr.kind === 'molotov') pr.fuse = 0;
       else events.push({ type: 'bounce', id: pr.id, pos: [pr.x, pr.y, pr.z] });
@@ -297,7 +299,7 @@ export function stepPractice(world: World, st: PracticeState, input: PracticeInp
       const id = st.nextId++;
       st.projectiles.push(launch(id, a.kind, ex, ey, ez, p.yaw, p.pitch, p.vx, p.vz));
       events.push({ type: 'throw', id, kind: a.kind });
-    } else {
+    } else if (a.type !== 'launch') {
       events.push(a);
     }
   }

@@ -67,6 +67,10 @@ import { ItemButtons } from './ui/item-buttons';
 import { DropsView } from './render/drops-view';
 import { SkillView, type ShownFire } from './render/skill-view';
 import { launchMolotov } from './game/skills';
+import { UltView } from './render/ult-view';
+import { UltHud } from './ui/ult-hud';
+import { ULT } from './data/ults';
+import { aimedCorpse, sameRealm, ultReady, worldOf } from './game/ults';
 import { TrapsView, type ShownTrap } from './render/traps-view';
 import { dodgeOf, trapPlace, wireDistance, type Wire } from './game/trap';
 import { AnchorsView, type ShownAnchor } from './render/anchors-view';
@@ -76,7 +80,7 @@ import { bindAvatar } from './ui/avatars';
 import { canBuy, sellableItems } from './game/economy';
 import { swapCandidate } from './game/drops';
 import { isThrowable } from './data/economy';
-import { ICON, throwIcon } from './ui/icons';
+import { ICON, throwIcon, ultIcon } from './ui/icons';
 import { OnlineScreen } from './ui/online';
 import { NetClient } from './net/client';
 import { NetMatch } from './net/online-match';
@@ -154,11 +158,12 @@ const healsView = new HealsView();
 const anchorsView = new AnchorsView();
 const skillView = new SkillView();
 const trapsView = new TrapsView();
+const ultView = new UltView();
 /** 들고 있는 앵커가 놓일 자리 */
 let anchorAim: Vec3 | null = null;
 /** 다음 타는 소리까지(초) */
 let crackleIn = 0;
-view.scene.add(effects.group, dummiesView.group, bombView.group, botsView.group, dropsView.group, healsView.group, anchorsView.group, skillView.group, trapsView.group);
+view.scene.add(effects.group, dummiesView.group, bombView.group, botsView.group, dropsView.group, healsView.group, anchorsView.group, skillView.group, trapsView.group, ultView.group);
 const controls = new TouchControls(input, hudRoot, () => fit);
 const slotBar = new SlotBar(hudRoot);
 const itemButtons = new ItemButtons(hudRoot);
@@ -410,6 +415,14 @@ const healFx = new HealFx(damageVignette);
 const warpFx = new WarpFx(damageVignette);
 const shieldFx = new ShieldFx(damageVignette);
 const trapFx = new TrapFx(hudRoot, canvas);
+const ultHud = new UltHud(hudRoot, damageVignette);
+/** 궁극기가 다 찬 순간을 알리려고 지난 프레임 값을 둔다 */
+let ultWas = 0;
+/** 결투장에 가기 전에 보던 쪽 */
+let duelYaw = 0;
+/** 업로드로 드러난 적(지도용)과 남은 시간 */
+let revealed: { id: number; x: number; z: number; seen: true }[] = [];
+let revealLeft = 0;
 /** 가까운 폭발에 화면이 흔들린다(남은 시간, 세기). 판정과 무관 */
 let shakeLeft = 0;
 let shakePower = 0;
@@ -465,6 +478,7 @@ function updateSkillButtons(m: MatchState | null, p: PracticeState['player']): v
     controls.setIcon('skill', def?.shield ? ICON.shield : ICON.molotov);
     if (p.skillUsed) note = p.shieldLeft > 0 ? `${Math.ceil(p.shieldLeft)}초` : `${p.skillKills}/${(def?.shield ?? def?.molotov)!.kills}킬`;
   }
+  if (p.duel) note = '잠김';
   const btn = controls.buttons.skill;
   btn.classList.toggle('spent', note !== '');
   // 앵커·화염병을 들고 있다: 한 번 더 누르면 설치·던지기
@@ -472,6 +486,85 @@ function updateSkillButtons(m: MatchState | null, p: PracticeState['player']): v
   const count = trap && p.trapsLeft > 0 ? String(p.trapsLeft) : '';
   if ((btn.dataset.count ?? '') !== count) btn.dataset.count = count;
   if (btn.dataset.note !== note) btn.dataset.note = note;
+}
+
+/** 궁극기 버튼(§P-1): 충전 %, 쓰는 중이면 남은 칼날·탄·초 */
+function updateUltButton(m: MatchState | null, p: PracticeState['player'], elapsed: number): void {
+  const def = m ? AGENTS[meFighter(m).agent].ult : undefined;
+  controls.setButtonVisible('ult', p.alive && def !== undefined);
+  if (!m || !def) {
+    ultWas = 0;
+    return;
+  }
+  const btn = controls.buttons.ult;
+  controls.setIcon('ult', ultIcon(def.id));
+  const charge = m.wallet.ult;
+  if (charge >= 100 && ultWas < 100) sound.ult('ready', null);
+  ultWas = charge;
+  const w = m.loadout.ult;
+  const scan = m.scans.find((x) => x.owner === PLAYER_ID);
+  const left = p.undying?.left ?? (p.duel ? (m.duels.find((d) => d.slot === p.duel!.slot)?.left ?? 0) : null);
+  const note = w ? (w.id === 'rocket' ? `${Math.ceil(m.loadout.ultLeft)}초` : `${w.mag}발`)
+    : left !== null ? `${Math.ceil(left)}초` : scan ? '업로드' : `${Math.floor(charge)}%`;
+  if (btn.dataset.note !== note) btn.dataset.note = note;
+  const active = w !== null || left !== null || p.riftHeld || scan !== undefined;
+  btn.classList.toggle('active', active);
+  btn.classList.toggle('ready', !active && charge >= 100);
+  const ring = String(active ? 100 : Math.floor(charge));
+  if (btn.dataset.ring !== ring) {
+    btn.dataset.ring = ring;
+    btn.style.setProperty('--p', ring);
+  }
+  ultHud.bar('undying', p.alive && p.undying ? p.undying.left : null, ULT.undying.time);
+  ultHud.bar('rocket', w?.id === 'rocket' && w.mag > 0 ? m.loadout.ultLeft : null, ULT.rocket.time);
+  ultHud.bar('duel', p.alive && p.duel ? (left ?? 0) : null, ULT.rift.time);
+  const tip = p.riftHeld ? '발사 버튼으로 파동을 날려 · 궁극기 버튼은 취소'
+    : def.id === 'scan' && p.alive && ultReady(m.wallet) && m.phase !== 'buy' && corpseAimed() !== null ? '궁극기 버튼으로 업로드' : null;
+  ultHud.update(tip, elapsed);
+}
+
+/** 지금 조준한 적 시체 표식(MUSEONG) */
+function corpseAimed(): number | null {
+  const m = match();
+  if (!m || !worlds || !m.player.alive || m.player.duel) return null;
+  return aimedCorpse(worlds.world, { ...m.player, yaw: controls.yaw, pitch: clampPitch(controls.pitch) }, 'us', m.corpses)?.id ?? null;
+}
+
+/** 궁극기 버튼을 눌렀는데 못 쓰는 때면 이유를 알려 준다 */
+function explainUlt(m: MatchState): void {
+  const p = m.player;
+  const def = AGENTS[meFighter(m).agent].ult;
+  if (!def || !p.alive || p.rebirth > 0 || p.riftHeld || p.undying || m.loadout.ult) return;
+  if (p.duel) ultHud.notice('결투 중에는 능력을 쓸 수 없어');
+  else if (!ultReady(m.wallet)) {
+    ultHud.notice(m.mode === 'tdm' ? `궁극기 ${Math.floor(m.wallet.ult)}% · 상대에게 준 피해로 찬다`
+      : `궁극기 ${Math.round((m.wallet.ult * ULT.points) / 100)}/${ULT.points}점 · 킬·죽음·설치·해체마다 1점`);
+  } else if (m.phase === 'buy') ultHud.notice('라운드가 시작되면 쓸 수 있어');
+  else if (def.id === 'scan' && corpseAimed() === null) ultHud.notice(`적이 쓰러진 자리(눈 표식)를 ${ULT.scan.reach}m 안에서 조준해`);
+}
+
+/** 궁극기의 월드 모습 */
+function updateUltView(m: MatchState | null, poses: ReadonlyMap<number, { x: number; y: number; z: number }>, viewer: PracticeState['player'], hiddenId: number | null, dt: number): void {
+  if (!m) {
+    ultView.update({ marks: [], undying: [], posts: [], waves: [], fields: [], corpses: [], scans: [], arena: null }, dt);
+    return;
+  }
+  const all = fighters(m);
+  const aimed = meFighter(m).agent === 'museong' && ultReady(m.wallet) ? corpseAimed() : null;
+  const duel = viewer.duel ? m.duels.find((d) => d.slot === viewer.duel!.slot) : undefined;
+  ultView.update({
+    marks: all.flatMap((f) => (f.p.alive && f.p.undying ? [{ id: f.id, pos: [f.p.undying.x, f.p.undying.y, f.p.undying.z] as Vec3, team: f.team }] : [])),
+    undying: all.flatMap((f) => (f.id !== PLAYER_ID && f.id !== hiddenId && f.p.alive && f.p.undying && sameRealm(viewer, f.p) ? [{ ...(poses.get(f.id) ?? f.p), team: f.team }] : [])),
+    posts: m.duels.flatMap((d) => [d.posA, d.posB]),
+    waves: m.waves,
+    fields: m.fields.map((f) => ({ ...f, team: all.find((x) => x.id === f.owner)?.team ?? 'them' })),
+    corpses: meFighter(m).agent === 'museong' && m.player.alive ? m.corpses.filter((c) => c.team === 'them').map((c) => ({ ...c, aimed: c.id === aimed })) : [],
+    scans: m.scans.map((s) => {
+      const o = all.find((f) => f.id === s.owner)?.p;
+      return { ...s, from: o && !o.duel ? [o.x, o.y + 1.6, o.z] as Vec3 : s.pos };
+    }),
+    arena: viewer.duel ? { slot: viewer.duel.slot, barrier: duel !== undefined && duel.left > ULT.rift.time - ULT.rift.barrier } : null,
+  }, dt);
 }
 
 /** 세워진 앵커들(§P P-8) */
@@ -644,6 +737,7 @@ function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions, agent
   const m = match();
   if (m && map.match) bombView.setBarriers(map.match.barriers[m.side]);
   effects.clearDecals();
+  ultView.clear();
   botsView.clear();
   hud.closeWeaponPanel();
   mapOverlay.setMap(map);
@@ -892,6 +986,7 @@ function startOnline(info: MatchStartInfo): void {
   const m = net.st;
   if (map.match) bombView.setBarriers(map.match.barriers[m.side]);
   effects.clearDecals();
+  ultView.clear();
   botsView.clear();
   hud.closeWeaponPanel();
   mapOverlay.setMap(map);
@@ -997,6 +1092,7 @@ function tick(dt: number): void {
     jump: controls.takePressed('jump'),
     skill: controls.takePressed('skill'),
     recall: controls.takePressed('recall'),
+    ult: controls.takePressed('ult'),
     crouch: controls.crouch,
     fire: controls.heldForTick('fire', 'fire2'),
     reload: controls.takePressed('reload'),
@@ -1007,6 +1103,7 @@ function tick(dt: number): void {
     selectThrow: slotBar.takeThrow(),
   };
   const m = match();
+  if (m && inp.ult) explainUlt(m);
   // 구매·되팔기·버리기·줍기(한 번짜리)
   const items = { ...NO_ITEM_INPUT, ...shop.take(), ...itemButtons.take() };
   let events: MatchEvent[];
@@ -1028,12 +1125,22 @@ function tick(dt: number): void {
       const p = st.player;
       prev = { x: p.x, y: p.y + eyeHeight(p), z: p.z };
     }
+    // 결투장으로 가거나 돌아오면 보는 쪽도 바뀐다
+    if (e.type === 'duel' && (e.a === PLAYER_ID || e.b === PLAYER_ID)) {
+      if (e.act === 'start') {
+        duelYaw = controls.yaw;
+        controls.setView(e.a === PLAYER_ID ? 0 : Math.PI, 0);
+      } else if (st.player.alive) controls.setView(duelYaw, 0);
+      ultHud.play('rift');
+    }
     if (e.type === 'botRespawn') {
       const b = m?.bots.find((x) => x.id === e.id);
       if (b) prevBots.set(b.id, { x: b.p.x, y: b.p.y, z: b.p.z });
     }
     queued.push(e);
   }
+  // 표식·결투장으로 옮겨 갔으면 그 사이를 미끄러지지 않게
+  if (Math.hypot(st.player.x - prev.x, st.player.z - prev.z) > 1.5) prev = { x: st.player.x, y: st.player.y + eyeHeight(st.player), z: st.player.z };
   // 봇 발소리(달릴 때, 위치 소리)
   if (m) {
     for (const b of m.bots) {
@@ -1110,7 +1217,8 @@ function handle(e: MatchEvent): void {
       e.pellets.forEach((pl, i) => {
         for (const h of pl.holes) effects.addImpact(h.point, h.normal);
         if (pl.normal) effects.addImpact(pl.end, pl.normal);
-        if (e.tracer && i === 0) effects.addTracer(muzzle, pl.end, false, skin.tracerColor);
+        if (e.weapon === 'blades') effects.addBlade(muzzle, pl.end);
+        else if (e.tracer && i === 0) effects.addTracer(muzzle, pl.end, false, e.weapon === 'opus' ? 0xffd76a : skin.tracerColor);
       });
       break;
     }
@@ -1155,6 +1263,54 @@ function handle(e: MatchEvent): void {
       else skillView.burst(e.pos, m?.bots.find((b) => b.id === e.id)?.team ?? 'them');
       break;
     }
+    case 'ult': {
+      const agent = m && fighters(m).find((f) => f.id === e.id)?.agent;
+      const id = agent ? AGENTS[agent].ult?.id : undefined;
+      const mine = e.id === PLAYER_ID;
+      if (e.act !== 'equip') sound.ult(e.act === 'ready' ? 'aim' : e.act, mine ? null : e.pos);
+      else if (id === 'blades' || id === 'opus' || id === 'rocket') sound.ult(id, mine ? null : e.pos);
+      if (!mine) break;
+      if (e.act === 'mark') ultHud.notice('15초 동안 죽어도 이 자리에서 되살아나', 2.5);
+      else if (e.act === 'equip' && id === 'blades') ultHud.notice('톡 누르면 하나 · 꾹 누르면 남은 것 전부', 2.5);
+      break;
+    }
+    case 'undying': {
+      const f = m && fighters(m).find((x) => x.id === e.id);
+      const mine = e.id === PLAYER_ID;
+      // 킬이 아니라서 킬 배너·킬 소리·점수는 없고 킬로그에만 남는다
+      if (e.entry) matchHud.kill(e.entry, 0);
+      const yaw = f?.p.yaw ?? 0;
+      ultView.dissolve(e.pos, yaw, f?.team ?? 'them');
+      sound.ult('down', mine ? null : e.pos);
+      sound.ult('back', mine ? null : e.mark);
+      if (mine) ultHud.play('life');
+      else ultView.assemble(e.mark, yaw, f?.team ?? 'them');
+      break;
+    }
+    case 'duel': {
+      const mine = e.a === PLAYER_ID || e.b === PLAYER_ID;
+      const at = m?.duels.find((d) => d.a === e.a)?.posB;
+      if (mine || at) sound.ult(e.act === 'start' ? 'duel' : 'return', mine ? null : at!);
+      break;
+    }
+    case 'blast':
+      effects.addPaintBlast(e.pos, e.normal);
+      ultView.splat(worlds?.world ?? world, e.pos, e.normal);
+      shakeFrom(e.pos, ULT.rocket.radius * 3);
+      sound.explode(e.pos);
+      sound.ult('splat', e.pos);
+      break;
+    case 'field':
+      sound.ult('field', e.pos);
+      break;
+    case 'reveal':
+      if (e.team === 'us') {
+        ultView.reveal(e.spots);
+        revealed = e.spots.map((s) => ({ id: s.id, x: s.pos[0], z: s.pos[2], seen: true }));
+        revealLeft = ULT.scan.show;
+      }
+      sound.ult('reveal', null);
+      break;
     case 'ignite':
       sound.ignite(e.pos);
       break;
@@ -1280,7 +1436,8 @@ function handle(e: MatchEvent): void {
       e.pellets.forEach((pl, i) => {
         for (const h of pl.holes) effects.addImpact(h.point, h.normal);
         if (pl.normal) effects.addImpact(pl.end, pl.normal);
-        if (e.tracer && i === 0) effects.addTracer(muzzle, pl.end, enemy);
+        if (e.weapon === 'blades') effects.addBlade(muzzle, pl.end);
+        else if (e.tracer && i === 0) effects.addTracer(muzzle, pl.end, enemy);
         if (m) for (const f of pl.flesh ?? []) bloodAt(m, e.id, e.origin, f.point, f.zone === 'head');
       });
       break;
@@ -1317,6 +1474,7 @@ function handle(e: MatchEvent): void {
       if (!m) break;
       if (map.match) bombView.setBarriers(map.match.barriers[m.side]);
       effects.clearDecals();
+  ultView.clear();
       sound.roundStart();
       matchHud.showBanner(
         e.round > BOMB_MODE.regulationRounds ? `연장 라운드 ${e.round}` : `라운드 ${e.round}`,
@@ -1498,8 +1656,8 @@ function frame(now: number): void {
   if (settings.value.aimAssist && m && worlds && p.alive) {
     // 연막 너머 적은 뺀다: 감도가 느려지는 것으로 위치가 드러나지 않게
     const eye: Vec3 = [p.x, p.y + eyeHeight(p), p.z];
-    const foes = m.bots.filter((b) => b.team === 'them' && !throughSmoke(st.smokes, eye, [b.p.x, b.p.y + 1.1, b.p.z])).map((b) => b.p);
-    if (aimOnTarget(worlds.world, p.x, p.y + eyeHeight(p), p.z, controls.yaw, controls.pitch, foes, AIM_ASSIST.inflate, AIM_ASSIST.maxRange)) controls.assist = AIM_ASSIST.slow;
+    const foes = m.bots.filter((b) => b.team === 'them' && sameRealm(p, b.p) && !throughSmoke(st.smokes, eye, [b.p.x, b.p.y + 1.1, b.p.z])).map((b) => b.p);
+    if (aimOnTarget(worldOf(worlds.world, p), p.x, p.y + eyeHeight(p), p.z, controls.yaw, controls.pitch, foes, AIM_ASSIST.inflate, AIM_ASSIST.maxRange)) controls.assist = AIM_ASSIST.slow;
   }
   // 봇 위치 보간
   const poses = new Map<number, BotPose>();
@@ -1587,11 +1745,14 @@ function frame(now: number): void {
       const ps = poses.get(b.id) ?? b.p;
       return allyCover.get(b.id, now / 1000, world.boxes, st.smokes, [cam.x, cam.y, cam.z], ps.x, ps.y, ps.z);
     };
-    botsView.update(net ? net.visibleBots() : m.bots, poses, simElapsed, coverOf, ally ? ally.id : null);
+    // 다른 차원(결투장)에 있는 사람은 안 보인다
+    const viewer = ally ? ally.p : p;
+    botsView.update(net ? net.visibleBots() : m.bots, poses, simElapsed, coverOf, (b) => b.id === ally?.id || !sameRealm(viewer, b.p));
   } else {
-    botsView.update([], poses, simElapsed, () => 'off', null);
+    botsView.update([], poses, simElapsed, () => 'off', () => false);
   }
   updateSkillView(m, poses, simElapsed);
+  updateUltView(m, poses, ally ? ally.p : p, ally ? ally.id : null, simElapsed);
   effects.sync(st.projectiles, st.smokes, simElapsed, view.camera);
   if (l.throwArmed && p.alive) {
     const start = launch(0, l.throwType, p.x, p.y + eyeHeight(p), p.z, controls.yaw, controls.pitch, p.vx, p.vz);
@@ -1642,8 +1803,10 @@ function frame(now: number): void {
   killBanner.update(elapsed);
   controls.setButtonVisible('scope', def.scopeZoom.length > 0 && !l.throwReady);
   updateSkillButtons(m, p);
+  updateUltButton(m, p, elapsed);
+  ultHud.scan(m?.scans.find((x) => x.team === 'us')?.t ?? null, m !== null && m.scans.some((x) => x.team === 'them'));
   // 투척물을 들면 발사 버튼이 그 투척물 그림으로 바뀐다(누르는 동안 조준, 떼면 던지기)
-  const fireIcon = l.throwReady ? throwIcon(l.throwType) : ICON.bullet;
+  const fireIcon = l.throwReady ? throwIcon(l.throwType) : p.riftHeld ? ultIcon('rift') : ICON.bullet;
   controls.setIcon('fire', fireIcon);
   controls.setIcon('fire2', fireIcon);
   controls.buttons.fire.classList.toggle('throw-mode', l.throwReady);
@@ -1716,7 +1879,7 @@ function frame(now: number): void {
   }
 
   const bombShown = m && (m.bomb.status === 'dropped' || m.bomb.status === 'planted') ? m.bomb.pos : null;
-  const allies = m ? m.bots.filter((b) => b.team === 'us' && b.p.alive).map((b) => ({ x: b.p.x, z: b.p.z, name: b.name })) : [];
+  const allies = m ? m.bots.filter((b) => b.team === 'us' && b.p.alive).map((b) => ({ x: (b.p.duel ?? b.p).x, z: (b.p.duel ?? b.p).z, name: b.name })) : [];
   // 우리 팀이 보는 적만 지도에 찍는다. 라운드가 바뀌면 기억을 지운다
   if (!m || m.round !== spotRound) {
     spotter.reset();
@@ -1725,12 +1888,14 @@ function frame(now: number): void {
   const enemies = m ? spotter.update(now / 1000, world, st.smokes, [
     { p, yaw: controls.yaw, fovDeg: 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * view.camera.aspect) * (180 / Math.PI), blind: st.flashLeft > 0.7 },
     ...m.bots.filter((b) => b.team === 'us').map((b): Watcher => ({ p: b.p, yaw: b.p.yaw, fovDeg: BOT.fovDeg, blind: b.flashLeft > 0 })),
-  ], m.bots.filter((b) => b.team === 'them')) : [];
+  ], m.bots.filter((b) => b.team === 'them' && !b.p.duel)) : [];
+  revealLeft = Math.max(0, revealLeft - elapsed);
+  const onMap = revealLeft > 0 ? [...enemies.filter((x) => !revealed.some((r) => r.id === x.id)), ...revealed] : enemies;
   // 지도는 초당 30번이면 충분하다(그릴 때마다 그림을 GPU로 다시 보낸다)
   mapWait -= elapsed;
   if (mapWait <= 0.004) {
     mapWait = Math.max(0, mapWait) + 1 / 30;
-    mapOverlay.update({ player: { x: p.x, z: p.z, yaw: controls.yaw, alive: p.alive }, allies, enemies, bomb: bombShown, anchors: m ? anchorsOf(m).filter((x) => x.team === 'us').map((x) => x.pos) : [], range: m ? anchorRange(m, p) : null, wires: m ? fighters(m).flatMap((f) => (f.team === 'us' && f.p.alive ? f.p.traps : [])) : [] });
+    mapOverlay.update({ player: { x: (p.duel ?? p).x, z: (p.duel ?? p).z, yaw: controls.yaw, alive: p.alive }, allies, enemies: onMap, bomb: bombShown, anchors: m ? anchorsOf(m).filter((x) => x.team === 'us').map((x) => x.pos) : [], range: m ? anchorRange(m, p) : null, wires: m ? fighters(m).flatMap((f) => (f.team === 'us' && f.p.alive ? f.p.traps : [])) : [] });
   }
 
   healFx.update(elapsed);

@@ -64,7 +64,7 @@ interface Player extends RoomMember {
 function held(i: NetInput): NetInput {
   return {
     ...i, jump: false, reload: false, scope: false, switchWeapon: false, selectSlot: null, selectThrow: null, pick: null,
-    buy: null, sell: null, drop: false, dropBomb: false, pickup: false, skill: false, recall: false,
+    buy: null, sell: null, drop: false, dropBomb: false, pickup: false, skill: false, recall: false, ult: false,
   };
 }
 
@@ -85,7 +85,7 @@ function mergeOnce(into: NetInput, from: NetInput): NetInput {
     selectSlot: into.selectSlot ?? from.selectSlot, selectThrow: into.selectThrow ?? from.selectThrow, pick: into.pick ?? from.pick,
     buy: into.buy ?? from.buy, sell: into.sell ?? from.sell,
     drop: into.drop || from.drop, dropBomb: into.dropBomb || from.dropBomb, pickup: into.pickup || from.pickup,
-    skill: into.skill || from.skill, recall: into.recall || from.recall,
+    skill: into.skill || from.skill, recall: into.recall || from.recall, ult: into.ult || from.ult,
   };
 }
 
@@ -353,6 +353,10 @@ export class MatchRoom {
         crouched: b.p.crouched, alive: b.p.alive, grounded: b.p.grounded, weapon: currentWeapon(b.loadout).id, gait: b.p.gait,
         ...(b.p.anchor ? { anchor: b.p.anchor.pos } : {}),
         ...(b.p.shieldLeft > 0 ? { shield: true as const } : {}),
+        ...(b.p.undying ? { mark: [b.p.undying.x, b.p.undying.y, b.p.undying.z] as const } : {}),
+        ...(b.p.rebirth > 0 ? { rebirth: b.p.rebirth } : {}),
+        ...(b.p.riftHeld ? { rift: true as const } : {}),
+        ...(b.p.duel ? { duel: b.p.duel.slot } : {}),
         ...(b.p.snare ? { snare: b.p.snare } : {}),
         ...withTraps(b, me),
       });
@@ -367,6 +371,7 @@ export class MatchRoom {
         gone: st.bots.filter((b) => b.gone).map((b) => b.id),
       },
       me: {
+        ult: me.wallet.ult,
         p: me.p, l: me.loadout, flashLeft: me.flashLeft, flashTotal: me.flashLeft > 0 ? Math.max(me.flashLeft, 0.5) : 0,
         respawnLeft: me.respawnLeft, killedBy: me.killedBy,
       },
@@ -374,6 +379,11 @@ export class MatchRoom {
       projectiles: st.projectiles,
       smokes: st.smokes,
       fires: st.fires.map((f) => ({ id: f.id, pos: f.pos, left: f.left, owner: f.owner })),
+      waves: st.waves,
+      duels: st.duels,
+      fields: st.fields,
+      scans: st.scans,
+      corpses: me.agent === 'museong' ? st.corpses.filter((c) => c.team !== me.team) : [],
       heals: st.heals.map((h) => ({ id: h.id, pos: h.pos })),
       drops: st.drops.map((d) => ({ id: d.id, weapon: d.weapon.id, pos: d.pos, owner: d.owner, lockLeft: d.lockLeft })),
       events: p.events.filter((e) => this.forPlayer(p, me, e)).map((e) => (e.type === 'flash' ? { ...e, duration: me.flashLeft } : e)),
@@ -391,6 +401,12 @@ export class MatchRoom {
       case 'dash':
       case 'anchor':
         return e.id !== p.id;
+      case 'ult':
+        // 준비 자세는 본인만 안다. 내가 쓴 것은 이미 예측했다
+        return e.id !== p.id && e.act !== 'ready';
+      case 'reveal':
+        // 위치는 같은 팀에게만
+        return e.team === me.team;
       case 'trap':
         // 어디에 쳤는지는 같은 팀만 안다(내가 친 것은 이미 예측했다)
         return e.act !== 'place' || (e.id !== p.id && this.bot(e.id)?.team === me.team);

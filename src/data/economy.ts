@@ -1,6 +1,6 @@
 /** 6단계 경제·구매 수치(docs/00-spec.md §E-2). 바꾸면 문서도 같이 고친다. 폭파 모드에만 쓴다. */
 import type { ThrowableId } from './throwables';
-import type { WeaponId } from './weapons';
+import type { UltWeaponId, WeaponId } from './weapons';
 
 export const ECONOMY = {
   startMoney: 800,
@@ -17,7 +17,7 @@ export const ECONOMY = {
   overtimeMoney: 5000,
 } as const;
 
-export type BuyableWeapon = Exclude<WeaponId, 'knife'>;
+export type BuyableWeapon = Exclude<WeaponId, 'knife' | UltWeaponId>;
 export type ArmorId = 'light' | 'heavy';
 export type ShopItem = BuyableWeapon | ArmorId | ThrowableId;
 

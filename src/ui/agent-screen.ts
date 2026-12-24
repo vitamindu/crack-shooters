@@ -67,6 +67,8 @@ export class AgentScreen {
   private readonly photo = document.createElement('img');
   private readonly name: HTMLElement;
   private readonly skill: HTMLElement;
+  private readonly ult: HTMLElement;
+  private readonly ultHead: HTMLElement;
   private readonly lockBtn: HTMLElement;
   private readonly cards = new Map<AgentId, HTMLElement>();
   private info: AgentScreenInfo | null = null;
@@ -95,6 +97,8 @@ export class AgentScreen {
     this.name = el('ag-name', side);
     el('ag-skill-head', side, '능력');
     this.skill = el('ag-skill', side);
+    this.ultHead = el('ag-skill-head ult', side);
+    this.ult = el('ag-skill', side);
     const foot = el('ag-foot', this.root);
     const row = el('ag-cards', foot);
     for (const id of AGENT_ORDER) {
@@ -183,6 +187,8 @@ export class AgentScreen {
     this.photo.src = renderAgentPhoto(this.chosen, 'body');
     setText(this.name, a.name);
     setText(this.skill, a.skill);
+    setText(this.ultHead, a.ult ? `궁극기 · ${a.ult.name}` : '');
+    setText(this.ult, a.ult?.text ?? '');
     for (const [id, card] of this.cards) card.classList.toggle('on', id === this.chosen);
     this.root.classList.toggle('locked', this.locked);
     setText(this.lockBtn, this.locked ? '확정됨' : '확정');

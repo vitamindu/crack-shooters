@@ -26,13 +26,20 @@ const FEED_LIFE = 5.5;
 const FEED_MAX = 5;
 const ACE_DURATION = 4.2;
 
-const CAUSE_NAME: Record<DeathCause, string> = { fall: '낙하', grenade: '수류탄', bomb: '폭탄', shot: '총격', left: '탈주', fire: '화염병' };
+const CAUSE_NAME: Record<DeathCause, string> = { fall: '낙하', grenade: '수류탄', bomb: '폭탄', shot: '총격', left: '탈주', fire: '화염병', rift: '결투장' };
 
 /** 헤드샷 스코프(조준경) 미니 표식 SVG */
 const HEADSHOT_SCOPE_SVG = `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="헤드샷">
   <circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="2"/>
   <circle cx="12" cy="12" r="2.2" fill="currentColor"/>
   <path d="M12 1.5V6M12 18V22.5M1.5 12H6M18 12H22.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+</svg>`;
+
+/** 불사 상태를 쓰러뜨린 표식(킬이 아니다): 고리 안에 불꽃 날개와 씨앗 */
+const UNDYING_SVG = `<svg viewBox="0 0 28 28" fill="currentColor" xmlns="http://www.w3.org/2000/svg" aria-label="불사">
+  <circle cx="14" cy="14" r="12.4" fill="none" stroke="currentColor" stroke-width="2"/>
+  <path d="M14 6.4C16.2 10.4 16.2 15 14 20.4C11.8 15 11.8 10.4 14 6.400Z"/>
+  <path d="M12 20.600C8 19.6 5.4 15.6 6 9.400C7.2 11.2 8.6 12 10.2 12.800C10.2 16 10.8 18.4 12 20.600ZM16 20.600C20 19.6 22.6 15.6 22 9.400C20.8 11.2 19.4 12 17.8 12.800C17.8 16 17.2 18.4 16 20.600Z" opacity=".85"/>
 </svg>`;
 
 /** 관통 킬 표식: 총알이 지나간 자리에서 파편이 위아래로 갈라진다 */
@@ -48,7 +55,8 @@ const CAUSE_ICON_SVG: Record<DeathCause, string> = {
   grenade: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="7" y="8" width="10" height="12" rx="4" fill="currentColor"/><path d="M9 8V5H15V8M15 6H18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
   fall: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 4V18M7 13L12 19L17 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   shot: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="6" stroke="currentColor" stroke-width="2"/></svg>`,
-  fire: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12.5 1.5C13 6 18.5 8.500 18.5 14.500A6.500 7 0 0 1 5.500 14.500C5.500 11.500 7 9.800 8 8C8.700 9.600 9.300 10.300 10 10.600C9.700 7 10.500 4 12.500 1.500Z" fill="currentColor"/></svg>`,
+  fire: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12.5 1.5C13 6 18.5 8.5 18.5 14.5A6.5 7 0 0 1 5.5 14.5C5.5 11.5 7 9.8 8 8C8.7 9.6 9.3 10.3 10 10.6C9.7 7 10.5 4 12.5 1.5Z" fill="currentColor"/></svg>`,
+  rift: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5L20 12L12 22.5L4 12Z" stroke="currentColor" stroke-width="2"/><path d="M12 6.5L15.5 12L12 17.5L8.5 12Z" fill="currentColor"/></svg>`,
   left: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`,
 };
 
@@ -408,6 +416,11 @@ export class MatchHud {
     if (e.head) {
       const scope = div(mid, 'kf-head-scope');
       scope.innerHTML = HEADSHOT_SCOPE_SVG;
+    }
+    if (e.undying) {
+      const u = div(mid, 'kf-undying');
+      u.innerHTML = UNDYING_SVG;
+      u.title = '불사';
     }
     if (e.pen) {
       const pen = div(mid, 'kf-pen');

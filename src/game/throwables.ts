@@ -28,6 +28,7 @@ export interface Smoke {
 
 export function fuseOf(kind: ProjectileId): number {
   if (kind === 'molotov') return MOLOTOV.fuse;
+  if (kind === 'rocket') return Infinity;
   return kind === 'grenade' ? GRENADE.fuse : kind === 'smoke' ? SMOKE.fuse : FLASH.fuse;
 }
 

@@ -2,10 +2,14 @@
 
 export type WeaponId =
   | 'spark' | 'hammer' | 'lancer' | 'viper' | 'buzz' | 'longshot' | 'breacher' | 'knife'
-  | 'scatter' | 'hornet' | 'falcon' | 'blitz';
-export type WeaponSlot = 'primary' | 'secondary' | 'melee';
+  | 'scatter' | 'hornet' | 'falcon' | 'blitz' | UltWeaponId;
+/** 궁극기로만 드는 무기(§P-1): 칼바람, 명품, 물감포 */
+export type UltWeaponId = 'blades' | 'opus' | 'rocket';
+export type WeaponSlot = 'primary' | 'secondary' | 'melee' | 'ult';
 export type WeaponClass = 'pistol' | 'rifle' | 'smg' | 'sniper' | 'shotgun' | 'knife';
-export type FireMode = 'semi' | 'auto' | 'bolt' | 'pump' | 'melee';
+export type FireMode = 'semi' | 'auto' | 'bolt' | 'pump' | 'melee'
+  /** 칼바람: 톡 치면 하나, 꾹 누르면 전부 / 물감포: 날아가는 포탄 */
+  | 'blades' | 'launch';
 
 export interface RecoilPattern {
   /** 한 발마다 위로 올라가는 각도 */
@@ -65,6 +69,8 @@ export interface WeaponDef {
    * 'full': 화면 전체 확대 + 스코프 테두리와 빨간 점, 바깥은 살짝 어둡게.
    */
   scopeStyle: 'sniper' | 'full';
+  /** 움직여도 퍼지지 않는다 */
+  steady?: boolean;
 }
 
 const NO_RECOIL: RecoilPattern = { pitchPerShot: 0, climbShots: 0, yawSway: 0, swayPeriod: 1 };
@@ -169,6 +175,31 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     recoil: NO_RECOIL,
     equipTime: 0.3, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
   },
+  /** GANGDU 궁극기: 던지는 칼날 5개. 처치하면 다시 5개 */
+  blades: {
+    id: 'blades', name: '칼바람', slot: 'ult', cls: 'pistol', mode: 'blades',
+    damage: 50, headDamage: 150, pellets: 1, rpm: 180, magSize: 5, reserve: 0, reloadTime: 0, reloadPerShell: false,
+    rangeMul: 1, range: 200, spread: 0, spreadPerShot: 0, spreadMax: 0,
+    recoil: NO_RECOIL, steady: true,
+    equipTime: 0.5, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
+  },
+  /** LEE 궁극기: 5발 저격총. 피해는 롱샷과 같다 */
+  opus: {
+    id: 'opus', name: '명품', slot: 'ult', cls: 'sniper', mode: 'bolt',
+    damage: 150, pellets: 1, rpm: 60, magSize: 5, reserve: 0, reloadTime: 0, reloadPerShell: false,
+    rangeMul: 1, range: 300, spread: 6.0, spreadPerShot: 0, spreadMax: 6.0,
+    recoil: { pitchPerShot: 4.0, climbShots: 1, yawSway: 0, swayPeriod: 1 },
+    recoverDelay: 0.75,
+    equipTime: 0.7, scopeZoom: [2.5, 6], scopedSpread: 0.03, scopeSize: 0.97, scopeStyle: 'sniper',
+  },
+  /** DR. WOO 궁극기: 포탄 한 발(피해는 data/ults.ts) */
+  rocket: {
+    id: 'rocket', name: '물감포', slot: 'ult', cls: 'pistol', mode: 'launch',
+    damage: 150, pellets: 1, rpm: 60, magSize: 1, reserve: 0, reloadTime: 0, reloadPerShell: false,
+    rangeMul: 1, range: 200, spread: 0, spreadPerShot: 0, spreadMax: 0,
+    recoil: { pitchPerShot: 5.0, climbShots: 1, yawSway: 0, swayPeriod: 1 }, steady: true,
+    equipTime: 0.7, scopeZoom: [], scopedSpread: 0, scopeSize: 0, scopeStyle: 'full',
+  },
 };
 
 /**
@@ -189,14 +220,19 @@ export const WEAPON_ORDER: readonly WeaponId[] = WEAPON_GROUPS.flatMap((g) => g.
 export const ZONE_MULTIPLIER = { head: 4, body: 1, leg: 0.75 } as const;
 export type HitZone = keyof typeof ZONE_MULTIPLIER;
 
-/** 이동 상태별 퍼짐: (기본 + 연사 누적) × mul + add */
+/** 이동 상태별 퍼짐: (기본 + 연사 누적) × mul + add × 종류 배율(MOVE_SPREAD). v1.6.0: 움직이며 쏘면 크게 퍼진다 */
 export const GAIT_SPREAD = {
   idle: { mul: 1, add: 0 },
   crouch: { mul: 0.8, add: 0 },
-  walk: { mul: 1.2, add: 0.3 },
-  run: { mul: 1.5, add: 1.8 },
-  air: { mul: 2, add: 4 },
+  crouchWalk: { mul: 1.2, add: 0.8 },
+  walk: { mul: 1.4, add: 1.6 },
+  run: { mul: 2, add: 5 },
+  air: { mul: 2.5, add: 8 },
 } as const;
+/** 총 종류별로 움직임이 퍼짐에 주는 정도: 소총·저격총은 멈춰야 맞고, 산탄총·기관단총은 덜하다 */
+export const MOVE_SPREAD: Readonly<Record<WeaponClass, number>> = { rifle: 1, sniper: 1, pistol: 0.7, smg: 0.6, shotgun: 0.5, knife: 0 };
+/** 실제 속도(m/s) 기준: stop보다 느리면 멈춘 것(브레이킹), run보다 빠르면 달리기 */
+export const SPREAD_SPEED = { stop: 1.5, run: 3.5 } as const;
 export type SpreadGait = keyof typeof GAIT_SPREAD;
 
 export const SHOOTING = {
@@ -253,4 +289,5 @@ export const MOVE_SPEED: Readonly<Record<WeaponId, number>> = {
   breacher: 0.9,
   lancer: 0.88, viper: 0.88, falcon: 0.88,
   longshot: 0.83,
+  blades: 1, rocket: 1, opus: 0.88,
 };

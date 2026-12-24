@@ -1,7 +1,7 @@
 /** 투척물 수치. 바꾸면 docs/00-spec.md §E-1도 같이 고친다. */
 export type ThrowableId = 'grenade' | 'smoke' | 'flash';
 /** 날아가는 것: 투척물과 DR. WOO의 화염병(능력, §P) */
-export type ProjectileId = ThrowableId | 'molotov';
+export type ProjectileId = ThrowableId | 'molotov' | 'rocket';
 
 export const THROW = {
   /** 던지는 속도(m/s)와 위로 더하는 각도(도) */

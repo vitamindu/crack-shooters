@@ -6,6 +6,7 @@ import type { Projectile, Smoke } from '../game/throwables';
 import { GRENADE, SMOKE, THROW } from '../data/throwables';
 import { BillboardPool, InstancePool } from './instance-pool';
 import { buildThrowableMesh } from './models/weapons';
+import { bladeGeometry } from './models/ult-weapons';
 
 const MAX_DECALS = 64;
 const TRACER_LIFE = 0.09;
@@ -30,6 +31,8 @@ const POOL = { tracer: 48, muzzle: 24, spark: 40, fire: 60, ring: 3, ember: 102,
 /** 피격 입자(§H1-1): 몸 6개, 머리 12개. 수명·중력은 화면 전용 */
 const BLOOD_LIFE = 0.38;
 const BLOOD_GRAVITY = 9;
+/** 물감포의 물감 색 */
+export const PAINT = [0xff4f8b, 0x35c6ff, 0xffd23e, 0x8a5bff, 0x4be08a] as const;
 
 function additive(color: number): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -174,6 +177,8 @@ export class WorldEffects {
   private emberGeo = new THREE.BoxGeometry(0.035, 0.035, 0.3);
   private bursts: MeshPool;
   private blood: InstancePool;
+  private drops: InstancePool;
+  private blades: InstancePool;
   private bloodGeo = new THREE.TetrahedronGeometry(0.035, 0);
   /** 셰이더를 미리 만들기 위한 숨은 견본(투척물·연막). 그려지지는 않는다 */
   private samples = new THREE.Group();
@@ -196,7 +201,12 @@ export class WorldEffects {
     this.embers = new InstancePool(this.group, POOL.ember, this.emberGeo, 0xffb347);
     this.bursts = new MeshPool(this.group, POOL.burst, this.ballGeo, 0xffffff);
     this.blood = new InstancePool(this.group, POOL.blood, this.bloodGeo, 0xc01a1a, { blending: THREE.NormalBlending });
-    for (const kind of ['grenade', 'smoke', 'flash', 'molotov'] as const) this.samples.add(buildThrowableMesh(kind, THROW.radius));
+    this.drops = new InstancePool(this.group, 110, this.sparkGeo, 0xffffff, { blending: THREE.NormalBlending });
+    // 던지는 쪽(+z)을 앞으로 돌린 칼날
+    const blade = bladeGeometry().rotateY(Math.PI);
+    blade.deleteAttribute('color');
+    this.blades = new InstancePool(this.group, 24, blade, 0xdff8ff, { blending: THREE.NormalBlending });
+    for (const kind of ['grenade', 'smoke', 'flash', 'molotov', 'rocket'] as const) this.samples.add(buildThrowableMesh(kind, THROW.radius));
     this.samples.add(new THREE.Mesh(this.sparkGeo, this.smokeMat), new THREE.Mesh(this.sparkGeo, this.smokeDepthMat));
     this.decals = new THREE.InstancedMesh(this.decalGeo, this.decalMat, MAX_DECALS);
     this.decals.count = 0;
@@ -367,6 +377,91 @@ export class WorldEffects {
     }
   }
 
+  /** 포탄 꼬리의 물감 방울과 옅은 연기 */
+  private drip(p: Projectile): void {
+    const m = this.drops.take();
+    const [x, y, z] = [p.x + (Math.random() - 0.5) * 0.12, p.y + (Math.random() - 0.5) * 0.12, p.z + (Math.random() - 0.5) * 0.12];
+    m.color.setHex(PAINT[Math.floor(Math.random() * PAINT.length)]!);
+    this.add(m, 0.45, (k) => {
+      m.position.set(x, y - (1 - k) ** 2 * 0.9, z);
+      m.scale.setScalar(0.5 + k * 0.9);
+      m.opacity = Math.min(1, k * 2);
+    });
+  }
+
+  /** 물감포 폭발: 색색의 물감 구름과 튀는 방울, 퍼지는 고리(얼룩은 ult-view가 벽과 바닥에 남긴다) */
+  addPaintBlast(pos: Vec3, normal: Vec3): void {
+    const [x, y, z] = pos;
+    const flash = this.glows.take();
+    flash.position.set(x, y, z);
+    flash.color.setHex(0xffffff);
+    this.add(flash, 0.13, (k) => {
+      flash.scale.setScalar(4 + (1 - k) * 5);
+      flash.opacity = k;
+    });
+    for (let i = 0; i < 26; i++) {
+      const m = this.soots.take();
+      m.spin = Math.random() * Math.PI * 2;
+      m.color.setHex(PAINT[i % PAINT.length]!);
+      const a = i * 2.4;
+      const up = (i / 26) * 2 - 1;
+      const far = (1.1 + Math.random() * 1.5) * Math.sqrt(1 - up * up * 0.7);
+      const size = 1.3 + Math.random() * 1.3;
+      const [dx, dy, dz] = [Math.cos(a) * far + normal[0] * 0.8, up * 1.5 + 0.5 + normal[1] * 0.6, Math.sin(a) * far + normal[2] * 0.8];
+      this.add(m, 0.5 + Math.random() * 0.45, (k) => {
+        const u = 1 - k * k * k;
+        m.position.set(x + dx * u, y + dy * u, z + dz * u);
+        m.scale.setScalar(size * (0.35 + u));
+        m.opacity = Math.min(1, k * 1.5) * 0.92;
+      });
+    }
+    const ring = this.rings.take();
+    ring.position.set(x, y + 0.05, z);
+    ring.rotation.set(-Math.PI / 2, 0, 0);
+    this.add(ring, 0.4, (k) => {
+      ring.scale.setScalar(0.5 + (1 - k * k * k) * 5);
+      ring.material.opacity = k * 0.75;
+    });
+    for (let i = 0; i < 46; i++) {
+      const m = this.drops.take();
+      m.color.setHex(PAINT[i % PAINT.length]!);
+      const a = Math.random() * Math.PI * 2;
+      const sp = 3 + Math.random() * 7;
+      const vx = Math.cos(a) * sp + normal[0] * 3;
+      const vz = Math.sin(a) * sp + normal[2] * 3;
+      const vy = 2 + Math.random() * 6;
+      const life = 0.55 + Math.random() * 0.45;
+      const size = 1 + Math.random() * 2.2;
+      this.add(m, life, (k) => {
+        const t = life * (1 - k);
+        m.position.set(x + vx * t, y + vy * t - 8 * t * t, z + vz * t);
+        m.scale.setScalar(size * (0.4 + 0.6 * k));
+        m.opacity = Math.min(1, k * 2.5);
+      });
+    }
+  }
+
+  /** 던져진 칼날 하나가 끝점까지 날아간다(판정은 이미 났다) */
+  addBlade(from: THREE.Vector3, to: Vec3): void {
+    const m = this.blades.take();
+    const start = from.clone();
+    const end = new THREE.Vector3(...to);
+    const len = Math.max(0.3, start.distanceTo(end));
+    m.position.copy(start);
+    m.lookAt(end);
+    const q = m.quaternion.clone();
+    const life = Math.min(0.5, len / 90) + 0.25;
+    const fly = Math.min(0.5, len / 90);
+    this.add(m, life, (k) => {
+      const t = life * (1 - k);
+      m.position.lerpVectors(start, end, Math.min(1, t / fly));
+      m.quaternion.copy(q);
+      m.scale.setScalar(2.1);
+      // 꽂힌 뒤 잠깐 남았다 사라진다
+      m.opacity = Math.min(1, (life - t) / 0.15);
+    });
+  }
+
   addFlashBurst(pos: Vec3): void {
     const ball = this.bursts.take();
     const mat = ball.material;
@@ -394,7 +489,12 @@ export class WorldEffects {
         this.group.add(m);
       }
       m.position.set(p.x, p.y, p.z);
-      m.rotation.x += dt * Math.hypot(p.vx, p.vz) * 3;
+      if (p.kind === 'rocket') {
+        // 앞을 보고 돌며 날아가고 물감 방울을 흘린다
+        m.lookAt(tmpA.set(p.x + p.vx, p.y + p.vy, p.z + p.vz));
+        m.rotateZ((performance.now() / 1000) * 9);
+        this.drip(p);
+      } else m.rotation.x += dt * Math.hypot(p.vx, p.vz) * 3;
     }
     for (const [id, m] of this.projectiles) {
       if (!alive.has(id)) {
@@ -450,7 +550,7 @@ export class WorldEffects {
       p.face(camera);
       p.flush();
     }
-    for (const p of [this.tracers, this.muzzles, this.sparks, this.embers, this.blood]) p.flush();
+    for (const p of [this.tracers, this.muzzles, this.sparks, this.embers, this.blood, this.drops, this.blades]) p.flush();
   }
 
   private buildSmoke(s: Smoke): SmokeView {

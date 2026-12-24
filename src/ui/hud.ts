@@ -176,7 +176,7 @@ export class Hud {
     const def = WEAPONS[id];
     const none = def.cls === 'knife' || mag === null;
     setText(this.ammoMain, none ? '-' : String(mag));
-    setText(this.ammoReserve, none ? '' : `/ ${reserve}`);
+    setText(this.ammoReserve, none || def.slot === 'ult' ? '' : `/ ${reserve}`);
     this.ammoMain.classList.toggle('low', !none && mag <= Math.ceil(def.magSize * 0.25));
     setText(this.weaponName, def.name);
     this.reloadLabel.classList.toggle('hidden', !reloading);

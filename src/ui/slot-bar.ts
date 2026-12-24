@@ -9,7 +9,7 @@ import { WEAPONS, type WeaponSlot } from '../data/weapons';
 import type { Loadout } from '../game/weapons';
 import { ICON, throwIcon, weaponIcon } from './icons';
 
-type GunSlot = Exclude<WeaponSlot, 'melee'>;
+type GunSlot = Exclude<WeaponSlot, 'melee' | 'ult'>;
 const SLOTS: readonly GunSlot[] = ['primary', 'secondary'];
 
 /**
@@ -117,7 +117,7 @@ export class SlotBar {
   }
 
   update(l: Loadout): void {
-    if (l.current !== 'melee') this.lastGun = l.current;
+    if (l.current === 'primary' || l.current === 'secondary') this.lastGun = l.current;
     for (const s of SLOTS) {
       const w = l[s];
       const c = this.weapons[s];
