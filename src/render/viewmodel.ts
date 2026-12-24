@@ -194,6 +194,7 @@ export interface ViewModelPose {
   anchorHeld?: boolean;
   anchorSnap?: number;
   /** DR. WOO(§P P-10): 화염병을 든 중 / 이미 던졌는가 */
+  trapHeld?: boolean;
   molotovHeld?: boolean;
   molotovThrown?: boolean;
   /** 폭탄 설치 진행률(0..1). 설치 중이 아니면 null */
@@ -404,7 +405,7 @@ export class ViewModel {
     const skin: SkinId = pose.skin ?? 'default';
     const key = `${pose.weapon}:${skin}`;
     // 앵커를 들거나 튕기는 동안은 총을 아래로 내려 둔다(꺼내는 동작 대신)
-    const handsOff = pose.visible && ((pose.anchorHeld ?? false) || (pose.molotovHeld ?? false) || (pose.anchorSnap ?? 0) > 0 || this.anchorHands.busy);
+    const handsOff = pose.visible && ((pose.anchorHeld ?? false) || (pose.trapHeld ?? false) || (pose.molotovHeld ?? false) || (pose.anchorSnap ?? 0) > 0 || this.anchorHands.busy);
     if (handsOff) this.lowered = 0.3;
     else this.lowered = Math.max(0, this.lowered - dt);
     const sameGun = this.currentWeapon === pose.weapon;
@@ -496,7 +497,7 @@ export class ViewModel {
       this.bombHolder.visible = false;
     }
 
-    this.anchorHands.update(pose.visible && (pose.anchorHeld ?? false), pose.visible ? (pose.anchorSnap ?? 0) : 0, Math.sin(this.bobPhase) * 0.01 * bob, dt);
+    this.anchorHands.update(!pose.visible ? null : pose.anchorHeld ? 'anchor' : pose.trapHeld ? 'trap' : null, pose.visible ? (pose.anchorSnap ?? 0) : 0, Math.sin(this.bobPhase) * 0.01 * bob, dt);
     this.anchorHands.updateBottle(pose.visible && (pose.molotovHeld ?? false), pose.visible && (pose.molotovThrown ?? false), Math.sin(this.bobPhase) * 0.01 * bob, dt);
 
     this.flashLeft -= dt;
@@ -749,7 +750,7 @@ function swingPose(u: number, side: number): { x: number; y: number; z: number; 
 }
 
 export interface ViewModelSource {
-  p: Pick<PlayerState, 'alive' | 'vx' | 'vz' | 'grounded'> & Partial<Pick<PlayerState, 'anchorHeld' | 'anchorSnap' | 'molotovHeld' | 'skillUsed'>>;
+  p: Pick<PlayerState, 'alive' | 'vx' | 'vz' | 'grounded'> & Partial<Pick<PlayerState, 'anchorHeld' | 'trapHeld' | 'anchorSnap' | 'molotovHeld' | 'skillUsed'>>;
   loadout: Loadout;
   plantingProgress: number | null;
 }
@@ -784,6 +785,7 @@ export function resolveViewModelPose(
     visible: src !== null,
     anchorHeld: isSelf && (self.p.anchorHeld ?? false),
     anchorSnap: isSelf ? (self.p.anchorSnap ?? 0) : 0,
+    trapHeld: isSelf && (self.p.trapHeld ?? false),
     molotovHeld: isSelf && (self.p.molotovHeld ?? false),
     molotovThrown: isSelf && (self.p.skillUsed ?? false),
     plantingProgress: src ? src.plantingProgress : null,

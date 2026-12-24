@@ -4,8 +4,9 @@
  * 결정적(시드 난수).
  */
 import {
-  ANCHOR_SHAPE, anchorMeleeDamage, anchorShotDamage, hurtAnchor, useAnchor, type Anchor, type AnchorAct,
+  anchorBox, boxMeleeDamage, boxShotDamage, hurtAnchor, useAnchor, type AnchorAct,
 } from './anchor';
+import { snareBy, touchesWire, trapDevices, useTrap } from './trap';
 import { fireSlow, healPlayer, ignite, inFire, launchMolotov, useMolotov, useShield, type Fire } from './skills';
 import { BOT, BOT_NAMES, BOT_WEAPONS, type BotDifficulty } from '../data/bots';
 import { DROPS, ECONOMY, type ShopItem } from '../data/economy';
@@ -15,7 +16,7 @@ import { PLAYER_STATS } from '../data/movement';
 import { HITBOX } from '../data/hitbox';
 import { SHOOTING, WEAPONS, damageAt, type WeaponId } from '../data/weapons';
 import { botFired, botMuzzle, createBrain, hearSound, resetBrain, thinkBot, type Bot, type BotContext, type Fighter } from './bots';
-import type { BombSite, MapData, MapBox, MatchLayout, Side, SiteId, Spawn, Vec3, World } from './map';
+import type { Aabb, BombSite, MapData, MapBox, MatchLayout, Side, SiteId, Spawn, Vec3, World } from './map';
 import { buildNav, nearestNode, nodeIndex, type Nav } from './nav';
 import { createPlayer, damagePlayer, eyeHeight, regenPlayer, skillKill, startDash, stepPlayer, type DeathCause, type PlayerState } from './player';
 import {
@@ -177,6 +178,8 @@ export type MatchEvent =
   | { type: 'shield'; id: number; act: 'on' | 'block'; pos: Vec3 }
   /** 화염병이 깨져 불이 붙었다(§P P-10) */
   | { type: 'ignite'; id: number; pos: Vec3 }
+  /** id의 트랩(§P P-11): 침 / victim이 걸림 / 부서짐(by가 부숨) / victim이 뇌진탕 */
+  | { type: 'trap'; act: 'place' | 'catch' | 'break' | 'concuss'; id: number; pos: Vec3; victim?: number; by?: number }
   /** 봇이 쐈다(화면: 총구 화염·예광·소리) */
   | { type: 'botShot'; id: number; weapon: WeaponId; origin: Vec3; pellets: Pellet[]; tracer: boolean }
   | { type: 'botRespawn'; id: number }
@@ -823,6 +826,8 @@ export function stepMatch(
       st.projectiles.push(pr);
       if (f.id === PLAYER_ID) out.push({ type: 'throw', id: pr.id, kind: pr.kind });
     }
+    const tr = useTrap(worlds.world, st.phase === 'buy' ? worlds.buy[sideOfTeam(st, f.team)] : worlds.world, f.p, f.loadout, AGENTS[f.agent].trap, inp, dt);
+    if (tr) out.push({ type: 'trap', act: 'place', id: f.id, pos: tr.a });
     const site = siteFor(map, st, f);
     const planting = site !== null && inp.bombHeld;
     const defusing = !planting && inp.bombHeld && defuser === null && defusableBy(st, f)
@@ -846,10 +851,12 @@ export function stepMatch(
   for (const [f, inp] of inputs) {
     const w = st.mode === 'bomb' && st.phase === 'buy' ? worlds.buy[sideOfTeam(st, f.team)] : worlds.world;
     const slow = fireSlow(worlds.world, st.fires, f.p, (o) => (byId.get(o)?.team ?? f.team) !== f.team);
+    const snare = f.p.snare;
     const pe = stepPlayer(w, f.p, inp, dt, moveSpeedOf(f.loadout) * slow);
     for (const e of pe) {
       if (e.type === 'death') f.killedBy = { by: null, weapon: e.cause, head: false };
     }
+    if (snare && !f.p.snare) out.push({ type: 'trap', act: 'concuss', id: snare.owner, victim: f.id, pos: [f.p.x, f.p.y, f.p.z] });
     regenPlayer(f.p, AGENTS[f.agent].regen, dt);
     if (f.id === PLAYER_ID) out.push(...pe);
     if (f.p.alive) {
@@ -859,16 +866,25 @@ export function stepMatch(
     }
   }
 
+  stepTraps(all, byId, dt, out);
+
   // 랙 보상 기록(온라인 서버): 이 틱 이동이 끝난 몸 = 이 시각 스냅샷에 보이는 몸
   if (remote) recordFrame((st.lagHistory ??= []), st.time, all);
 
-  /** 상대 앵커에 피해(주인과 아군은 부수지 못한다) */
-  const hitAnchors = (by: Fighter, damageTo: (a: Anchor) => number): void => {
+  /** 상대 앵커와 트랩 장치에 피해(주인과 아군은 부수지 못한다) */
+  const hitDevices = (by: Fighter, damageTo: (b: Aabb) => number): void => {
     for (const o of all) {
+      if (o.team === by.team) continue;
+      // 두 장치 중 하나만 맞아도 부서진다. 묶인 사람은 stepTraps가 풀어 준다
+      o.p.traps = o.p.traps.filter((t) => {
+        const hit = trapDevices(t).findIndex((b) => damageTo(b) > 0);
+        if (hit >= 0) out.push({ type: 'trap', act: 'break', id: o.id, by: by.id, pos: hit === 0 ? t.a : t.b });
+        return hit < 0;
+      });
       const def = AGENTS[o.agent].anchor;
       const anchor = o.p.anchor;
-      if (!def || !anchor || o.team === by.team) continue;
-      const damage = damageTo(anchor);
+      if (!def || !anchor) continue;
+      const damage = damageTo(anchorBox(anchor));
       if (damage > 0) out.push({ type: 'anchorHit', id: o.id, by: by.id, pos: anchor.pos, broken: hurtAnchor(o.p, def, damage) });
     }
   };
@@ -892,7 +908,7 @@ export function stepMatch(
       if (!f.p.alive) break;
       if (a.type === 'fire') {
         const { pellets, hits } = resolveFire(worlds.world, st.rng, bodies, ex, ey, ez, a);
-        hitAnchors(f, (an) => anchorShotDamage(an, a.weapon, [ex, ey, ez], pellets));
+        hitDevices(f, (b) => boxShotDamage(b, a.weapon, [ex, ey, ez], pellets));
         const tracer = a.shotNumber % SHOOTING.tracerEvery === 0;
         if (human) out.push({ type: 'shot', weapon: a.weapon, origin: [ex, ey, ez], pellets, tracer });
         else {
@@ -914,7 +930,7 @@ export function stepMatch(
         const def = WEAPONS[a.weapon];
         const m = meleeTrace(worlds.world, bodies, ex, ey, ez, a.yaw, a.pitch, def.range);
         if (human) out.push({ type: 'swing', weapon: a.weapon, hit: m !== null });
-        if (!m) hitAnchors(f, (an) => anchorMeleeDamage(worlds.world, an, a.weapon, [ex, ey, ez], dirFromAngles(a.yaw, a.pitch)));
+        if (!m) hitDevices(f, (b) => boxMeleeDamage(worlds.world, b, a.weapon, [ex, ey, ez], dirFromAngles(a.yaw, a.pitch)));
         if (m) {
           const victim = foes[bodies.indexOf(m.body)]!;
           const damage = damageAt(def, m.t, m.zone);
@@ -939,7 +955,7 @@ export function stepMatch(
   stepThrown(worlds.world, st, dt, thrownEvents, {
     grenade: (pr) => {
       const owner = byId.get(pr.owner) ?? null;
-      if (owner) hitAnchors(owner, (an) => grenadeDamage(worlds.world.boxes, pr.x, pr.y, pr.z, an.pos[0], an.pos[1] + ANCHOR_SHAPE.height / 2, an.pos[2]));
+      if (owner) hitDevices(owner, ({ min, max }) => grenadeDamage(worlds.world.boxes, pr.x, pr.y, pr.z, (min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2));
       for (const f of all) {
         if (!f.p.alive) continue;
         if (owner && f !== owner && f.team === owner.team) continue;
@@ -1003,6 +1019,10 @@ export function stepMatch(
     f.p.anchorSnap = 0;
     f.p.shieldLeft = 0;
     f.p.molotovHeld = false;
+    f.p.traps = [];
+    f.p.trapHeld = false;
+    f.p.snare = null;
+    f.p.concuss = 0;
     const k: NonNullable<Fighter['killedBy']> = f.killedBy ?? { by: null, weapon: 'fall', head: false };
     f.killedBy = k;
     if (f.id === PLAYER_ID) st.playerKilledBy = k;
@@ -1178,6 +1198,26 @@ function freshAmmo(l: Loadout): void {
 /** 이 공격을 하나도 안 받는가(데스매치 부활 무적, 보호막). 맞힌 사람에게는 '무효!' */
 function guarded(p: PlayerState): boolean {
   return p.invulnerable > 0 || p.shieldLeft > 0;
+}
+
+/** 트랩: 켜진 줄에 닿은 상대를 묶고, 트랩이나 주인이 사라졌으면 풀어 준다. 무적이거나 뇌진탕 중이면 안 걸린다 */
+function stepTraps(all: readonly Fighter[], byId: ReadonlyMap<number, Fighter>, dt: number, out: MatchEvent[]): void {
+  for (const f of all) {
+    const s = f.p.snare;
+    if (s && !byId.get(s.owner)?.p.traps.some((t) => t.id === s.trap)) f.p.snare = null;
+  }
+  const def = AGENTS.museong.trap!;
+  for (const o of all) {
+    if (!o.p.alive) continue;
+    for (const t of o.p.traps) {
+      t.cool = Math.max(0, t.cool - dt);
+      if (t.cool > 0) continue;
+      const f = all.find((x) => x.team !== o.team && x.p.alive && !x.p.snare && x.p.concuss <= 0 && x.p.invulnerable <= 0 && touchesWire(t, x.p));
+      if (!f) continue;
+      snareBy(f.p, t, o.id, def);
+      out.push({ type: 'trap', act: 'catch', id: o.id, victim: f.id, pos: [f.p.x, t.a[1], f.p.z] });
+    }
+  }
 }
 
 /** 불길: tick마다 안에 있는 상대는 피해, 던진 사람은 회복. 다른 아군에게는 아무 일도 없다 */

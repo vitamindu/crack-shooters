@@ -2,7 +2,8 @@
  * 서버 경기 방(§J-3): 공유 엔진(src/game/match.ts)을 60Hz로 돌리고, 사람마다 입력 큐를 하나씩 둔다.
  * 스냅샷은 2틱마다(30Hz) 보낸다. 모든 선수를 보낸다(0.9.0부터 visibility 거르기 없음: 적이 깜빡이지 않게).
  */
-import { AGENT_ORDER, type AgentId } from '../../src/data/agents';
+import { wireDistance, type Trap } from '../../src/game/trap';
+import { AGENTS, AGENT_ORDER, type AgentId } from '../../src/data/agents';
 import { SIM } from '../../src/data/movement';
 import { TWINROOF_MAP } from '../../src/data/maps/twinroof';
 import type { Bot } from '../../src/game/bots';
@@ -352,6 +353,8 @@ export class MatchRoom {
         crouched: b.p.crouched, alive: b.p.alive, grounded: b.p.grounded, weapon: currentWeapon(b.loadout).id, gait: b.p.gait,
         ...(b.p.anchor ? { anchor: b.p.anchor.pos } : {}),
         ...(b.p.shieldLeft > 0 ? { shield: true as const } : {}),
+        ...(b.p.snare ? { snare: b.p.snare } : {}),
+        ...withTraps(b, me),
       });
     }
     return {
@@ -378,7 +381,7 @@ export class MatchRoom {
   }
 
   /** 이 이벤트를 p에게 보내나(맞힘·피해는 당사자에게만, 내 총소리는 내가 이미 예측했다) */
-  private forPlayer(p: Player, _me: Bot, e: MatchEvent): boolean {
+  private forPlayer(p: Player, me: Bot, e: MatchEvent): boolean {
     switch (e.type) {
       case 'hit':
         return e.by === p.id;
@@ -388,6 +391,9 @@ export class MatchRoom {
       case 'dash':
       case 'anchor':
         return e.id !== p.id;
+      case 'trap':
+        // 어디에 쳤는지는 같은 팀만 안다(내가 친 것은 이미 예측했다)
+        return e.act !== 'place' || (e.id !== p.id && this.bot(e.id)?.team === me.team);
       case 'shield':
         return e.act !== 'on' || e.id !== p.id;
       case 'shot':
@@ -403,4 +409,11 @@ export class MatchRoom {
         return true;
     }
   }
+}
+
+/** b의 트랩 중 me에게 알려도 되는 것: 아군 것은 모두, 상대 것은 가까이 있는 것만(멀리서는 화면을 뜯어봐도 알 수 없게) */
+function withTraps(b: Bot, me: Bot): { traps?: Trap[] } {
+  const near = AGENTS.museong.trap!.near + 1;
+  const traps = b.team === me.team ? b.p.traps : b.p.traps.filter((t) => wireDistance(t, me.p.x, me.p.z) < near);
+  return traps.length > 0 ? { traps } : {};
 }

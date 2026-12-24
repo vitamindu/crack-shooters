@@ -95,6 +95,8 @@ const TELEPORT = svg('0 0 48 48', '<path d="M32 8l9 16-9 16-9-16z"/><path d="M4 
 /** 회수: 되돌아오는 화살표 */
 const RECALL = svg('0 0 48 48', '<path d="M18 8v8h10a13 13 0 0 1 0 26H12v-7h16a6 6 0 0 0 0-12H18v8L5 19z"/>');
 
+/** 트랩: 두 벽 장치 사이의 줄 */
+const TRAP = svg('0 0 48 48', '<path d="M3 8h6v32H3zM39 8h6v32h-6z" opacity=".7"/><path d="M9 17l8 4v6l-8 4zM39 17l-8 4v6l8 4z"/><path d="M17 23h14v2.500H17z"/>');
 /** 보호막 */
 const SHIELD = svg('0 0 48 48', '<path d="M24 4l17 6v13c0 10-7 17-17 21C14 40 7 33 7 23V10z" opacity=".55"/><path d="M24 10l11 4v9c0 7-4.500 11.500-11 14.500z"/>');
 /** 화염병 */
@@ -102,6 +104,7 @@ const MOLOTOV = svg('0 0 48 48', '<path d="M29 14l5 5-3 4c2 4 1 7-1 9L18 44c-2 2
 
 export const ICON = {
   shield: SHIELD,
+  trap: TRAP,
   molotov: MOLOTOV,
   dash: DASH,
   anchor: ANCHOR,

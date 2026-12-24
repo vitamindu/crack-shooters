@@ -15,6 +15,7 @@ import {
   type MatchEvent, type MatchState, type MatchWorlds,
 } from '../game/match';
 import { useAnchor } from '../game/anchor';
+import { useTrap } from '../game/trap';
 import { fireSlow, useMolotov, useShield } from '../game/skills';
 import type { MapData } from '../game/map';
 import { createPlayer, emptyInput, eyeHeight, stepPlayer, type DeathCause } from '../game/player';
@@ -195,6 +196,9 @@ export class NetMatch {
     if (useShield(p, me.shield, i, st.phase !== 'buy') && emit) out.push({ type: 'shield', id: 0, act: 'on', pos: [p.x, p.y, p.z] });
     // 날아가는 병과 불은 서버가 보내 준다
     if (useMolotov(p, st.loadout, me.molotov, i, st.phase !== 'buy', dt) && emit) out.push({ type: 'throw', id: -1, kind: 'molotov' });
+    // 걸림과 부서짐은 서버가 알려 준다
+    const tr = useTrap(this.worlds.world, world, p, st.loadout, me.trap, i, dt);
+    if (tr && emit) out.push({ type: 'trap', act: 'place', id: 0, pos: tr.a });
     if (i.bombHeld && (plantableSite(this.map, st) || canDefuse(st))) {
       st.loadout.throwArmed = false;
       i = {
@@ -254,6 +258,7 @@ export class NetMatch {
     // 내 상태: 서버 값 + 아직 처리 안 된 입력 다시 돌리기
     const before = { x: st.player.x, y: st.player.y + eyeHeight(st.player), z: st.player.z, alive: st.player.alive };
     st.player = clone(s.me.p);
+    if (st.player.snare) st.player.snare.owner = this.id(st.player.snare.owner)!;
     st.loadout = clone(s.me.l);
     st.flashLeft = s.me.flashLeft;
     if (s.me.flashLeft > 0) st.flashTotal = Math.max(st.flashTotal, s.me.flashTotal);
@@ -296,6 +301,8 @@ export class NetMatch {
       if (!b) continue;
       b.p.anchor = f.anchor ? { pos: f.anchor, hp: 1 } : null;
       b.p.shieldLeft = f.shield ? 1 : 0;
+      b.p.traps = f.traps ?? [];
+      b.p.snare = f.snare ? { ...f.snare, owner: this.id(f.snare.owner)! } : null;
     }
     this.visibleIds = new Set(fighters.keys());
     // 안 보이는 상대는 멈춘 것으로(예전 위치에서 발소리가 나지 않게)
@@ -360,6 +367,8 @@ export class NetMatch {
       case 'anchor':
       case 'shield':
         return [{ ...e, id: this.id(e.id)! }];
+      case 'trap':
+        return [{ ...e, id: this.id(e.id)!, ...(e.victim === undefined ? {} : { victim: this.id(e.victim)! }), ...(e.by === undefined ? {} : { by: this.id(e.by)! }) }];
       case 'anchorHit':
         return [{ ...e, id: this.id(e.id)!, by: this.id(e.by)! }];
       case 'botShot':

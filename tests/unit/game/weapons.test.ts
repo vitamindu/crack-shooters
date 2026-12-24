@@ -33,6 +33,18 @@ describe('1.0.0 사격 조정 (O-4·O-5)', () => {
     expect(fires(run(l, DT, { fire: true }))).toBe(1);
   });
 
+  it('저격총은 한 발 쏘면 줌이 풀리고, 그 탄은 줌한 정확도로 나간다. 소총 줌은 그대로(v1.5.0)', () => {
+    for (const id of ['longshot', 'falcon', 'viper'] as const) {
+      const l = createLoadout(id, 'spark', false);
+      run(l, 1);
+      run(l, DT, { scope: true });
+      expect(l.scopeLevel).toBe(1);
+      const shot = run(l, DT, { fire: true }).find((a) => a.type === 'fire')!;
+      expect(shot.type === 'fire' && shot.spread).toBeCloseTo(WEAPONS[id].scopedSpread, 5);
+      expect(l.scopeLevel).toBe(id === 'viper' ? 1 : 0);
+    }
+  });
+
   it('랜서 연사 10발째: 위로 2.7도 아래, 퍼짐은 처음의 3배 아래', () => {
     const [up] = recoilOffset(WEAPONS.lancer.recoil, 10);
     expect(up).toBeLessThan(2.7);

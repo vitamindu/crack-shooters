@@ -28,6 +28,8 @@ export interface MapMarkers {
   bomb: Vec3 | null;
   /** 우리 팀 앵커(§P P-8) */
   anchors: readonly Vec3[];
+  /** 우리 팀 트랩의 줄(§P P-11) */
+  wires: readonly { a: Vec3; b: Vec3 }[];
   /** 내 앵커로 이동할 수 있는 범위(m). near: 지금 그 안에 있다 */
   range: { pos: Vec3; r: number; near: boolean } | null;
 }
@@ -149,6 +151,17 @@ function drawMapMarks(canvas: HTMLCanvasElement, vp: Viewport, m: MapMarkers, mi
     if (!near) g.setLineDash(mini ? [10, 7] : [9, 6]);
     g.stroke();
     g.setLineDash([]);
+  }
+
+  for (const { a, b } of m.wires) {
+    g.beginPath();
+    g.moveTo(px(vp, a[0]), pz(vp, a[2]));
+    g.lineTo(px(vp, b[0]), pz(vp, b[2]));
+    for (const [w, c] of [[mini ? 9 : 7, '#ffffff'], [mini ? 5 : 4, '#0a86e8']] as const) {
+      g.strokeStyle = c;
+      g.lineWidth = w;
+      g.stroke();
+    }
   }
 
   if (m.bomb) {

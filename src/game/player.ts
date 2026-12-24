@@ -1,6 +1,7 @@
 /** 플레이어 이동 시뮬레이션(고정 틱). 서버와 클라이언트가 같은 코드를 쓴다. */
-import type { AgentDef, Dash, Regen } from '../data/agents';
+import { AGENTS, type AgentDef, type Dash, type Regen } from '../data/agents';
 import type { Anchor } from './anchor';
+import type { Snare, Trap } from './trap';
 import { CAMERA_FX } from '../data/effects';
 import { MOVEMENT, PLAYER_SHAPE, PLAYER_STATS, fallDamage, jumpSpeed } from '../data/movement';
 import { isFree, moveVertical, slideHorizontal, touchingLadder } from './collision';
@@ -74,7 +75,16 @@ export interface PlayerState {
   shieldLeft: number;
   /** 화염병(§P P-10)을 손에 들고 있는가 */
   molotovHeld: boolean;
+  /** 와이어 트랩(§P P-11): 쳐 둔 것, 남은 개수, 손에 들고 있는가 */
+  traps: Trap[];
+  trapsLeft: number;
+  trapHeld: boolean;
+  /** 상대 트랩에 묶임 / 뇌진탕 남은 시간(초) */
+  snare: Snare | null;
+  concuss: number;
 }
+
+const TRAP = AGENTS.museong.trap!;
 
 export type Gait = 'idle' | 'walk' | 'run' | 'crouch';
 
@@ -104,6 +114,7 @@ export function createPlayer(spawn: Spawn): PlayerState {
     dashLeft: 0, dashX: 0, dashZ: 0, dashReady: true, skillKills: 0,
     anchor: null, anchorCool: 0, anchorHeld: false, anchorSnap: 0,
     skillUsed: false, shieldLeft: 0, molotovHeld: false,
+    traps: [], trapsLeft: TRAP.count, trapHeld: false, snare: null, concuss: 0,
   };
 }
 
@@ -211,6 +222,21 @@ export function skillKill(s: PlayerState, agent: Pick<AgentDef, 'dash' | 'shield
   s.skillKills = 0;
 }
 
+/** 줄에 묶였다: 묶인 자리에서 leash보다 멀어지면 당겨지고, 바깥으로 가던 속도는 없어진다 */
+function leash(world: World, s: PlayerState, snare: Snare, h: number): void {
+  const [dx, dz] = [s.x - snare.x, s.z - snare.z];
+  const d = Math.hypot(dx, dz);
+  if (d <= TRAP.leash) return;
+  const [ux, uz] = [dx / d, dz / d];
+  const back = d - TRAP.leash;
+  [s.x, s.z] = slideHorizontal(world.boxes, s.x, s.y, s.z, PLAYER_SHAPE.radius, h, -ux * back, -uz * back);
+  const out = s.vx * ux + s.vz * uz;
+  if (out > 0) {
+    s.vx -= ux * out;
+    s.vz -= uz * out;
+  }
+}
+
 /** 한 틱 진행. 상태를 직접 바꾸고 이벤트를 돌려준다. */
 /** speedMul: 든 무기에 따른 이동 속도 배율(칼 1, 무거운 총일수록 작다, §F-1 F1-15) */
 export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt: number, speedMul = 1): PlayerEvent[] {
@@ -222,6 +248,18 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
   s.pitch = clampPitch(input.pitch);
   if (s.anchorCool > 0) s.anchorCool = Math.max(0, s.anchorCool - dt);
   if (s.shieldLeft > 0) s.shieldLeft = Math.max(0, s.shieldLeft - dt);
+  if (s.concuss > 0) s.concuss = Math.max(0, s.concuss - dt);
+  if (s.snare) {
+    s.snare.left -= dt;
+    // 제때 못 풀었다: 줄은 풀리고 뇌진탕
+    if (s.snare.left <= 1e-6) {
+      s.snare = null;
+      s.concuss = TRAP.concuss;
+    }
+  }
+  if (s.concuss > 0) speedMul *= TRAP.move;
+  /** 점프 초속: 묶이면 높이가 jump배(높이는 속도의 제곱에 비례) */
+  const leap = jumpSpeed() * (s.snare ? Math.sqrt(TRAP.jump) : 1);
   if (s.ladderLock > 0) s.ladderLock = Math.max(0, s.ladderLock - dt);
   if (s.invulnerable > 0) s.invulnerable = Math.max(0, s.invulnerable - dt);
 
@@ -269,7 +307,7 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
     if (input.jump) {
       s.vx = ladder.normal[0] * MOVEMENT.ladderJumpOffSpeed;
       s.vz = ladder.normal[1] * MOVEMENT.ladderJumpOffSpeed;
-      s.vy = jumpSpeed() * 0.5;
+      s.vy = leap * 0.5;
       s.onLadder = false;
       s.ladderLock = MOVEMENT.ladderRegrabDelay;
       events.push({ type: 'jump' });
@@ -288,7 +326,7 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
       [s.vx, s.vz] = approach(s.vx, s.vz, wishX * speed, wishZ * speed, accel * dt);
     }
     if (s.grounded && input.jump) {
-      s.vy = jumpSpeed();
+      s.vy = leap;
       s.grounded = false;
       events.push({ type: 'jump' });
     }
@@ -343,6 +381,7 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
     s.vx = (nx - startX) / dt;
     s.vz = (nz - startZ) / dt;
   }
+  if (s.snare) leash(world, s, s.snare, h);
 
   if (dashing) {
     s.dashLeft -= dt;

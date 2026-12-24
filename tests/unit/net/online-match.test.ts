@@ -289,3 +289,68 @@ describe('온라인 보호막·화염병(§P P-9·P-10)', () => {
     expect(nets.b.st.player.health).toBeGreaterThan(45);
   });
 });
+
+describe('온라인 트랩(§P P-11)', () => {
+  it('상대에게는 가까이에서만 전해지고, 걸림·뇌진탕·부서짐이 두 화면에 맞게 전해진다', () => {
+    const inbox: Record<string, ServerMsg[]> = { a: [], b: [] };
+    const r = new MatchRoom('tdm', [{ key: 'a', name: '나', team: 'us' }, { key: 'b', name: '너', team: 'them' }], 3, (k, m) => void inbox[k]!.push(m), TWINROOF_MAP);
+    r.select(9);
+    // 트랩 주인은 b: b의 화면에서는 팀이 뒤집힌다
+    r.pickAgent('a', 'h', true);
+    r.pickAgent('b', 'museong', true);
+    r.step();
+    const nets = Object.fromEntries(['a', 'b'].map((k) => [k, new NetMatch(TWINROOF_MAP, matchWorlds(TWINROOF_MAP), (inbox[k]!.find((m) => m.t === 'start') as { t: 'start'; m: MatchStartInfo }).m)])) as Record<'a' | 'b', NetMatch>;
+    const real = (k: 'a' | 'b') => r.st.bots.find((x) => x.id === nets[k].myId)!.p;
+    const seen: Record<'a' | 'b', string[]> = { a: [], b: [] };
+    const go = (n: number, inp: Partial<Record<'a' | 'b', object>> = {}): void => {
+      for (let i = 0; i < n; i++) {
+        const note = (k: 'a' | 'b', es: MatchEvent[]) => void seen[k].push(...es.flatMap((e) => (e.type === 'trap' ? [`${e.act} ${e.id === 0 ? '내것' : '상대것'}${e.victim === 0 ? ' 내가' : ''}`] : [])));
+        for (const k of ['a', 'b'] as const) {
+          note(k, nets[k].tick({ ...idle(), yaw: nets[k].st.player.yaw, ...inp[k] }));
+          r.input(k, nets[k].takeOutbox());
+        }
+        r.step();
+        for (const k of ['a', 'b'] as const) {
+          for (const m of inbox[k]!.splice(0)) if (m.t === 'snap') nets[k].applySnap(m.s, m.s.time);
+          note(k, nets[k].takeEvents());
+        }
+      }
+    };
+    go(2);
+    r.st.phase = 'live';
+    // 양옆이 벽인 길
+    Object.assign(real('b'), { x: 10.5, y: 0, z: -4.75 });
+    Object.assign(real('a'), { x: 20, y: 0, z: -4.75, invulnerable: 0 });
+    go(4);
+    const aim = { yaw: 0, pitch: -0.35 };
+    go(1, { b: { ...aim, skill: true } });
+    go(4, { b: aim });
+    expect(nets.b.st.player.trapHeld).toBe(true);
+    go(1, { b: { ...aim, skill: true } });
+    go(4);
+    expect([real('b').traps.length, nets.b.st.player.traps.length, nets.b.st.player.trapsLeft]).toEqual([1, 1, 1]);
+    // 멀리 있는 상대는 모른다. 가까이 오면 안다
+    const foeTraps = () => nets.a.st.bots[0]!.p.traps.length;
+    expect(foeTraps()).toBe(0);
+    real('a').x = 13;
+    go(4);
+    expect(foeTraps()).toBe(1);
+    expect(seen).toEqual({ a: [], b: ['place 내것'] });
+
+    Object.assign(real('a'), { x: 10.5, z: -6 });
+    go(4);
+    expect(nets.a.st.player.snare).toMatchObject({ owner: nets.a.st.bots[0]!.id });
+    expect(nets.b.st.bots[0]!.p.snare).toMatchObject({ owner: 0 });
+    // 달려도 줄에서 못 벗어나고, 예측과 서버가 같은 자리다
+    go(40, { a: { yaw: -Math.PI / 2, moveY: 1 } });
+    expect(real('a').x).toBeCloseTo(11.5, 1);
+    expect(nets.a.st.player.x).toBeCloseTo(real('a').x, 2);
+    go(60);
+    expect(nets.a.st.player.concuss).toBeGreaterThan(2);
+    expect(nets.b.st.bots[0]!.p.snare).toBeNull();
+    expect(seen).toEqual({
+      a: ['catch 상대것 내가', 'concuss 상대것 내가'],
+      b: ['place 내것', 'catch 내것', 'concuss 내것'],
+    });
+  });
+});

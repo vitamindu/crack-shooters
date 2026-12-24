@@ -146,3 +146,87 @@ for (const agent of ['pig', 'woo'] as const) {
     expect(await programs()).toBe(before);
   });
 }
+
+test('MUSEONG: 벽 사이에 트랩을 치고, 걸린 상대가 보이며, 내가 걸리면 묶이고 뇌진탕에 걸린다 (§P P-11)', async ({ page }) => {
+  await page.goto('/');
+  await enter(page);
+  await play(page, 'tdm', { agent: 'museong', difficulty: 'easy' });
+  const btn = page.locator('.btn-skill');
+  const press = async () => {
+    const box = (await btn.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  // 양옆이 벽인 길에 선다. 상대 봇은 다가와 쏘지 않게 멀리 둔다
+  const away = () => page.evaluate(() => {
+    const m = window.__cs!.match()!;
+    m.opts.ai = false;
+    for (const b of m.bots) Object.assign(b.p, { x: b.team === 'us' ? -18.5 : 17.8, z: 13, y: 0 });
+  });
+  await away();
+  await page.evaluate(() => {
+    const p = window.__cs!.match()!.player;
+    Object.assign(p, { x: 14.5, y: 0, z: -4.75, invulnerable: 999 });
+    window.__cs!.controls.setView((7 * Math.PI) / 12, -0.35);
+  });
+  const programs = () => page.evaluate(() => window.__cs!.gpu().programs);
+  const before = await programs();
+  await expect(btn).toHaveAttribute('data-count', '2');
+  await press();
+  await expect(btn).toHaveClass(/armed/);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: 'test-results/trap-hold.png' });
+  await press();
+  await expect(btn).toHaveAttribute('data-count', '1');
+  expect(await page.evaluate(() => window.__cs!.match()!.player.traps.length)).toBe(1);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: 'test-results/trap-set.png' });
+
+  // 상대가 걸린다
+  await page.evaluate(() => {
+    const m = window.__cs!.match()!;
+    const w = m.player.traps[0]!;
+    const foe = m.bots.find((b) => b.team === 'them')!;
+    Object.assign(foe.p, { x: (w.a[0] + w.b[0]) / 2, y: 0, z: (w.a[2] + w.b[2]) / 2, invulnerable: 0 });
+  });
+  await expect.poll(() => page.evaluate(() => window.__cs!.match()!.bots.some((b) => b.p.snare !== null))).toBe(true);
+  // 보이는 모습을 찍을 동안 풀리지 않게
+  await page.evaluate(() => {
+    const m = window.__cs!.match()!;
+    for (const b of m.bots) if (b.p.snare) b.p.snare.left = 60;
+  });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'test-results/trap-catch.png' });
+  // 벽 너머에서도 보인다
+  await page.evaluate(() => {
+    Object.assign(window.__cs!.match()!.player, { x: 17.8, y: 0, z: 4 });
+    window.__cs!.controls.setView(0.55, 0);
+  });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'test-results/trap-wall.png' });
+
+  // 상대의 트랩: 가까이에서만 흐리게 보이고, 닿으면 묶인다
+  await page.evaluate(() => {
+    const m = window.__cs!.match()!;
+    m.player.traps = [];
+    for (const b of m.bots) b.p.snare = null;
+  });
+  await away();
+  await page.evaluate(() => {
+    const m = window.__cs!.match()!;
+    const p = m.player;
+    m.bots.find((b) => b.team === 'them')!.p.traps = [{ id: 0, a: [11.7, 0.5, -4.04], b: [11.7, 0.5, -7.96], cool: 0 }];
+    Object.assign(p, { x: 13.8, y: 0, z: -6 });
+    window.__cs!.controls.setView(Math.PI / 2, -0.35);
+  });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'test-results/trap-foe.png' });
+  await page.evaluate(() => Object.assign(window.__cs!.match()!.player, { x: 11.8, invulnerable: 0 }));
+  await expect(page.locator('.snare-fx')).toBeVisible();
+  await page.screenshot({ path: 'test-results/trap-caught.png' });
+  await expect(page.locator('#game')).toHaveClass(/concussed/, { timeout: 10_000 });
+  await expect(page.locator('.snare-fx')).toBeHidden();
+  await page.screenshot({ path: 'test-results/trap-concuss.png' });
+  await expect(page.locator('#game')).not.toHaveClass(/concussed/, { timeout: 15_000 });
+  // 경기 중에 셰이더를 새로 만들지 않는다(멈칫하지 않게)
+  expect(await programs()).toBe(before);
+});

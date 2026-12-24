@@ -67,6 +67,8 @@ import { ItemButtons } from './ui/item-buttons';
 import { DropsView } from './render/drops-view';
 import { SkillView, type ShownFire } from './render/skill-view';
 import { launchMolotov } from './game/skills';
+import { TrapsView, type ShownTrap } from './render/traps-view';
+import { trapPlace, wireDistance, type Wire } from './game/trap';
 import { AnchorsView, type ShownAnchor } from './render/anchors-view';
 import { HealsView } from './render/heals-view';
 import { agentFace } from './ui/agent-face';
@@ -83,7 +85,7 @@ import type { AgentSelectInfo, MatchStartInfo } from './net/protocol';
 import { setText } from './ui/dom';
 import { SettingsStore } from './ui/settings-store';
 import { SettingsScreen } from './ui/settings-screen';
-import { HealFx, ShieldFx, WarpFx, flashOrigin } from './ui/screen-fx';
+import { HealFx, ShieldFx, TrapFx, WarpFx, flashOrigin } from './ui/screen-fx';
 import { ButtonEditor } from './ui/button-editor';
 import { Gyro } from './ui/gyro';
 import { aimOnTarget } from './game/aim-assist';
@@ -151,11 +153,12 @@ const dropsView = new DropsView();
 const healsView = new HealsView();
 const anchorsView = new AnchorsView();
 const skillView = new SkillView();
+const trapsView = new TrapsView();
 /** 들고 있는 앵커가 놓일 자리 */
 let anchorAim: Vec3 | null = null;
 /** 다음 타는 소리까지(초) */
 let crackleIn = 0;
-view.scene.add(effects.group, dummiesView.group, bombView.group, botsView.group, dropsView.group, healsView.group, anchorsView.group, skillView.group);
+view.scene.add(effects.group, dummiesView.group, bombView.group, botsView.group, dropsView.group, healsView.group, anchorsView.group, skillView.group, trapsView.group);
 const controls = new TouchControls(input, hudRoot, () => fit);
 const slotBar = new SlotBar(hudRoot);
 const itemButtons = new ItemButtons(hudRoot);
@@ -406,6 +409,7 @@ const allyCover = new AllyCover();
 const healFx = new HealFx(damageVignette);
 const warpFx = new WarpFx(damageVignette);
 const shieldFx = new ShieldFx(damageVignette);
+const trapFx = new TrapFx(hudRoot, canvas);
 /** 가까운 폭발에 화면이 흔들린다(남은 시간, 세기). 판정과 무관 */
 let shakeLeft = 0;
 let shakePower = 0;
@@ -441,9 +445,10 @@ function updateSkillButtons(m: MatchState | null, p: PracticeState['player']): v
   const def = m ? AGENTS[meFighter(m).agent] : null;
   const dash = def?.dash ?? null;
   const anchor = def?.anchor ?? null;
+  const trap = def?.trap ?? null;
   const oneShot = !!(def?.shield ?? def?.molotov);
-  controls.setButtonVisible('skill', p.alive && (dash !== null || anchor !== null || oneShot));
-  controls.setButtonVisible('recall', p.alive && ((anchor !== null && (p.anchor !== null || p.anchorHeld)) || p.molotovHeld));
+  controls.setButtonVisible('skill', p.alive && (dash !== null || anchor !== null || trap !== null || oneShot));
+  controls.setButtonVisible('recall', p.alive && ((anchor !== null && (p.anchor !== null || p.anchorHeld)) || p.molotovHeld || p.trapHeld));
   let note = '';
   if (dash) {
     controls.setIcon('skill', ICON.dash);
@@ -453,6 +458,9 @@ function updateSkillButtons(m: MatchState | null, p: PracticeState['player']): v
     const far = anchorDistance(p);
     if (p.anchorCool > 0) note = `${Math.ceil(p.anchorCool)}초`;
     else if (p.anchor && far > anchor.range) note = `${Math.round(far)}m`;
+  } else if (trap) {
+    controls.setIcon('skill', ICON.trap);
+    if (p.trapsLeft <= 0) note = '0개';
   } else if (oneShot) {
     controls.setIcon('skill', def?.shield ? ICON.shield : ICON.molotov);
     if (p.skillUsed) note = p.shieldLeft > 0 ? `${Math.ceil(p.shieldLeft)}초` : `${p.skillKills}/${(def?.shield ?? def?.molotov)!.kills}킬`;
@@ -460,7 +468,9 @@ function updateSkillButtons(m: MatchState | null, p: PracticeState['player']): v
   const btn = controls.buttons.skill;
   btn.classList.toggle('spent', note !== '');
   // 앵커·화염병을 들고 있다: 한 번 더 누르면 설치·던지기
-  btn.classList.toggle('armed', p.anchorHeld || p.molotovHeld);
+  btn.classList.toggle('armed', p.anchorHeld || p.molotovHeld || p.trapHeld);
+  const count = trap && p.trapsLeft > 0 ? String(p.trapsLeft) : '';
+  if ((btn.dataset.count ?? '') !== count) btn.dataset.count = count;
   if (btn.dataset.note !== note) btn.dataset.note = note;
 }
 
@@ -487,6 +497,23 @@ function anchorRange(m: MatchState, p: PracticeState['player']): MapMarkers['ran
 
 function anchorsOf(m: MatchState): ShownAnchor[] {
   return fighters(m).flatMap((f) => (f.p.anchor && f.p.alive ? [{ pos: f.p.anchor.pos, team: f.team }] : []));
+}
+
+/** 쳐 둔 트랩들(§P P-11). 상대 것은 가까울수록 진하지만 끝까지 반투명하고, 누가 걸려 있으면 또렷하다 */
+function trapsOf(m: MatchState, poses: ReadonlyMap<number, BotPose>, cam: { x: number; z: number }): ShownTrap[] {
+  const near = AGENTS.museong.trap!.near;
+  const all = fighters(m);
+  return all.flatMap((o) => (o.p.alive ? o.p.traps : []).map((t) => {
+    const hit = all.find((f) => f.p.alive && f.p.snare?.owner === o.id && f.p.snare?.trap === t.id);
+    // 내가 걸렸으면 줄이 눈앞을 가리지 않게 허리로 온다
+    const at = hit && (hit.id === PLAYER_ID ? { x: prev.x, y: hit.p.y, z: prev.z } : (poses.get(hit.id) ?? hit.p));
+    const far = wireDistance(t, cam.x, cam.z);
+    return {
+      a: t.a, b: t.b, team: o.team, off: t.cool > 0,
+      victim: at ? [at.x, at.y + 0.9, at.z] as Vec3 : null,
+      alpha: hit ? 1 : o.team === 'us' ? 0.9 : Math.max(0, Math.min(0.4, ((near - far) / near) * 0.7)),
+    };
+  }));
 }
 
 function snapBots(): void {
@@ -554,6 +581,7 @@ function resetView(full: boolean): void {
   healFx.clear();
   warpFx.clear();
   shieldFx.clear();
+  trapFx.update(0, 0);
   shakeLeft = 0;
   headHitAge = Infinity;
   deadFor = 0;
@@ -1109,6 +1137,16 @@ function handle(e: MatchEvent): void {
       }
       break;
     }
+    case 'trap': {
+      const mine = e.id === PLAYER_ID;
+      const ours = mine || m?.bots.find((b) => b.id === e.id)?.team === 'us';
+      const me = e.victim === PLAYER_ID;
+      // 우리 팀 트랩에 걸리거나 내 트랩이 부서지면 멀리서도 들린다
+      sound.trap(e.act, me || (mine && e.act !== 'concuss') || (ours && e.act === 'catch') ? null : e.pos);
+      if (me && e.act === 'concuss') sound.tinnitus(AGENTS.museong.trap!.concuss + 0.6);
+      if (e.act === 'break' && e.by === PLAYER_ID) hud.hitMarker(false, false);
+      break;
+    }
     case 'shield': {
       const mine = e.id === PLAYER_ID;
       sound.shield(e.act, mine ? null : e.pos);
@@ -1530,7 +1568,10 @@ function frame(now: number): void {
   headHitAge += simElapsed;
   hud.setSpectate(ally ? `관전 중: ${ally.name} · 눌러서 다른 아군` : null);
   if (ally) deathLabel.classList.add('hidden');
-  view.setPose(cam, fov);
+  // 뇌진탕: 화면이 천천히 기울며 울렁거린다(조준점은 그대로)
+  const dizzy = p.alive ? Math.min(1, p.concuss / 0.6) : 0;
+  if (dizzy > 0) cam.roll = (cam.roll ?? 0) + Math.sin(now / 420) * 0.05 * dizzy;
+  view.setPose(cam, fov + Math.sin(now / 310) * 2.2 * dizzy);
   sound.setListener(cam.x, cam.y, cam.z, cam.yaw);
 
   const events = queued;
@@ -1650,6 +1691,16 @@ function frame(now: number): void {
     anchorAim = anchorDef && worlds && p.alive && p.anchorHeld
       ? anchorSpot(m.phase === 'buy' ? worlds.buy[m.side] : worlds.world, { ...p, yaw: controls.yaw, pitch: clampPitch(controls.pitch) }, anchorDef.reach) : null;
     anchorsView.preview(anchorAim);
+    trapsView.update(trapsOf(m, poses, cam), elapsed);
+    const trapDef = AGENTS[meFighter(m).agent].trap;
+    let wire: Wire | null = null;
+    if (trapDef && worlds && p.alive && p.trapHeld) {
+      wire = trapPlace(worlds.world, m.phase === 'buy' ? worlds.buy[m.side] : worlds.world, { ...p, yaw: controls.yaw, pitch: clampPitch(controls.pitch) }, trapDef);
+    }
+    trapsView.preview(wire);
+    trapFx.hint(!trapDef || !p.alive || !p.trapHeld ? null
+      : !wire ? `가까운 벽을 봐. 맞은편 벽이 ${trapDef.span}m 안에 있어야 해`
+        : wire.a[1] - p.y < (trapDef.low + trapDef.high) / 2 ? '낮은 줄 (점프로 피할 수 있음)' : '높은 줄 (숙여서 피할 수 있음)');
   } else {
     controls.setButtonVisible('bomb', false);
     hud.setWeaponMenu(true, '연습용 무기 선택');
@@ -1659,6 +1710,9 @@ function frame(now: number): void {
     healsView.update([], elapsed);
     anchorsView.update([], elapsed);
     anchorsView.preview(null);
+    trapsView.update([], elapsed);
+    trapsView.preview(null);
+    trapFx.hint(null);
   }
 
   const bombShown = m && (m.bomb.status === 'dropped' || m.bomb.status === 'planted') ? m.bomb.pos : null;
@@ -1676,11 +1730,12 @@ function frame(now: number): void {
   mapWait -= elapsed;
   if (mapWait <= 0.004) {
     mapWait = Math.max(0, mapWait) + 1 / 30;
-    mapOverlay.update({ player: { x: p.x, z: p.z, yaw: controls.yaw, alive: p.alive }, allies, enemies, bomb: bombShown, anchors: m ? anchorsOf(m).filter((x) => x.team === 'us').map((x) => x.pos) : [], range: m ? anchorRange(m, p) : null });
+    mapOverlay.update({ player: { x: p.x, z: p.z, yaw: controls.yaw, alive: p.alive }, allies, enemies, bomb: bombShown, anchors: m ? anchorsOf(m).filter((x) => x.team === 'us').map((x) => x.pos) : [], range: m ? anchorRange(m, p) : null, wires: m ? fighters(m).flatMap((f) => (f.team === 'us' && f.p.alive ? f.p.traps : [])) : [] });
   }
 
   healFx.update(elapsed);
   warpFx.update(elapsed);
+  trapFx.update(p.alive && p.snare ? p.snare.left / AGENTS.museong.trap!.hold : 0, p.alive ? p.concuss : 0);
   shieldFx.update(p.alive ? p.shieldLeft : 0, elapsed);
   if (damageFresh) damageFresh = false;
   else damageFlash = Math.max(0, damageFlash - (elapsed * DAMAGE_FX.maxOpacity) / DAMAGE_FX.fadeTime);

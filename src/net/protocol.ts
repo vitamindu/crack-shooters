@@ -2,6 +2,7 @@
  * 클라이언트 ↔ 서버 메시지(WebSocket, JSON). docs/00-spec.md §J-2, §J-3.
  * 계정·친구·로비와 경기 입력·스냅샷을 한 연결로 주고받는다. 서버와 클라이언트가 같이 쓴다(DOM 없음).
  */
+import type { Snare, Trap } from '../game/trap';
 import type { AgentId } from '../data/agents';
 import type { BombState, KillEntry, MatchEvent, MatchMode, Phase, RoundReason } from '../game/match';
 import type { PlayerState } from '../game/player';
@@ -16,7 +17,7 @@ import type { MatchInput } from '../game/match';
 import type { FighterStats } from '../game/stats';
 import { SHOP_ITEMS, type ShopItem } from '../data/economy';
 
-export const PROTOCOL_VERSION = 19;
+export const PROTOCOL_VERSION = 20;
 
 /**
  * 프로필 사진(§J-7): 가운데를 정사각형으로 잘라 size px JPEG data URL로 보낸다.
@@ -273,6 +274,10 @@ export interface SnapFighter {
   anchor?: Vec3;
   /** 보호막을 두르고 있다(§P P-9) */
   shield?: true;
+  /** 쳐 둔 트랩(§P P-11). 상대 것은 가까이 있을 때만 온다 */
+  traps?: Trap[];
+  /** 트랩에 묶여 있다 */
+  snare?: Snare;
 }
 
 export interface SnapGame {

@@ -1,4 +1,5 @@
 /** 무기 상태와 발사·재장전·교체·스코프. 판정(광선)은 practice/경기 쪽에서 한다. */
+import { AGENTS } from '../data/agents';
 import { GAIT_SPREAD, MOVE_SPEED, SHOOTING, WEAPONS, recoilOffset, type SpreadGait, type WeaponDef, type WeaponId, type WeaponSlot } from '../data/weapons';
 import { THROW, THROWABLE_COUNT, type ThrowableId } from '../data/throwables';
 import type { PlayerState } from './player';
@@ -250,7 +251,8 @@ export function stepWeapons(l: Loadout, p: PlayerState, input: CombatInput, dt: 
   const w = currentWeapon(l);
   const def = WEAPONS[w.id];
   // 쿨다운은 음수로 남겨 다음 발로 넘긴다(60Hz에서도 분당 발수가 정확하도록)
-  w.cooldown -= dt;
+  // 뇌진탕(§P P-11)이면 다음 발이 그만큼 늦다
+  w.cooldown -= dt * (p.concuss > 0 ? AGENTS.museong.trap!.fire : 1);
   w.sinceShot += dt;
 
   // 반동 회복: 연사 간격보다 오래 안 쏘면 줄어든다
@@ -314,6 +316,8 @@ export function stepWeapons(l: Loadout, p: PlayerState, input: CombatInput, dt: 
             yaw: p.yaw + w.kickYaw, pitch: p.pitch + w.kickPitch,
             spread, shotNumber: Math.round(w.shotIndex),
           });
+          // 저격총은 한 발 쏘면 줌이 풀린다(이번 탄은 줌한 정확도로 나갔다)
+          if (def.scopeStyle === 'sniper') l.scopeLevel = 0;
           w.mag -= 1;
           w.cooldown = Math.max(w.cooldown, -dt) + 60 / def.rpm;
           w.triggerReleased = false;

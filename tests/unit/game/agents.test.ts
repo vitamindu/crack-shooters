@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { AGENTS } from '../../../src/data/agents';
 import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
 import { NO_ITEM_INPUT, createMatch, matchWorlds, startRound, stepMatch, type MatchEvent, type MatchInput } from '../../../src/game/match';
-import { createPlayer, damagePlayer, emptyInput, eyeHeight, regenPlayer, skillKill, type PlayerState } from '../../../src/game/player';
-import { emptyCombatInput } from '../../../src/game/weapons';
+import { createPlayer, damagePlayer, emptyInput, eyeHeight, regenPlayer, skillKill, stepPlayer, type PlayerState } from '../../../src/game/player';
+import { createLoadout, emptyCombatInput, stepWeapons } from '../../../src/game/weapons';
 import { anchorShotDamage, anchorSpot, hurtAnchor } from '../../../src/game/anchor';
 import { isFree } from '../../../src/game/collision';
 import { firstBlock } from '../../../src/game/ray';
 import { flameSpots, inFire } from '../../../src/game/skills';
 import { launch, previewPath } from '../../../src/game/throwables';
+import type { Vec3 } from '../../../src/game/map';
+import { touchesWire, trapSpot, useTrap } from '../../../src/game/trap';
 import { DT } from './helpers';
 
 const REGEN = AGENTS.h.regen;
@@ -543,5 +545,155 @@ describe('MR. PIG·DR. WOO: 라운드마다 한 번 쓰는 능력', () => {
       for (let i = 0; i < 60; i++) stepMatch(map, worlds, st, { ...emptyInput(), ...emptyCombatInput(), bombHeld: false, ...NO_ITEM_INPUT }, DT);
       expect(Math.hypot(foe.p.x - at[0], foe.p.z - at[2])).toBeGreaterThan(1.7);
     });
+  });
+});
+
+describe('MUSEONG: 와이어 트랩 (§P P-11)', () => {
+  const def = AGENTS.museong.trap!;
+  /** 폭 6m(x -3~3) 복도 */
+  const box = (min: Vec3, max: Vec3) => ({ min, max, mat: 'concrete' as const });
+  const hall = { boxes: [box([-10, -1, -20], [10, 0, 20]), box([-4, 0, -20], [-3, 4, 20]), box([3, 0, -20], [4, 4, 20])], ladders: [] };
+  const man = (x: number, z: number, yaw = 0, pitch = 0) => ({ ...createPlayer({ pos: [x, 0, z], yaw }), pitch });
+
+  it('보는 벽에서 맞은편 벽까지 치고, 조준한 높이에 따라 낮은 줄과 높은 줄이 된다', () => {
+    const low = trapSpot(hall, man(1, 0, -Math.PI / 2, -0.45), def)!;
+    expect(low.a[0]).toBeCloseTo(2.96);
+    expect(low.b[0]).toBeCloseTo(-2.96);
+    expect(low.a[1]).toBeCloseTo(def.low);
+    expect(trapSpot(hall, man(1, 0, -Math.PI / 2, 0), def)!.a[1]).toBeCloseTo(def.high);
+    // 바닥을 보거나, 벽이 멀거나, 맞은편이 너무 멀면 못 친다
+    expect(trapSpot(hall, man(1, 0, -Math.PI / 2, -1.5), def)).toBeNull();
+    expect(trapSpot(hall, man(-2.5, 0, -Math.PI / 2, 0), def)).toBeNull();
+    expect(trapSpot(hall, man(1, 0, -Math.PI / 2, 0), { ...def, span: 5 })).toBeNull();
+  });
+
+  it('낮은 줄은 점프로, 높은 줄은 숙여서 피한다', () => {
+    const wire = (y: number) => ({ a: [-3, y, 0] as Vec3, b: [3, y, 0] as Vec3 });
+    const p = man(0, 0.1);
+    expect([touchesWire(wire(def.low), p), touchesWire(wire(def.high), p)]).toEqual([true, true]);
+    p.crouched = true;
+    expect([touchesWire(wire(def.low), p), touchesWire(wire(def.high), p)]).toEqual([true, false]);
+    expect(touchesWire(wire(def.low), { ...man(0, 0.1), y: 0.8 })).toBe(false);
+    expect(touchesWire(wire(def.low), man(0, 0.6))).toBe(false);
+    // 실제 점프가 낮은 줄보다 높이 뜬다
+    const j = man(0, 3);
+    let top = 0;
+    for (let i = 0; i < 60; i++) {
+      stepPlayer(hall, j, { ...emptyInput(), jump: i === 0 }, DT);
+      top = Math.max(top, j.y);
+    }
+    expect(top).toBeGreaterThan(def.low + 0.3);
+  });
+
+  /** 상대 봇 하나와 트랩을 친 나. 봇은 줄 위에 서 있다 */
+  function caught() {
+    const st = createMatch(TWINROOF_MAP, 'tdm', 'attack', 5, { teamSize: 1, difficulty: 'normal', ai: false, agents: { 0: 'museong' } });
+    const worlds = matchWorlds(TWINROOF_MAP);
+    const foe = st.bots.find((b) => b.team === 'them')!;
+    const p = foe.p;
+    p.invulnerable = 0;
+    st.player.traps = [{ id: 0, a: [p.x - 2, p.y + def.low, p.z], b: [p.x + 2, p.y + def.low, p.z], cool: 0 }];
+    const go = (n = 1) => Array.from({ length: n }, () => stepMatch(TWINROOF_MAP, worlds, st, { ...emptyInput(), ...emptyCombatInput(), ...NO_ITEM_INPUT, bombHeld: false }, DT)).flat().filter((e) => e.type === 'trap');
+    return { st, p, foe, go };
+  }
+
+  it('걸리면 묶이고, 1.5초 안에 못 풀면 뇌진탕 3초. 작동 5초 뒤에 다시 켜진다', () => {
+    const { st, p, foe, go } = caught();
+    expect(go()).toMatchObject([{ act: 'catch', id: 0, victim: foe.id }]);
+    expect(p.snare).not.toBeNull();
+    expect(go(85)).toEqual([]);
+    expect(go(8)).toMatchObject([{ act: 'concuss', victim: foe.id }]);
+    expect(p.snare).toBeNull();
+    expect(p.concuss).toBeGreaterThan(2.8);
+    // 뇌진탕이 끝나도 트랩이 다시 켜지기 전에는 안 걸린다
+    expect(go(185)).toEqual([]);
+    expect(p.concuss).toBe(0);
+    expect(st.player.traps[0]!.cool).toBeGreaterThan(0);
+    expect(go(40)).toMatchObject([{ act: 'catch' }]);
+  });
+
+  it('트랩이 부서지거나 주인이 죽으면 풀려나고, 무적이면 안 걸린다', () => {
+    const a = caught();
+    a.go();
+    a.st.player.traps = [];
+    a.go();
+    expect([a.p.snare, a.p.concuss]).toEqual([null, 0]);
+    const b = caught();
+    b.go();
+    b.st.player.alive = false;
+    b.go(2);
+    expect([b.p.snare, b.p.concuss, b.st.player.traps.length]).toEqual([null, 0, 0]);
+    const c = caught();
+    c.p.invulnerable = 9;
+    expect(c.go(5)).toEqual([]);
+  });
+
+  it('상대가 한쪽 장치만 쏴도 부서진다. 주인이 쏘면 멀쩡하다', () => {
+    for (const mine of [false, true]) {
+      const { st, foe, go } = caught();
+      const me = st.player;
+      me.invulnerable = 0;
+      const [tx, ty, tz] = [me.x - Math.sin(me.yaw) * 2, me.y + 1.62, me.z - Math.cos(me.yaw) * 2];
+      const trap = { id: 0, a: [tx, ty, tz] as Vec3, b: [tx, ty + 3, tz] as Vec3, cool: 9 };
+      (mine ? me : foe.p).traps = [trap];
+      if (!mine) me.traps = [];
+      const worlds = matchWorlds(TWINROOF_MAP);
+      const inp = { ...emptyInput(), ...emptyCombatInput(), ...NO_ITEM_INPUT, bombHeld: false, yaw: me.yaw };
+      go(30);
+      const ev = stepMatch(TWINROOF_MAP, worlds, st, { ...inp, fire: true }, DT);
+      expect(ev.some((e) => e.type === 'shot')).toBe(true);
+      expect(ev.filter((e) => e.type === 'trap')).toHaveLength(mine ? 0 : 1);
+      expect((mine ? me : foe.p).traps).toHaveLength(mine ? 1 : 0);
+    }
+  });
+
+  it('묶이면 1m 밖으로 못 나가고 점프 높이가 0.3배, 뇌진탕이면 이동 0.3배', () => {
+    const p = man(0, 0);
+    p.snare = { a: [-3, 0.5, 0], b: [3, 0.5, 0], x: 0, z: 0, left: 99, owner: 1, trap: 0 };
+    let top = 0;
+    for (let i = 0; i < 90; i++) {
+      stepPlayer(hall, p, { ...emptyInput(), moveY: 1, jump: i === 30 }, DT);
+      top = Math.max(top, p.y);
+    }
+    expect(Math.hypot(p.x, p.z)).toBeCloseTo(def.leash, 2);
+    expect(top).toBeCloseTo(0.3, 1);
+    const q = man(0, 10);
+    q.concuss = 3;
+    for (let i = 0; i < 30; i++) stepPlayer(hall, q, { ...emptyInput(), moveY: 1 }, DT);
+    expect(Math.hypot(q.vx, q.vz)).toBeCloseTo(5.5 * 0.3, 2);
+  });
+
+  it('뇌진탕이면 연사가 0.2배', () => {
+    const shots = (concuss: number): number => {
+      const l = createLoadout('viper', 'spark', false);
+      const p = man(0, 0);
+      p.concuss = concuss;
+      let n = 0;
+      for (let i = 0; i < 120; i++) n += stepWeapons(l, p, { ...emptyCombatInput(), fire: true }, DT).filter((a) => a.type === 'fire').length;
+      return n;
+    };
+    const ratio = shots(9) / shots(0);
+    expect(ratio).toBeGreaterThan(0.15);
+    expect(ratio).toBeLessThan(0.26);
+  });
+
+  it('버튼 두 번으로 치고, 두 개를 다 쓰면 더 못 든다. 킬로 돌아오지 않는다', () => {
+    const p = man(1, 0, -Math.PI / 2, 0);
+    const l = createLoadout('viper', 'spark', false);
+    const press = (skill: boolean, recall = false) => useTrap(hall, hall, p, l, def, { ...emptyInput(), ...emptyCombatInput(), bombHeld: false, yaw: p.yaw, pitch: p.pitch, skill, recall }, DT);
+    expect(press(true)).toBeNull();
+    expect(p.trapHeld).toBe(true);
+    press(false, true);
+    expect([p.trapHeld, p.trapsLeft]).toEqual([false, 2]);
+    press(true);
+    expect(press(true)).not.toBeNull();
+    press(true);
+    expect(press(true)).not.toBeNull();
+    expect(p.traps.map((t) => t.id)).toEqual([1, 0]);
+    press(true);
+    expect([p.trapHeld, p.trapsLeft]).toEqual([false, 0]);
+    skillKill(p, AGENTS.museong);
+    skillKill(p, AGENTS.museong);
+    expect(p.trapsLeft).toBe(0);
   });
 });

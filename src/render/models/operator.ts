@@ -17,6 +17,7 @@ import type { EnemyOutline } from '../../data/settings';
 import { headGangdu } from './head-gangdu';
 import { headLee } from './head-lee';
 import { headPig } from './head-pig';
+import { headMuseong } from './head-museong';
 import { headWoo } from './head-woo';
 import { headH } from './head-h';
 
@@ -439,7 +440,7 @@ function buildShin(t: THREE.Group, p: Palette): void {
 }
 
 /** 요원 얼굴. 없으면 헬멧 쓴 대원 */
-const HEADS: Partial<Record<AgentId, typeof headH>> = { h: headH, gangdu: headGangdu, lee: headLee, pig: headPig, woo: headWoo };
+const HEADS: Partial<Record<AgentId, typeof headH>> = { h: headH, gangdu: headGangdu, lee: headLee, pig: headPig, woo: headWoo, museong: headMuseong };
 
 /** 캐릭터 전체 도형(관절 기준 좌표 + 관절 번호). 겉모습마다 한 번만 만들어 모두 같이 쓴다. 머리만 다르다 */
 const bodyGeos = new Map<AgentId, THREE.BufferGeometry>();
@@ -618,6 +619,42 @@ export function setOutline(rig: OperatorRig, color: OutlineColor | null): void {
 // ── 아군 실루엣(1.0.0): 벽·연막에 가려진 부분만 파랗게 ──────────
 
 const ALLY_BLUE = 0x3f9bff;
+
+/**
+ * 트랩에 걸린 상대의 열화상(§P P-11): 벽 너머로도 몸 전체가 뜨겁게 보인다. 발은 보랏빛, 몸통은 주황, 머리는 노랑.
+ * 처음 부를 때(적을 만들 때) 만들어 둔다: 교전 중에 셰이더를 만들지 않게
+ */
+export function setThermal(rig: OperatorRig, on: boolean): void {
+  let h = rig.root.userData.thermal as THREE.Mesh | undefined;
+  if (!h) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffffff, transparent: true, opacity: 0.92, depthWrite: false, depthFunc: THREE.AlwaysDepth, fog: false, toneMapped: false,
+      stencilWrite: true, stencilRef: 3, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+    });
+    poseByJoint(mat, rig.pose);
+    const pose = mat.onBeforeCompile;
+    mat.onBeforeCompile = (sh, r) => {
+      pose.call(mat, sh, r);
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vHeat;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvHeat = clamp(transformed.y / 1.7, 0.0, 1.0);');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vHeat;')
+        .replace('#include <opaque_fragment>', `
+          vec3 heat = mix(vec3(0.42, 0.06, 0.62), vec3(1.0, 0.25, 0.08), smoothstep(0.05, 0.5, vHeat));
+          heat = mix(heat, vec3(1.0, 0.86, 0.25), smoothstep(0.55, 0.95, vHeat));
+          outgoingLight = heat;
+          #include <opaque_fragment>`);
+    };
+    mat.customProgramCacheKey = () => 'op-thermal';
+    h = posedMesh(rig, bodyGeometry(rig.agent), mat, rig.pose);
+    h.userData.outline = 'silhouette';
+    h.renderOrder = 7;
+    rig.root.add(h);
+    rig.root.userData.thermal = h;
+  }
+  h.visible = on;
+}
 
 type SilhouetteMode = 'off' | 'wall' | 'smoke';
 

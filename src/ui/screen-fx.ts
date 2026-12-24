@@ -114,6 +114,36 @@ export class ShieldFx {
   }
 }
 
+/** 트랩(§P P-11): 묶이면 남은 시간과 할 일을 알리고, 뇌진탕이면 게임 화면(버튼은 빼고)이 회색이 된다 */
+export class TrapFx {
+  private readonly root: HTMLDivElement;
+  private readonly bar: HTMLDivElement;
+  private readonly tip: HTMLDivElement;
+  private tipText: string | null = null;
+
+  constructor(hud: HTMLElement, private readonly canvas: HTMLElement) {
+    this.root = div(hud, 'snare-fx hidden');
+    div(this.root, 'snare-text').textContent = '트랩에 걸렸다! 벽의 장치를 부숴';
+    this.bar = div(div(this.root, 'snare-bar'), 'snare-fill');
+    this.tip = div(hud, 'trap-tip hidden');
+  }
+
+  /** 트랩을 들고 있을 때의 안내(null이면 숨긴다) */
+  hint(text: string | null): void {
+    if (text === this.tipText) return;
+    this.tipText = text;
+    this.tip.classList.toggle('hidden', text === null);
+    if (text !== null) this.tip.textContent = text;
+  }
+
+  /** snare: 뇌진탕까지 남은 비율(묶이지 않았으면 0), concuss: 뇌진탕 남은 시간(초) */
+  update(snare: number, concuss: number): void {
+    this.root.classList.toggle('hidden', snare <= 0);
+    if (snare > 0) this.bar.style.transform = `scaleX(${snare.toFixed(3)})`;
+    this.canvas.classList.toggle('concussed', concuss > 0);
+  }
+}
+
 /** 화면에서 광원이 있는 자리(0~1). 화면 밖이나 등 뒤면 그 방향 가장자리 */
 export function flashOrigin(ndcX: number, ndcY: number, behind: boolean): { x: number; y: number } {
   // 등 뒤의 점은 투영하면 좌우·위아래가 뒤집힌다

@@ -1,6 +1,6 @@
 /** 캐릭터(§P). 체력·속도·히트박스는 모두 같고, 작은 능력 하나와 겉모습만 다르다 */
 /** soldier는 봇과 연습장의 헬멧 쓴 모습. 고를 수는 없다 */
-export type AgentId = 'soldier' | 'h' | 'gangdu' | 'lee' | 'pig' | 'woo';
+export type AgentId = 'soldier' | 'h' | 'gangdu' | 'lee' | 'pig' | 'woo' | 'museong';
 
 /** 체력 자동 재생: 마지막 피해 뒤 delay초가 지나면 interval초마다 1씩. 방어구는 회복하지 않는다 */
 export interface Regen {
@@ -54,6 +54,31 @@ export interface MolotovSkill {
   settle: number;
 }
 
+/**
+ * 와이어 트랩: 목숨마다 count개. reach(m) 안의 벽에서 맞은편 벽까지 span(m)을 넘지 않게 친다. 킬로 돌아오지 않는다.
+ * 상대가 닿으면 hold초 동안 leash(m) 안에 묶이고 점프 높이가 jump배가 된다. 그 안에 장치를 못 부수면 concuss초 동안 뇌진탕(이동 move배, 연사 fire배).
+ */
+export interface TrapSkill {
+  count: number;
+  reach: number;
+  span: number;
+  /** 줄 높이(바닥에서 m): 낮은 줄은 점프로 넘고, 높은 줄은 숙여서 지난다 */
+  low: number;
+  high: number;
+  hold: number;
+  leash: number;
+  jump: number;
+  concuss: number;
+  move: number;
+  fire: number;
+  /** 작동한 뒤 다시 켜지기까지(초) */
+  rearm: number;
+  /** 상대에게는 이 거리(m) 안에서만 흐리게 보인다 */
+  near: number;
+  /** 치거나 도로 넣은 뒤 총을 못 쏘는 시간(초) */
+  settle: number;
+}
+
 export interface AgentDef {
   id: AgentId;
   name: string;
@@ -64,6 +89,7 @@ export interface AgentDef {
   anchor: AnchorSkill | null;
   shield?: ShieldSkill;
   molotov?: MolotovSkill;
+  trap?: TrapSkill;
 }
 
 export const AGENTS: Readonly<Record<AgentId, AgentDef>> = {
@@ -101,10 +127,16 @@ export const AGENTS: Readonly<Record<AgentId, AgentDef>> = {
     regen: null, dash: null, anchor: null,
     molotov: { kills: 2, radius: 1.8, duration: 5, tick: 0.25, damage: 5, heal: 3, slow: 0.6, settle: 0.3 },
   },
+  museong: {
+    id: 'museong', name: 'MUSEONG',
+    skill: '벽과 벽 사이에 와이어 트랩을 친다(2개). 걸린 상대는 줄에 묶여 벽 너머로도 보이고, 1.5초 안에 벽의 장치를 못 부수면 뇌진탕에 걸린다. 낮은 줄은 점프로, 높은 줄은 숙여서 피할 수 있다',
+    regen: null, dash: null, anchor: null,
+    trap: { count: 2, reach: 4, span: 10, low: 0.5, high: 1.45, hold: 1.5, leash: 1, jump: 0.3, concuss: 3, move: 0.3, fire: 0.2, rearm: 5, near: 4, settle: 0.3 },
+  },
 };
 
 /** 요원 선택 창에 나오는 순서. 처음에는 맨 앞이 골라져 있다 */
-export const AGENT_ORDER: readonly AgentId[] = ['h', 'gangdu', 'lee', 'pig', 'woo'];
+export const AGENT_ORDER: readonly AgentId[] = ['h', 'gangdu', 'lee', 'pig', 'woo', 'museong'];
 
 export function isAgentId(v: unknown): v is AgentId {
   return typeof v === 'string' && (AGENT_ORDER as readonly string[]).includes(v);

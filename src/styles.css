@@ -2198,3 +2198,14 @@ html, body {
 @keyframes warp-rays { 0% { opacity: 1; transform: scale(0.55); } 100% { opacity: 0; transform: scale(1.7); } }
 @keyframes warp-ring { 0% { opacity: 1; transform: scale(0.1); } 100% { opacity: 0; transform: scale(2.6); } }
 @keyframes warp-flash { 0% { opacity: 0.85; } 100% { opacity: 0; } }
+
+/* 와이어 트랩(§P P-11) */
+#game.concussed { filter: grayscale(1) contrast(0.92); }
+.snare-fx { position: absolute; left: 390px; top: 250px; width: 500px; text-align: center; pointer-events: none; }
+.snare-fx.hidden { display: none; }
+.trap-tip { position: absolute; left: 340px; top: 300px; width: 600px; text-align: center; pointer-events: none; font-family: 'Noto Sans KR', sans-serif; font-size: 18px; font-weight: 700; color: #cfeaff; text-shadow: 0 1px 5px rgb(0 0 0 / 90%); }
+.trap-tip.hidden { display: none; }
+.snare-text { font-family: 'Noto Sans KR', sans-serif; font-size: 22px; font-weight: 900; color: #ffcf5a; text-shadow: 0 2px 6px rgb(0 0 0 / 85%); }
+.snare-bar { width: 260px; height: 8px; margin: 10px auto 0; background: rgb(0 0 0 / 55%); }
+.snare-fill { height: 100%; background: #ffb020; transform-origin: left; }
+.touch-btn.btn-skill[data-count]:not([data-count=""])::before { content: attr(data-count); position: absolute; right: 4px; bottom: 2px; min-width: 22px; height: 22px; border-radius: 11px; background: #ffe7a8; color: #2a1c00; font-size: 15px; font-weight: 900; line-height: 22px; text-align: center; }

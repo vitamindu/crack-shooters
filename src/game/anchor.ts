@@ -79,6 +79,8 @@ export function freeHands(l: Loadout): void {
 export function useAnchor(world: World, p: PlayerState, l: Loadout, def: AnchorSkill | null, inp: CombatInput & PlayerInput & { bombHeld: boolean }, dt: number): { act: AnchorAct; from: Vec3; pos: Vec3 } | null {
   if (!def || !p.alive) return null;
   const from: Vec3 = [p.x, p.y, p.z];
+  // 상대 트랩에 묶여 있으면 순간이동할 수 없다
+  if (p.snare) p.anchorSnap = 0;
 
   if (p.anchorSnap > 0) {
     p.anchorSnap -= dt;
@@ -127,7 +129,7 @@ export function useAnchor(world: World, p: PlayerState, l: Loadout, def: AnchorS
     p.anchorHeld = true;
     freeHands(l);
     l.equipLeft = Math.max(l.equipLeft, 2 * dt);
-  } else if (anchorDistance(p) <= def.range) {
+  } else if (!p.snare && anchorDistance(p) <= def.range) {
     p.anchorSnap = def.snap;
     freeHands(l);
     l.equipLeft = Math.max(l.equipLeft, def.snap + def.settle);
@@ -145,16 +147,20 @@ export function hurtAnchor(p: PlayerState, def: AnchorSkill, damage: number): bo
   return true;
 }
 
-function box(a: Anchor): Aabb {
+export function anchorBox(a: Anchor): Aabb {
   const [x, y, z] = a.pos;
   const h = ANCHOR_SHAPE.half;
   return { min: [x - h, y, z - h], max: [x + h, y + ANCHOR_SHAPE.height, z + h] };
 }
 
-/** 총알들이 앵커에 준 피해. 총알 길(끝점)은 이미 정해진 것을 쓰고, 벽이나 사람을 지난 총알은 줄인다 */
+/** 총알들이 앵커에 준 피해 */
 export function anchorShotDamage(a: Anchor, weapon: WeaponId, origin: Vec3, pellets: readonly Pellet[]): number {
+  return boxShotDamage(anchorBox(a), weapon, origin, pellets);
+}
+
+/** 총알들이 설치물(앵커·트랩 장치)의 상자에 준 피해. 총알 길(끝점)은 이미 정해진 것을 쓰고, 벽이나 사람을 지난 총알은 줄인다 */
+export function boxShotDamage(b: Aabb, weapon: WeaponId, origin: Vec3, pellets: readonly Pellet[]): number {
   const def = WEAPONS[weapon];
-  const b = box(a);
   const [ox, oy, oz] = origin;
   const dist = (p: Vec3): number => Math.hypot(p[0] - ox, p[1] - oy, p[2] - oz);
   let sum = 0;
@@ -171,10 +177,10 @@ export function anchorShotDamage(a: Anchor, weapon: WeaponId, origin: Vec3, pell
   return Math.round(sum);
 }
 
-/** 칼이 앵커에 닿으면 그 피해, 아니면 0 */
-export function anchorMeleeDamage(world: World, a: Anchor, weapon: WeaponId, origin: Vec3, dir: Vec3): number {
+/** 칼이 설치물에 닿으면 그 피해, 아니면 0 */
+export function boxMeleeDamage(world: World, b: Aabb, weapon: WeaponId, origin: Vec3, dir: Vec3): number {
   const def = WEAPONS[weapon];
-  const hit = rayAabb(...origin, ...dir, box(a), def.range);
+  const hit = rayAabb(...origin, ...dir, b, def.range);
   if (!hit || firstBlock(world.boxes, ...origin, ...dir, hit.tIn, false) < hit.tIn) return 0;
   return damageAt(def, hit.tIn, 'body');
 }

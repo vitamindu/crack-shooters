@@ -388,6 +388,36 @@ export class SoundEngine {
     }
   }
 
+  /** 트랩: 침(찰칵 + 팽팽해지는 줄), 걸림(줄 튕김 + 경보), 부서짐, 뇌진탕(쿵) */
+  trap(kind: 'place' | 'catch' | 'break' | 'concuss', pos: Pos | null): void {
+    if (!this.ready) return;
+    const o = this.out(pos, 0.7, 5);
+    if (!o) return;
+    const t = this.ctx!.currentTime;
+    if (kind === 'place') {
+      this.noiseBurst(o, t, 0.04, 0.6, 'bandpass', 2600, 1.5);
+      this.tone(o, t + 0.05, 0.25, 0.18, 260, 640, 'triangle');
+    } else if (kind === 'catch') {
+      this.tone(o, t, 0.3, 0.4, 520, 170, 'sawtooth');
+      this.noiseBurst(o, t, 0.06, 0.8, 'highpass', 2400);
+      for (const i of [0, 1, 2]) this.tone(o, t + 0.12 + i * 0.13, 0.08, 0.26, 1250, 1250, 'square');
+    } else if (kind === 'break') {
+      this.tone(o, t, 0.3, 0.3, 1100, 140, 'square');
+      this.noiseBurst(o, t, 0.35, 0.6, 'highpass', 2600);
+    } else {
+      this.tone(o, t, 0.5, 0.7, 110, 38, 'sine');
+      this.noiseBurst(o, t, 0.3, 0.7, 'lowpass', 900);
+    }
+  }
+
+  /** 뇌진탕의 이명: 높은 삐 소리가 sec초에 걸쳐 잦아든다 */
+  tinnitus(sec: number): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    this.tone(this.master!, t, sec, 0.16, 4100, 4060, 'sine');
+    this.tone(this.master!, t, sec * 0.8, 0.07, 5870, 5850, 'sine');
+  }
+
   /** 보호막: 켜기(차오르는 울림), 막음(유리처럼 깨짐) */
   shield(act: 'on' | 'block', pos: Pos | null): void {
     if (!this.ready) return;

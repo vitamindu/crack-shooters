@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { HITBOX } from '../data/hitbox';
 import type { Bot } from '../game/bots';
 import type { Cover } from './ally-cover';
-import { buildOperator, disposeOperator, setHitFlash, setOutline, setSilhouette, type OperatorRig, type OutlineColor, type RigMaterial } from './models/operator';
+import { buildOperator, disposeOperator, setHitFlash, setOutline, setSilhouette, setThermal, type OperatorRig, type OutlineColor, type RigMaterial } from './models/operator';
 
 const ALLY_TEXT = '#8fbaff';
 const FALL_TIME = 0.3;
@@ -118,8 +118,10 @@ export class BotsView {
     const team = bot.team;
     const rig = buildOperator(team, bot.agent);
     const { root, body, upper, headGroup, arms, legL, legR, mats } = rig;
-    if (team === 'them') setOutline(rig, this.outline);
-    else setSilhouette(rig, 'off');
+    if (team === 'them') {
+      setOutline(rig, this.outline);
+      setThermal(rig, false);
+    } else setSilhouette(rig, 'off');
     const tag = team === 'us' ? nameTag(bot.name) : null;
     if (tag) {
       tag.position.set(0, 2.08, 0);
@@ -249,6 +251,8 @@ export class BotsView {
         e.tag.position.y = 2.08 - cp.drop;
         setSilhouette(e.rig, p.alive ? coverOf(bot) : 'off');
       }
+      // 우리 팀 트랩에 걸린 상대
+      if (e.team === 'them') setThermal(e.rig, p.alive && p.snare !== null);
       e.flash = Math.max(0, e.flash - dt);
       setHitFlash(e.mats, e.flash > 0);
     }
