@@ -193,6 +193,9 @@ export interface ViewModelPose {
   /** LEE(§P P-8): 앵커를 든 중 / 튕겨 이동하기까지 남은 시간(초) */
   anchorHeld?: boolean;
   anchorSnap?: number;
+  /** DR. WOO(§P P-10): 화염병을 든 중 / 이미 던졌는가 */
+  molotovHeld?: boolean;
+  molotovThrown?: boolean;
   /** 폭탄 설치 진행률(0..1). 설치 중이 아니면 null */
   plantingProgress?: number | null;
   /** 재장전 진행(0..1, 한 발씩 넣는 총은 한 발마다 0→1) */
@@ -401,7 +404,7 @@ export class ViewModel {
     const skin: SkinId = pose.skin ?? 'default';
     const key = `${pose.weapon}:${skin}`;
     // 앵커를 들거나 튕기는 동안은 총을 아래로 내려 둔다(꺼내는 동작 대신)
-    const handsOff = pose.visible && ((pose.anchorHeld ?? false) || (pose.anchorSnap ?? 0) > 0 || this.anchorHands.busy);
+    const handsOff = pose.visible && ((pose.anchorHeld ?? false) || (pose.molotovHeld ?? false) || (pose.anchorSnap ?? 0) > 0 || this.anchorHands.busy);
     if (handsOff) this.lowered = 0.3;
     else this.lowered = Math.max(0, this.lowered - dt);
     const sameGun = this.currentWeapon === pose.weapon;
@@ -494,6 +497,7 @@ export class ViewModel {
     }
 
     this.anchorHands.update(pose.visible && (pose.anchorHeld ?? false), pose.visible ? (pose.anchorSnap ?? 0) : 0, Math.sin(this.bobPhase) * 0.01 * bob, dt);
+    this.anchorHands.updateBottle(pose.visible && (pose.molotovHeld ?? false), pose.visible && (pose.molotovThrown ?? false), Math.sin(this.bobPhase) * 0.01 * bob, dt);
 
     this.flashLeft -= dt;
     this.flash.visible = this.flashLeft > 0 && h.visible;
@@ -745,7 +749,7 @@ function swingPose(u: number, side: number): { x: number; y: number; z: number; 
 }
 
 export interface ViewModelSource {
-  p: Pick<PlayerState, 'alive' | 'vx' | 'vz' | 'grounded'> & Partial<Pick<PlayerState, 'anchorHeld' | 'anchorSnap'>>;
+  p: Pick<PlayerState, 'alive' | 'vx' | 'vz' | 'grounded'> & Partial<Pick<PlayerState, 'anchorHeld' | 'anchorSnap' | 'molotovHeld' | 'skillUsed'>>;
   loadout: Loadout;
   plantingProgress: number | null;
 }
@@ -780,6 +784,8 @@ export function resolveViewModelPose(
     visible: src !== null,
     anchorHeld: isSelf && (self.p.anchorHeld ?? false),
     anchorSnap: isSelf ? (self.p.anchorSnap ?? 0) : 0,
+    molotovHeld: isSelf && (self.p.molotovHeld ?? false),
+    molotovThrown: isSelf && (self.p.skillUsed ?? false),
     plantingProgress: src ? src.plantingProgress : null,
     reloadProgress: w.reloading && def.reloadTime > 0 ? Math.min(1, Math.max(0, 1 - w.reloadLeft / def.reloadTime)) : 0,
     reloadEmpty: w.mag === 0,

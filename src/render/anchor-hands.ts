@@ -1,12 +1,13 @@
 /**
- * LEE의 1인칭 손(§P P-8): 앵커를 든 오른손, 순간이동할 때 튕기는 오른손. 카메라에 붙는다.
+ * 능력을 쓰는 1인칭 오른손(§P): LEE의 앵커 들기와 튕기기, DR. WOO의 화염병 들기와 던지기. 카메라에 붙는다.
  * 튕기는 동작: 올리기 → 엄지와 가운뎃손가락을 대고 있다가 snap초에 튕김 → 내리기
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AGENTS } from '../data/agents';
 import { buildHeldAnchor } from './anchors-view';
-import { anchorHoldHand, snapHand } from './models/arms';
+import { anchorHoldHand, bottleHand, snapHand } from './models/arms';
+import { buildThrowableMesh } from './models/weapons';
 
 const SNAP_AT = AGENTS.lee.anchor!.snap;
 /** 튕긴 뒤 손이 머무는 시간과 내려가는 시간(초) */
@@ -14,6 +15,10 @@ const STAY = 0.14;
 const DROP = 0.2;
 const HOLD_POS = new THREE.Vector3(0.17, -0.2, -0.5);
 const SNAP_POS = new THREE.Vector3(0.115, -0.085, -0.42);
+
+const BOTTLE_POS = new THREE.Vector3(0.16, -0.12, -0.46);
+/** 던지는 동작(초): 앞으로 뻗었다 내려간다 */
+const THROW_TIME = 0.32;
 
 const smooth = (t: number): number => {
   const k = Math.min(1, Math.max(0, t));
@@ -27,6 +32,12 @@ export class AnchorHands {
   private readonly anchor = buildHeldAnchor();
   private readonly spark: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly setSnapped: (on: boolean) => void;
+  private readonly bottle = new THREE.Group();
+  private readonly flask = buildThrowableMesh('molotov', 0);
+  private bottleUp = 0;
+  private hadBottle = false;
+  /** 던진 뒤 지난 시간(음수면 쉬는 중) */
+  private throwT = -1;
   private raise = 0;
   /** 튕기기를 시작한 뒤 지난 시간(음수면 쉬는 중) */
   private snapT = -1;
@@ -38,6 +49,8 @@ export class AnchorHands {
     this.anchor.position.set(0, 0.012, 0);
     this.hold.add(this.anchor);
     anchorHoldHand(this.hold);
+    this.bottle.add(this.flask);
+    bottleHand(this.bottle);
     this.setSnapped = snapHand(this.snap).setSnapped;
     // 튕기는 순간 손끝의 빛
     this.spark = new THREE.Mesh(
@@ -48,20 +61,49 @@ export class AnchorHands {
     this.snap.add(this.spark);
     this.hold.scale.setScalar(scale);
     this.snap.scale.setScalar(scale);
-    this.hold.visible = this.snap.visible = false;
-    this.group.add(this.hold, this.snap);
+    this.bottle.scale.setScalar(scale);
+    this.hold.visible = this.snap.visible = this.bottle.visible = false;
+    this.group.add(this.hold, this.snap, this.bottle);
   }
 
   /** 총을 내려 둘 때인가(들고 있거나 튕기는 중) */
   get busy(): boolean {
-    return this.snapT >= 0 && this.snapT < SNAP_AT + STAY;
+    return (this.snapT >= 0 && this.snapT < SNAP_AT + STAY) || (this.throwT >= 0 && this.throwT < THROW_TIME * 0.7);
   }
 
   /** 셰이더를 미리 만들 때는 카메라 뒤에 보이게 둔다 */
   warm(on: boolean): void {
     this.warming = on;
     this.group.position.z = on ? 8 : 0;
-    this.hold.visible = this.snap.visible = on;
+    this.hold.visible = this.snap.visible = this.bottle.visible = on;
+  }
+
+  /** 화염병: held 들고 있는가, thrown 이미 던졌는가(놓은 것이 던진 것인지 도로 넣은 것인지) */
+  updateBottle(held: boolean, thrown: boolean, sway: number, dt: number): void {
+    if (this.warming) return;
+    if (this.hadBottle && !held && thrown) this.throwT = 0;
+    this.hadBottle = held;
+    if (held) this.throwT = -1;
+    this.bottleUp = Math.min(1, Math.max(0, this.bottleUp + (held ? dt / 0.16 : -dt / 0.12)));
+    if (this.throwT >= 0) {
+      this.throwT += dt;
+      const u = this.throwT / THROW_TIME;
+      this.bottleUp = 0;
+      if (u >= 1) this.throwT = -1;
+      this.bottle.visible = u < 1;
+      this.flask.visible = false;
+      const out = smooth(u / 0.35);
+      const fall = smooth((u - 0.4) / 0.6);
+      this.bottle.position.set(BOTTLE_POS.x - out * 0.09, BOTTLE_POS.y + out * 0.07 - fall * 0.4, BOTTLE_POS.z - out * 0.16);
+      this.bottle.rotation.set(-out * 0.45, 0, out * 0.25);
+      return;
+    }
+    const up = smooth(this.bottleUp);
+    this.bottle.visible = up > 0;
+    this.flask.visible = true;
+    // 던지기 전에 살짝 뒤로 젖혀 든다
+    this.bottle.position.set(BOTTLE_POS.x + sway, BOTTLE_POS.y - (1 - up) * 0.34, BOTTLE_POS.z);
+    this.bottle.rotation.set(0.18 - (1 - up) * 0.5, 0, -0.12);
   }
 
   /** held: 앵커를 든 중, snapLeft: 이동까지 남은 시간(0이면 아님) */

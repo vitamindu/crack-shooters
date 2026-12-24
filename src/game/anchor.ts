@@ -53,8 +53,14 @@ function putAway(p: PlayerState, l: Loadout, def: AnchorSkill): void {
   l.equipLeft = Math.max(l.equipLeft, def.settle);
 }
 
+/** 손에 든 앵커·화염병을 도로 넣는 조작인가: 회수 버튼과 총 쪽 조작. 들기 전부터 누르고 있던 발사는 치지 않는다 */
+export function putsAway(l: Loadout, inp: CombatInput & PlayerInput & { bombHeld: boolean }): boolean {
+  const shoot = inp.fire && (l[l.current]?.triggerReleased ?? true);
+  return !!(inp.recall || shoot || inp.reload || inp.scope || inp.switchWeapon || inp.selectSlot || inp.selectThrow || inp.throwHeld || inp.bombHeld);
+}
+
 /** 장전·조준·투척 준비를 끊는다 */
-function freeHands(l: Loadout): void {
+export function freeHands(l: Loadout): void {
   l.scopeLevel = 0;
   l.throwArmed = false;
   l.throwReady = false;
@@ -94,9 +100,7 @@ export function useAnchor(world: World, p: PlayerState, l: Loadout, def: AnchorS
   }
 
   if (p.anchorHeld) {
-    // 들기 전부터 누르고 있던 발사는 치지 않는다
-    const shoot = inp.fire && (l[l.current]?.triggerReleased ?? true);
-    if (inp.recall || shoot || inp.reload || inp.scope || inp.switchWeapon || inp.selectSlot || inp.selectThrow || inp.throwHeld || inp.bombHeld) {
+    if (putsAway(l, inp)) {
       putAway(p, l, def);
       return null;
     }

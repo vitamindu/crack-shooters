@@ -1,5 +1,7 @@
 /** 투척물 수치. 바꾸면 docs/00-spec.md §E-1도 같이 고친다. */
 export type ThrowableId = 'grenade' | 'smoke' | 'flash';
+/** 날아가는 것: 투척물과 DR. WOO의 화염병(능력, §P) */
+export type ProjectileId = ThrowableId | 'molotov';
 
 export const THROW = {
   /** 던지는 속도(m/s)와 위로 더하는 각도(도) */
@@ -31,6 +33,9 @@ export const FLASH = {
   side: 0.5,
   back: 0.15,
 } as const;
+
+/** fuse: 아무 데도 안 닿았을 때 깨지는 시간(보통은 닿자마자) */
+export const MOLOTOV = { name: '화염병', fuse: 4 } as const;
 
 export const THROWABLE_ORDER: readonly ThrowableId[] = ['grenade', 'smoke', 'flash'];
 export const THROWABLE_NAME: Record<ThrowableId, string> = { grenade: GRENADE.name, smoke: SMOKE.name, flash: FLASH.name };

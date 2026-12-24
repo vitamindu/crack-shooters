@@ -19,7 +19,7 @@ export interface PlayerInput {
   jump: boolean;
   /** 앉고 싶은 상태(토글 결과) */
   crouch: boolean;
-  /** 이번 틱에 능력 버튼이 눌렸는가(§P: 대쉬, 앵커 설치·이동) / 앵커 회수 버튼 */
+  /** 이번 틱에 능력 버튼이 눌렸는가(§P: 대쉬, 앵커 설치·이동, 보호막, 화염병) / 앵커 회수 버튼 */
   skill?: boolean;
   recall?: boolean;
 }
@@ -68,6 +68,12 @@ export interface PlayerState {
   /** 앵커를 손에 들고 자리를 고르는 중 / 손가락을 튕겨 이동하기까지 남은 시간(초, 0이면 아님) */
   anchorHeld: boolean;
   anchorSnap: number;
+  /** 라운드(부활)마다 한 번 쓰는 능력(보호막·화염병)을 썼는가 */
+  skillUsed: boolean;
+  /** 보호막(§P P-9): 남은 시간(초). 0보다 크면 다음 공격 한 번을 막는다 */
+  shieldLeft: number;
+  /** 화염병(§P P-10)을 손에 들고 있는가 */
+  molotovHeld: boolean;
 }
 
 export type Gait = 'idle' | 'walk' | 'run' | 'crouch';
@@ -80,7 +86,7 @@ export type PlayerEvent =
   | { type: 'death'; cause: DeathCause };
 
 /** left: 온라인 경기에서 나감(탈주) */
-export type DeathCause = 'fall' | 'grenade' | 'bomb' | 'shot' | 'left';
+export type DeathCause = 'fall' | 'grenade' | 'bomb' | 'shot' | 'left' | 'fire';
 
 export function emptyInput(): PlayerInput {
   return { moveX: 0, moveY: 0, yaw: 0, pitch: 0, jump: false, crouch: false };
@@ -97,6 +103,7 @@ export function createPlayer(spawn: Spawn): PlayerState {
     eyeCrouch: 0, eyeStep: 0, unhurt: 0,
     dashLeft: 0, dashX: 0, dashZ: 0, dashReady: true, dashKills: 0,
     anchor: null, anchorCool: 0, anchorHeld: false, anchorSnap: 0,
+    skillUsed: false, shieldLeft: 0, molotovHeld: false,
   };
 }
 
@@ -212,6 +219,7 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
   s.yaw = input.yaw;
   s.pitch = clampPitch(input.pitch);
   if (s.anchorCool > 0) s.anchorCool = Math.max(0, s.anchorCool - dt);
+  if (s.shieldLeft > 0) s.shieldLeft = Math.max(0, s.shieldLeft - dt);
   if (s.ladderLock > 0) s.ladderLock = Math.max(0, s.ladderLock - dt);
   if (s.invulnerable > 0) s.invulnerable = Math.max(0, s.invulnerable - dt);
 

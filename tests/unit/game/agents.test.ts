@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { AGENTS } from '../../../src/data/agents';
 import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
-import { NO_ITEM_INPUT, createMatch, matchWorlds, startRound, stepMatch } from '../../../src/game/match';
+import { NO_ITEM_INPUT, createMatch, matchWorlds, startRound, stepMatch, type MatchEvent, type MatchInput } from '../../../src/game/match';
 import { createPlayer, damagePlayer, emptyInput, eyeHeight, regenPlayer, type PlayerState } from '../../../src/game/player';
 import { emptyCombatInput } from '../../../src/game/weapons';
 import { anchorShotDamage, anchorSpot, hurtAnchor } from '../../../src/game/anchor';
 import { isFree } from '../../../src/game/collision';
 import { firstBlock } from '../../../src/game/ray';
-import { launch } from '../../../src/game/throwables';
+import { flameSpots, inFire } from '../../../src/game/skills';
+import { launch, previewPath } from '../../../src/game/throwables';
 import { DT } from './helpers';
 
 const REGEN = AGENTS.h.regen;
@@ -342,5 +343,159 @@ describe('LEE: 앵커', () => {
     const h = make('h');
     h.go({ skill: true });
     expect(h.st.player.anchorHeld).toBe(false);
+  });
+});
+
+describe('MR. PIG·DR. WOO: 라운드마다 한 번 쓰는 능력', () => {
+  const map = TWINROOF_MAP;
+  const worlds = matchWorlds(map);
+  const setup = (agent: 'pig' | 'woo', d = 4) => {
+    const st = createMatch(map, 'tdm', 'attack', 3, { teamSize: 1, ai: false, agents: { 0: agent } });
+    const foe = st.bots[0]!;
+    st.phase = 'live';
+    st.phaseLeft = 400;
+    st.player.invulnerable = foe.p.invulnerable = 0;
+    const p = st.player;
+    // 내 앞 d(m)에 상대를 세운다
+    [foe.p.x, foe.p.y, foe.p.z] = [p.x - Math.sin(p.yaw) * d, p.y, p.z - Math.cos(p.yaw) * d];
+    foe.p.yaw = p.yaw + Math.PI;
+    const go = (inp: Partial<MatchInput> = {}, n = 1): MatchEvent[] => {
+      const out: MatchEvent[] = [];
+      for (let i = 0; i < n; i++) {
+        const base: MatchInput = { ...emptyInput(), ...emptyCombatInput(), bombHeld: false, ...NO_ITEM_INPUT, yaw: p.yaw, pitch: p.pitch };
+        out.push(...stepMatch(map, worlds, st, { ...base, ...inp }, DT));
+      }
+      return out;
+    };
+    return { st, p, foe, go };
+  };
+
+  it('10초 동안 공격 한 번을 통째로 막고, 그다음 공격은 맞는다. 라운드마다 한 번', () => {
+    const { st, p, foe, go } = setup('pig');
+    foe.agent = 'pig';
+    expect(go({ skill: true }).filter((e) => e.type === 'shield')).toEqual([expect.objectContaining({ id: 0, act: 'on' })]);
+    expect(p.shieldLeft).toBeGreaterThan(9.9);
+    // 상대도 두르고 있다: 쏴도 첫 발은 무효
+    foe.p.shieldLeft = 5;
+    go({}, 60);
+    p.pitch = -0.05;
+    const before = foe.p.health + foe.p.armor;
+    const first = go({ fire: true });
+    expect(first.filter((e) => e.type === 'shield')).toEqual([expect.objectContaining({ id: foe.id, act: 'block' })]);
+    expect(first.find((e) => e.type === 'hit')).toMatchObject({ damage: 0 });
+    expect([foe.p.health + foe.p.armor, foe.p.shieldLeft]).toEqual([before, 0]);
+    go({}, 40);
+    go({ fire: true });
+    expect(foe.p.health + foe.p.armor).toBeLessThan(before);
+    // 다시는 못 켠다. 10초면 저절로 사라진다
+    go({}, 60 * 10);
+    expect(p.shieldLeft).toBe(0);
+    expect(go({ skill: true }).some((e) => e.type === 'shield')).toBe(false);
+    expect(st.player.skillUsed).toBe(true);
+  });
+
+  it('폭파 구매 단계에는 못 켜고, 새 라운드에는 다시 쓸 수 있다. 낙하 피해는 막지 않는다', () => {
+    const st = createMatch(map, 'bomb', 'attack', 3, { teamSize: 1, ai: false, agents: { 0: 'pig' } });
+    const base: MatchInput = { ...emptyInput(), ...emptyCombatInput(), bombHeld: false, ...NO_ITEM_INPUT };
+    stepMatch(map, worlds, st, { ...base, skill: true }, DT);
+    expect(st.player.skillUsed).toBe(false);
+    st.phase = 'live';
+    st.phaseLeft = 90;
+    stepMatch(map, worlds, st, { ...base, skill: true }, DT);
+    expect(st.player.shieldLeft).toBeGreaterThan(9);
+    damagePlayer(st.player, 10, 'fall');
+    expect(st.player.health).toBe(90);
+    startRound(map, st, 2);
+    expect([st.player.skillUsed, st.player.shieldLeft]).toEqual([false, 0]);
+  });
+
+  describe('DR. WOO: 화염병', () => {
+    it('들었다가 다시 누르면 던지고, 닿은 자리에 5초 동안 불이 붙는다', () => {
+      const { st, p, foe, go } = setup('woo', 3);
+      go({ skill: true });
+      expect(p.molotovHeld).toBe(true);
+      go({}, 30);
+      expect(st.projectiles).toEqual([]);
+      const thrown = go({ skill: true, pitch: -0.6 });
+      expect(thrown.find((e) => e.type === 'throw')).toMatchObject({ kind: 'molotov' });
+      expect([p.molotovHeld, p.skillUsed]).toEqual([false, true]);
+      const evs = go({}, 60);
+      expect(evs.filter((e) => e.type === 'ignite')).toHaveLength(1);
+      expect(evs.some((e) => e.type === 'bounce')).toBe(false);
+      expect(st.fires).toHaveLength(1);
+      expect(st.fires[0]!.pos[1]).toBeCloseTo(p.y, 1);
+      // 불 한가운데 선 상대: 0.25초마다 5
+      [foe.p.x, , foe.p.z] = st.fires[0]!.pos;
+      const before = foe.p.health + foe.p.armor;
+      const burn = go({}, 60);
+      expect(before - foe.p.health - foe.p.armor).toBe(20);
+      expect(burn.filter((e) => e.type === 'hit')).toHaveLength(4);
+      go({}, 60 * 5);
+      expect(st.fires).toEqual([]);
+      go({ skill: true });
+      expect(p.molotovHeld).toBe(false);
+    });
+
+    it('내 불은 나를 회복시키고(최대 100), 아군은 그대로다. 태워 죽이면 내 킬이다', () => {
+      const { st, p, foe, go } = setup('woo', 3);
+      const fire = { id: 9, pos: [p.x, p.y, p.z] as [number, number, number], left: 5, tick: 0, owner: 0 };
+      st.fires.push(fire);
+      p.health = 50;
+      p.armor = 0;
+      go({}, 60);
+      expect([p.health, p.armor]).toEqual([65, 0]);
+      go({}, 60 * 4);
+      expect(p.health).toBeLessThanOrEqual(100);
+      // 불길은 반지름 1.8m: 3m 앞의 상대는 멀쩡하다
+      expect(foe.p.health).toBe(100);
+      [foe.p.x, foe.p.z, foe.p.health, foe.p.armor] = [p.x, p.z, 5, 0];
+      st.fires.push({ ...fire, id: 10, left: 5, tick: 0 });
+      const kill = go().find((e) => e.type === 'kill');
+      expect(kill).toMatchObject({ victimId: foe.id, entry: { weapon: 'fire', killerTeam: 'us' } });
+
+      const team = createMatch(map, 'tdm', 'attack', 3, { teamSize: 2, ai: false });
+      const ally = team.bots.find((b) => b.team === 'us')!;
+      team.phase = 'live';
+      ally.p.invulnerable = 0;
+      team.fires.push({ ...fire, pos: [ally.p.x, ally.p.y, ally.p.z], left: 5, tick: 0 });
+      const sum = ally.p.health + ally.p.armor;
+      for (let i = 0; i < 60; i++) stepMatch(map, worlds, team, { ...emptyInput(), ...emptyCombatInput(), bombHeld: false, ...NO_ITEM_INPUT }, DT);
+      expect(ally.p.health + ally.p.armor).toBe(sum);
+    });
+
+    it('들고 있을 때 쏘거나 회수를 누르면 도로 넣고, 쓴 것으로 치지 않는다', () => {
+      const { st, p, go } = setup('woo', 3);
+      go({}, 60);
+      for (const inp of [{ fire: true }, { recall: true }, { reload: true }]) {
+        go({ skill: true });
+        expect(p.molotovHeld).toBe(true);
+        expect(go(inp).some((e) => e.type === 'shot')).toBe(false);
+        expect([p.molotovHeld, p.skillUsed]).toEqual([false, false]);
+        go({}, 5);
+      }
+      expect(st.projectiles).toEqual([]);
+    });
+
+    it('벽 너머와 다른 층은 타지 않고, 미리보기는 닿는 곳에서 끝난다', () => {
+      const wall = { boxes: [{ min: [-20, -1, -20], max: [20, 0, 20] }, { min: [1, 0, -5], max: [1.3, 3, 5] }], ladders: [] } as unknown as typeof worlds.world;
+      expect(inFire(wall, [0, 0, 0], 2.6, 0.7, 0, 0)).toBe(true);
+      expect(inFire(wall, [0, 0, 0], 2.6, 1.8, 0, 0)).toBe(false);
+      expect(inFire(wall, [0, 0, 0], 2.6, -1, 3, 0)).toBe(false);
+      expect(flameSpots(wall, [0, 0, 0], 2.6, 26).every(([x]) => x < 1)).toBe(true);
+      const path = previewPath(wall.boxes, launch(0, 'molotov', 0, 1.6, 0, 0, 0, 0, 0), DT);
+      expect(path.at(-1)![1]).toBeLessThan(0.4);
+    });
+
+    it('봇은 상대의 불에서 걸어 나온다', () => {
+      const st = createMatch(map, 'tdm', 'attack', 3, { teamSize: 1 });
+      st.phase = 'live';
+      st.phaseLeft = 400;
+      const foe = st.bots[0]!;
+      foe.p.invulnerable = 0;
+      const at: [number, number, number] = [foe.p.x + 0.3, foe.p.y, foe.p.z];
+      st.fires.push({ id: 9, pos: at, left: 5, tick: 0, owner: 0 });
+      for (let i = 0; i < 60; i++) stepMatch(map, worlds, st, { ...emptyInput(), ...emptyCombatInput(), bombHeld: false, ...NO_ITEM_INPUT }, DT);
+      expect(Math.hypot(foe.p.x - at[0], foe.p.z - at[2])).toBeGreaterThan(1.7);
+    });
   });
 });

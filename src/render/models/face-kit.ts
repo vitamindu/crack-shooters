@@ -1,5 +1,5 @@
 /**
- * 캐릭터 얼굴을 만드는 도구(§P): 각진(로우폴리) 머리 겉면, 삼각형 모으기, 코, 가르마 머리, 이마 위 고글.
+ * 캐릭터 얼굴을 만드는 도구(§P): 각진(로우폴리) 머리 겉면, 삼각형 모으기, 눈·코·입, 가르마 머리, 안경, 이마 위 고글.
  * 치수는 얼굴 단위(턱 끝 y=0, 반폭 1, 앞 +z)로 쓰고, 마지막에 머리 중심 기준 m로 옮긴다(앞 -z).
  * 모든 면은 평평하게 칠한다. 색마다 메시 하나로 모으고 operator.ts의 bake가 다시 하나로 합친다.
  */
@@ -165,7 +165,7 @@ export interface CurtainHair {
   /** 머리카락 겉면 */
   volume: HeadShape;
   edge: (a: number) => number;
-  /** 가르마 자리(30칸 중, 앞 가운데 0) */
+  /** 가르마 자리(30칸 중, 앞 가운데 0). 음수면 가르마 없음 */
   part: number;
   colors: readonly [number, number, number];
   /** 이마로 흘러내린 가닥: [뿌리 x, y, 끝 x, y, 굵기] */
@@ -187,7 +187,7 @@ export function curtainHair(f: Faces, o: CurtainHair): void {
     if (k === rows) return v3(0, 3.36, -0.12);
     const y0 = edge(a) + (j % 2 ? 0.03 : -0.03) * (part ? 0 : 1);
     const t = k / rows;
-    const p = volume.at(y0 + (3.46 - y0) * t ** 0.9, a, k === 0 ? -0.09 : ((j * 7 + k * 3) % 4) * 0.012);
+    const p = volume.at(y0 + (3.46 - y0) * t ** 0.9, a, k === 0 ? -0.09 : (((j % n) * 7 + k * 3) % 4) * 0.012);
     if (part) {
       p.y -= 0.17 * t;
       p.z -= 0.03 + 0.1 * t;
@@ -216,6 +216,101 @@ export function curtainHair(f: Faces, o: CurtainHair): void {
     f.strip(c, [l(root, -w), l(mid, -w * 0.8), tip], [l(root, 0, 0.04), l(mid, 0, 0.04), tip]);
     f.strip(c, [l(root, 0, 0.04), l(mid, 0, 0.04), tip], [l(root, w), l(mid, w * 0.8), tip]);
   });
+}
+
+/** 가늘고 긴 홑꺼풀 눈. tilt: 눈꼬리를 올리는 정도, open: 뜬 정도, brow: 눈썹 높이(더하기, null이면 앞머리에 가려 없음) */
+export function narrowEyes(f: Faces, shape: HeadShape, shade: Shade, o: { y: number; tilt?: number; open?: number; brow?: number | null }): void {
+  const { y: Y, tilt = 0, open = 1, brow = 0 } = o;
+  const up: P2 = [[0.25, -0.03], [0.32, 0.016], [0.41, 0.045], [0.5, 0.048], [0.6, 0.03], [0.69, -0.008]];
+  const dn: P2 = [[0.25, -0.03], [0.33, -0.044], [0.42, -0.052], [0.51, -0.05], [0.6, -0.036], [0.69, -0.008]];
+  const lash = [0.004, 0.014, 0.02, 0.022, 0.022, 0.01];
+  const top = up.map(([x, y], k) => [x, y + lash[k]!] as const);
+  const lid: P2 = [[0.2, 0.13], [0.3, 0.17], [0.41, 0.19], [0.52, 0.185], [0.64, 0.16], [0.77, 0.09]];
+  const bag: P2 = [[0.24, -0.06], [0.33, -0.1], [0.42, -0.12], [0.52, -0.115], [0.62, -0.09], [0.71, -0.04]];
+  for (const s of [-1, 1]) {
+    const on = (l: P2, g: number): V[] => l.map(([x, y]) => shape.face(s * x, Y + y * open + tilt * (x - 0.46), g));
+    f.strip(0xd6c5ba, on(dn, 0.03), on(up, 0.03));
+    f.fan(0x2a201c, on([[0.42, -0.05], [0.51, -0.049], [0.545, -0.018], [0.55, 0.018], [0.535, 0.042], [0.46, 0.049], [0.39, 0.04], [0.375, 0.015], [0.382, -0.02]], 0.045));
+    f.fan(0x0d0908, on([[0.436, -0.014], [0.463, -0.024], [0.49, -0.014], [0.497, 0.006], [0.49, 0.026], [0.463, 0.034], [0.436, 0.026], [0.429, 0.006]], 0.052));
+    f.strip(0x33211a, on(up.map(([x, y]) => [x, y - 0.004] as const), 0.058), on(top, 0.064));
+    f.strip(shade(-0.02), on(top, 0.056), on(lid, 0.014));
+    f.strip(shade(-0.035), on(bag, 0.012), on(dn, 0.034));
+    if (brow === null) continue;
+    const b = (l: P2, g: number): V[] => l.map(([x, y]) => shape.face(s * x, Y + y + brow, g));
+    f.strip(0x40322c, b([[0.16, 0.25], [0.3, 0.29], [0.46, 0.315], [0.62, 0.3], [0.8, 0.22]], 0.03), b([[0.15, 0.34], [0.3, 0.39], [0.46, 0.41], [0.63, 0.38], [0.82, 0.26]], 0.04));
+  }
+}
+
+/** 가운데부터 입꼬리까지 네 점의 높이 */
+type Half4 = readonly [number, number, number, number];
+export interface Lips {
+  /** 입 반폭 */
+  half: number;
+  /** 다문 선, 윗입술 위, 아랫입술 가장 두꺼운 곳, 아랫입술 아래 */
+  line: Half4;
+  upper: Half4;
+  lower: Half4;
+  under: Half4;
+  /** 윗입술, 아랫입술, 아랫입술 그늘 */
+  colors: readonly [number, number, number];
+  /** 살짝 벌린 틈(이가 보인다): 가운데 높이 */
+  gap?: number;
+}
+
+/** 입술 */
+export function lips(f: Faces, shape: HeadShape, o: Lips): void {
+  const xs = [0, 0.08, 0.21, 0.35].map((x) => (x * o.half) / 0.35);
+  const row = (ys: Half4, gs: Half4): V[] => [-3, -2, -1, 0, 1, 2, 3].map((k) => shape.face(Math.sign(k) * xs[Math.abs(k)]!, ys[Math.abs(k)]!, gs[Math.abs(k)]!));
+  const gap = o.gap ?? 0;
+  const open = (up: number): Half4 => o.line.map((y, i) => y + up * gap * [1, 0.95, 0.6, 0][i]!) as unknown as Half4;
+  const [top, low] = [row(open(0.5), [0.075, 0.075, 0.05, 0.01]), row(open(-0.5), [0.075, 0.075, 0.05, 0.01])];
+  f.strip(o.colors[0], top, row(o.upper, [0.04, 0.045, 0.025, 0.01]));
+  const full = row(o.lower, [0.093, 0.09, 0.065, 0.01]);
+  f.strip(o.colors[1], low, full);
+  f.strip(o.colors[2], full, row(o.under, [0.015, 0.015, 0.01, 0.01]));
+  const LINE = 0x6d302b;
+  const edge = (l: readonly V[], d: number): V[] => l.map((p) => v3(p.x, p.y + d, p.z + 0.008));
+  if (gap > 0) {
+    f.strip(0xe9e2d6, row(open(-0.5), [0.05, 0.05, 0.03, 0.005]), row(open(0.5), [0.05, 0.05, 0.03, 0.005]));
+    f.strip(LINE, edge(top, -0.008), edge(top, 0.005));
+  } else f.strip(LINE, edge(top, -0.007), edge(top, 0.009));
+}
+
+export interface GlassesSpec {
+  /** 렌즈 가운데 */
+  cx: number;
+  cy: number;
+  /** 렌즈 테두리(가운데 기준, 바깥이 +x) */
+  rim: P2;
+  /** 렌즈 테 / 코다리와 다리 색 */
+  frame: number;
+  metal: number;
+}
+
+/** 가는 테 안경: 렌즈 두 개, 코다리, 귀까지 가는 다리. 렌즈는 비워 둔다(눈이 보이게) */
+export function glasses(f: Faces, o: GlassesSpec): void {
+  const { cx: CX, cy: CY, rim, frame, metal } = o;
+  // 얼굴을 따라 살짝 휜 면 위
+  const z = (x: number): number => 1.17 - 0.24 * x * x;
+  const outer = Math.max(...rim.map(([x]) => x)) * 1.09;
+  const inner = Math.min(...rim.map(([x]) => x));
+  for (const s of [-1, 1]) {
+    const loop = (k: number, dz: number): V[] => [...rim, rim[0]!].map(([x, y]) => v3(s * (CX + x * k), CY + y * k, z(CX + x * k) + dz));
+    const out = loop(1.12, 0);
+    f.strip(frame, loop(1.045, 0), out);
+    // 두께(옆에서도 보이게)
+    f.strip(frame, out, loop(1.12, -0.05));
+    // 유리에 비친 빛 한 줄
+    f.fan(0xeadfd6, [[0.12, 0.2], [0.17, 0.2], [0.06, 0.06], [0.03, 0.06]].map(([x, y]) => v3(s * CX + x!, CY + y!, z(CX) - 0.01)));
+    // 다리
+    const a = v3(s * (CX + outer), CY + 0.1, z(CX + outer));
+    const bar = (dy: number): V[] => [v3(a.x, a.y + dy, a.z), v3(s * 1.05, CY + 0.1 + dy, 0.62), v3(s * 1.09, CY + 0.06 + dy, -0.05)];
+    f.strip(metal, bar(-0.02), bar(0.02));
+  }
+  // 코다리
+  const half = CX + inner * 1.08;
+  const bridge = (dy: number): V[] => [-1, -0.5, 0, 0.5, 1].map((k) => v3(k * half, CY + 0.12 - (k * half) ** 2 * 2.4 + dy, 1.19));
+  f.strip(metal, bridge(0), bridge(0.035));
 }
 
 /** 두 귀 */

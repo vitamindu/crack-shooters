@@ -3,7 +3,7 @@
  * 전적 창(online.ts)이 최근 경기 줄을 누르면 카드 안을 이걸로 채운다.
  */
 import { MAP_INFO, type MatchMapId } from '../data/maps/index';
-import { GRENADE } from '../data/throwables';
+import { GRENADE, MOLOTOV } from '../data/throwables';
 import { WEAPONS, type WeaponId } from '../data/weapons';
 import type { MatchDetail, MatchRecord } from '../net/protocol';
 import { rankChangeLine } from './rank-badge';
@@ -15,6 +15,7 @@ const MODE_NAME = { bomb: '폭파', tdm: '팀 데스매치' } as const;
 /** 무기 id(또는 'grenade') → 보이는 이름 */
 export function tallyName(id: string): string {
   if (id === 'grenade') return GRENADE.name;
+  if (id === 'fire') return MOLOTOV.name;
   return WEAPONS[id as WeaponId]?.name ?? id;
 }
 

@@ -388,6 +388,43 @@ export class SoundEngine {
     }
   }
 
+  /** 보호막: 켜기(차오르는 울림), 막음(유리처럼 깨짐) */
+  shield(act: 'on' | 'block', pos: Pos | null): void {
+    if (!this.ready) return;
+    const o = this.out(pos, 0.7, 5);
+    if (!o) return;
+    const t = this.ctx!.currentTime;
+    if (act === 'on') {
+      [330, 495, 660].forEach((hz, i) => this.tone(o, t + i * 0.05, 0.45, 0.16, hz, hz * 1.02, 'sine'));
+      this.noiseBurst(o, t, 0.35, 0.12, 'bandpass', 1500, 0.8);
+    } else {
+      this.tone(o, t, 0.12, 0.4, 1900, 700, 'triangle');
+      this.noiseBurst(o, t, 0.09, 0.8, 'highpass', 3200);
+      this.noiseBurst(o, t + 0.05, 0.35, 0.35, 'bandpass', 5200, 2);
+    }
+  }
+
+  /** 화염병이 깨지며 불이 번진다 */
+  ignite(pos: Pos): void {
+    if (!this.ready) return;
+    const o = this.out(pos, 1, 6);
+    if (!o) return;
+    const t = this.ctx!.currentTime;
+    this.noiseBurst(o, t, 0.1, 0.9, 'highpass', 3600);
+    this.tone(o, t, 0.06, 0.3, 2600, 1500, 'triangle');
+    this.noiseBurst(o, t + 0.04, 0.8, 0.9, 'lowpass', 700);
+  }
+
+  /** 타는 소리 한 조각(불마다 짧게 되풀이) */
+  crackle(pos: Pos): void {
+    if (!this.ready) return;
+    const o = this.out(pos, 0.45, 4);
+    if (!o) return;
+    const t = this.ctx!.currentTime;
+    this.noiseBurst(o, t, 0.42, 0.35, 'lowpass', 520);
+    for (let i = 0; i < 3; i++) this.noiseBurst(o, t + Math.random() * 0.3, 0.02, 0.4, 'highpass', 2200 + Math.random() * 1800);
+  }
+
   click(freq = 1800, gain = 0.25): void {
     if (!this.ready) return;
     const t = this.ctx!.currentTime;

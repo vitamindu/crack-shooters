@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { MatchRoom } from '../../../server/src/room';
 import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
-import { matchWorlds } from '../../../src/game/match';
+import { matchWorlds, type MatchEvent } from '../../../src/game/match';
 import { currentWeapon, giveWeapon } from '../../../src/game/weapons';
 import { CORRECTION, NetMatch } from '../../../src/net/online-match';
 import type { MatchStartInfo, NetInput, ServerMsg, Snapshot } from '../../../src/net/protocol';
@@ -231,5 +231,61 @@ describe('온라인 앵커(§P P-8)', () => {
     go(4);
     expect([shown().anchor, a.st.player.anchor]).toEqual([null, null]);
     expect(a.st.player.anchorCool).toBeGreaterThan(29);
+  });
+});
+
+describe('온라인 보호막·화염병(§P P-9·P-10)', () => {
+  it('누른 화면에 바로 나타나고, 상대에게도 보이며, 막은 것과 불 피해가 전해진다', () => {
+    const inbox: Record<string, ServerMsg[]> = { a: [], b: [] };
+    const r = new MatchRoom('tdm', [{ key: 'a', name: '나', team: 'us' }, { key: 'b', name: '너', team: 'them' }], 3, (k, m) => void inbox[k]!.push(m), TWINROOF_MAP);
+    r.select(9);
+    r.pickAgent('a', 'pig', true);
+    r.pickAgent('b', 'woo', true);
+    r.step();
+    const nets = Object.fromEntries(['a', 'b'].map((k) => [k, new NetMatch(TWINROOF_MAP, matchWorlds(TWINROOF_MAP), (inbox[k]!.find((m) => m.t === 'start') as { t: 'start'; m: MatchStartInfo }).m)])) as Record<'a' | 'b', NetMatch>;
+    const real = (k: 'a' | 'b') => r.st.bots.find((x) => x.id === nets[k].myId)!.p;
+    const seen: Record<'a' | 'b', MatchEvent[]> = { a: [], b: [] };
+    const go = (n: number, inp: Partial<Record<'a' | 'b', object>> = {}): void => {
+      for (let i = 0; i < n; i++) {
+        for (const k of ['a', 'b'] as const) {
+          seen[k].push(...nets[k].tick({ ...idle(), yaw: nets[k].st.player.yaw, ...inp[k] }));
+          r.input(k, nets[k].takeOutbox());
+        }
+        r.step();
+        for (const k of ['a', 'b'] as const) {
+          // 새로 온 것만 한 번씩
+          for (const m of inbox[k]!.splice(0)) if (m.t === 'snap') nets[k].applySnap(m.s, m.s.time);
+          seen[k].push(...nets[k].takeEvents());
+        }
+      }
+    };
+    const count = (k: 'a' | 'b', f: (e: MatchEvent) => boolean) => seen[k].filter(f).length;
+    go(2);
+    r.st.phase = 'live';
+    go(1, { a: { skill: true } });
+    go(4);
+    expect(nets.a.st.player.shieldLeft).toBeGreaterThan(9);
+    expect(nets.b.st.bots[0]!.p.shieldLeft).toBeGreaterThan(0);
+    for (const k of ['a', 'b'] as const) expect(count(k, (e) => e.type === 'shield' && e.act === 'on')).toBe(1);
+
+    // b가 발밑에 던진다. 둘 다 불 속: a는 첫 불길을 막고 그다음부터 탄다, b는 회복한다
+    real('b').health = 40;
+    go(1, { b: { skill: true } });
+    go(4);
+    expect(nets.b.st.player.molotovHeld).toBe(true);
+    go(1, { b: { skill: true, pitch: -1.4 } });
+    go(40);
+    expect(count('b', (e) => e.type === 'throw')).toBe(1);
+    for (const k of ['a', 'b'] as const) expect([nets[k].st.fires.length, count(k, (e) => e.type === 'ignite')]).toEqual([1, 1]);
+    expect(nets.b.st.fires[0]!.owner).toBe(0);
+    const [x, y, z] = r.st.fires[0]!.pos;
+    Object.assign(real('a'), { x, y, z, invulnerable: 0, armor: 0 });
+    Object.assign(real('b'), { x, y, z });
+    go(60);
+    for (const k of ['a', 'b'] as const) expect(count(k, (e) => e.type === 'shield' && e.act === 'block')).toBe(1);
+    expect(nets.a.st.player.shieldLeft).toBe(0);
+    expect(real('a').health).toBeLessThan(100);
+    expect(count('b', (e) => e.type === 'hit' && e.source === 'fire' && e.damage > 0)).toBeGreaterThan(1);
+    expect(nets.b.st.player.health).toBeGreaterThan(45);
   });
 });

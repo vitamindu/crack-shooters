@@ -16,7 +16,7 @@ import type { MatchInput } from '../game/match';
 import type { FighterStats } from '../game/stats';
 import { SHOP_ITEMS, type ShopItem } from '../data/economy';
 
-export const PROTOCOL_VERSION = 17;
+export const PROTOCOL_VERSION = 18;
 
 /**
  * 프로필 사진(§J-7): 가운데를 정사각형으로 잘라 size px JPEG data URL로 보낸다.
@@ -271,6 +271,8 @@ export interface SnapFighter {
   gait: PlayerState['gait'];
   /** 세워 둔 앵커 자리(§P P-8) */
   anchor?: Vec3;
+  /** 보호막을 두르고 있다(§P P-9) */
+  shield?: true;
 }
 
 export interface SnapGame {
@@ -315,6 +317,14 @@ export interface SnapHeal {
   pos: Vec3;
 }
 
+/** 화염병 불길(§P P-10) */
+export interface SnapFire {
+  id: number;
+  pos: Vec3;
+  left: number;
+  owner: number;
+}
+
 export interface Snapshot {
   /** 서버 시간(초) */
   time: number;
@@ -329,6 +339,7 @@ export interface Snapshot {
   drops: SnapDrop[];
   /** 데스매치 힐팩(모두에게) */
   heals: SnapHeal[];
+  fires: SnapFire[];
   /** 지난 스냅샷 뒤에 생긴 일(나에게 해당하는 것만) */
   events: MatchEvent[];
 }

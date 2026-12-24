@@ -65,6 +65,8 @@ import { SlotBar } from './ui/slot-bar';
 import { Shop } from './ui/shop';
 import { ItemButtons } from './ui/item-buttons';
 import { DropsView } from './render/drops-view';
+import { SkillView, type ShownFire } from './render/skill-view';
+import { launchMolotov } from './game/skills';
 import { AnchorsView, type ShownAnchor } from './render/anchors-view';
 import { HealsView } from './render/heals-view';
 import { agentFace } from './ui/agent-face';
@@ -81,7 +83,7 @@ import type { AgentSelectInfo, MatchStartInfo } from './net/protocol';
 import { setText } from './ui/dom';
 import { SettingsStore } from './ui/settings-store';
 import { SettingsScreen } from './ui/settings-screen';
-import { HealFx, WarpFx, flashOrigin } from './ui/screen-fx';
+import { HealFx, ShieldFx, WarpFx, flashOrigin } from './ui/screen-fx';
 import { ButtonEditor } from './ui/button-editor';
 import { Gyro } from './ui/gyro';
 import { aimOnTarget } from './game/aim-assist';
@@ -148,7 +150,10 @@ const botsView = new BotsView();
 const dropsView = new DropsView();
 const healsView = new HealsView();
 const anchorsView = new AnchorsView();
-view.scene.add(effects.group, dummiesView.group, bombView.group, botsView.group, dropsView.group, healsView.group, anchorsView.group);
+const skillView = new SkillView();
+/** 다음 타는 소리까지(초) */
+let crackleIn = 0;
+view.scene.add(effects.group, dummiesView.group, bombView.group, botsView.group, dropsView.group, healsView.group, anchorsView.group, skillView.group);
 const controls = new TouchControls(input, hudRoot, () => fit);
 const slotBar = new SlotBar(hudRoot);
 const itemButtons = new ItemButtons(hudRoot);
@@ -398,6 +403,7 @@ let damageFresh = false;
 const allyCover = new AllyCover();
 const healFx = new HealFx(damageVignette);
 const warpFx = new WarpFx(damageVignette);
+const shieldFx = new ShieldFx(damageVignette);
 /** 가까운 폭발에 화면이 흔들린다(남은 시간, 세기). 판정과 무관 */
 let shakeLeft = 0;
 let shakePower = 0;
@@ -433,8 +439,9 @@ function updateSkillButtons(m: MatchState | null, p: PracticeState['player']): v
   const def = m ? AGENTS[meFighter(m).agent] : null;
   const dash = def?.dash ?? null;
   const anchor = def?.anchor ?? null;
-  controls.setButtonVisible('skill', p.alive && (dash !== null || anchor !== null));
-  controls.setButtonVisible('recall', p.alive && anchor !== null && (p.anchor !== null || p.anchorHeld));
+  const oneShot = !!(def?.shield ?? def?.molotov);
+  controls.setButtonVisible('skill', p.alive && (dash !== null || anchor !== null || oneShot));
+  controls.setButtonVisible('recall', p.alive && ((anchor !== null && (p.anchor !== null || p.anchorHeld)) || p.molotovHeld));
   let note = '';
   if (dash) {
     controls.setIcon('skill', ICON.dash);
@@ -444,15 +451,30 @@ function updateSkillButtons(m: MatchState | null, p: PracticeState['player']): v
     const far = anchorDistance(p);
     if (p.anchorCool > 0) note = `${Math.ceil(p.anchorCool)}초`;
     else if (p.anchor && far > anchor.range) note = `${Math.round(far)}m`;
+  } else if (oneShot) {
+    controls.setIcon('skill', def?.shield ? ICON.shield : ICON.molotov);
+    if (p.skillUsed) note = p.shieldLeft > 0 ? `${Math.ceil(p.shieldLeft)}초` : '사용함';
   }
   const btn = controls.buttons.skill;
   btn.classList.toggle('spent', note !== '');
-  // 앵커를 들고 있다: 한 번 더 누르면 설치
-  btn.classList.toggle('armed', anchor !== null && p.anchorHeld);
+  // 앵커·화염병을 들고 있다: 한 번 더 누르면 설치·던지기
+  btn.classList.toggle('armed', p.anchorHeld || p.molotovHeld);
   if (btn.dataset.note !== note) btn.dataset.note = note;
 }
 
 /** 세워진 앵커들(§P P-8) */
+/** 불길과 보이는 사람들의 보호막 */
+function updateSkillView(m: MatchState | null, poses: ReadonlyMap<number, { x: number; y: number; z: number }>, dt: number): void {
+  const teamOf = (id: number): ShownFire['owner'] => (id === PLAYER_ID ? 'me' : (m?.bots.find((b) => b.id === id)?.team ?? 'them'));
+  const fires = (m?.fires ?? []).map((f) => ({ id: f.id, pos: f.pos, left: f.left, owner: teamOf(f.owner) }));
+  const shields = (m ? (net ? net.visibleBots() : m.bots) : []).filter((b) => b.p.alive && b.p.shieldLeft > 0).map((b) => ({ ...(poses.get(b.id) ?? b.p), team: b.team }));
+  skillView.update(worlds?.world ?? null, fires, shields, dt);
+  crackleIn -= dt;
+  if (crackleIn > 0 || dt <= 0) return;
+  crackleIn = 0.36;
+  for (const f of fires) sound.crackle(f.pos);
+}
+
 function anchorsOf(m: MatchState): ShownAnchor[] {
   return fighters(m).flatMap((f) => (f.p.anchor && f.p.alive ? [{ pos: f.p.anchor.pos, team: f.team }] : []));
 }
@@ -521,6 +543,7 @@ function resetView(full: boolean): void {
   damageFlash = 0;
   healFx.clear();
   warpFx.clear();
+  shieldFx.clear();
   shakeLeft = 0;
   headHitAge = Infinity;
   deadFor = 0;
@@ -1076,6 +1099,17 @@ function handle(e: MatchEvent): void {
       }
       break;
     }
+    case 'shield': {
+      const mine = e.id === PLAYER_ID;
+      sound.shield(e.act, mine ? null : e.pos);
+      if (e.act !== 'block') break;
+      if (mine) shieldFx.block();
+      else skillView.burst(e.pos, m?.bots.find((b) => b.id === e.id)?.team ?? 'them');
+      break;
+    }
+    case 'ignite':
+      sound.ignite(e.pos);
+      break;
     case 'anchorHit': {
       const mine = e.id === PLAYER_ID;
       const team = mine ? 'us' : (m?.bots.find((b) => b.id === e.id)?.team ?? 'them');
@@ -1107,7 +1141,7 @@ function handle(e: MatchEvent): void {
       if (m) botsView.flashHit(e.targetId);
       else dummiesView.flashHit(e.targetId);
       // 피격 입자·움찔(§H1-1): 내 눈에서 맞은 자리 쪽으로(무적이라 피해 0이면 피도 없다)
-      if (e.source !== 'grenade' && e.damage > 0) {
+      if (e.source !== 'grenade' && e.source !== 'fire' && e.damage > 0) {
         const dx = e.point[0] - view.camera.position.x;
         const dz = e.point[2] - view.camera.position.z;
         const len = Math.hypot(dx, dz) || 1;
@@ -1506,10 +1540,13 @@ function frame(now: number): void {
   } else {
     botsView.update([], poses, simElapsed, () => 'off', null);
   }
+  updateSkillView(m, poses, simElapsed);
   effects.sync(st.projectiles, st.smokes, simElapsed, view.camera);
   if (l.throwArmed && p.alive) {
     const start = launch(0, l.throwType, p.x, p.y + eyeHeight(p), p.z, controls.yaw, controls.pitch, p.vx, p.vz);
     effects.showTrajectory(previewPath(world.boxes, start, STEP));
+  } else if (p.molotovHeld && p.alive) {
+    effects.showTrajectory(previewPath(world.boxes, launchMolotov(0, p, controls.yaw, controls.pitch), STEP));
   } else {
     effects.showTrajectory(null);
   }
@@ -1633,6 +1670,7 @@ function frame(now: number): void {
 
   healFx.update(elapsed);
   warpFx.update(elapsed);
+  shieldFx.update(p.alive ? p.shieldLeft : 0, elapsed);
   if (damageFresh) damageFresh = false;
   else damageFlash = Math.max(0, damageFlash - (elapsed * DAMAGE_FX.maxOpacity) / DAMAGE_FX.fadeTime);
   // 안 보일 때는 아예 숨겨서 화면 전체 레이어를 합성하지 않는다

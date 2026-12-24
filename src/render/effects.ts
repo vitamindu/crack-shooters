@@ -196,7 +196,7 @@ export class WorldEffects {
     this.embers = new InstancePool(this.group, POOL.ember, this.emberGeo, 0xffb347);
     this.bursts = new MeshPool(this.group, POOL.burst, this.ballGeo, 0xffffff);
     this.blood = new InstancePool(this.group, POOL.blood, this.bloodGeo, 0xc01a1a, { blending: THREE.NormalBlending });
-    for (const kind of ['grenade', 'smoke', 'flash'] as const) this.samples.add(buildThrowableMesh(kind, THROW.radius));
+    for (const kind of ['grenade', 'smoke', 'flash', 'molotov'] as const) this.samples.add(buildThrowableMesh(kind, THROW.radius));
     this.samples.add(new THREE.Mesh(this.sparkGeo, this.smokeMat), new THREE.Mesh(this.sparkGeo, this.smokeDepthMat));
     this.decals = new THREE.InstancedMesh(this.decalGeo, this.decalMat, MAX_DECALS);
     this.decals.count = 0;

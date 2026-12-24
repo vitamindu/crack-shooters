@@ -26,7 +26,7 @@ const FEED_LIFE = 5.5;
 const FEED_MAX = 5;
 const ACE_DURATION = 4.2;
 
-const CAUSE_NAME: Record<DeathCause, string> = { fall: '낙하', grenade: '수류탄', bomb: '폭탄', shot: '총격', left: '탈주' };
+const CAUSE_NAME: Record<DeathCause, string> = { fall: '낙하', grenade: '수류탄', bomb: '폭탄', shot: '총격', left: '탈주', fire: '화염병' };
 
 /** 헤드샷 스코프(조준경) 미니 표식 SVG */
 const HEADSHOT_SCOPE_SVG = `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="헤드샷">
@@ -48,6 +48,7 @@ const CAUSE_ICON_SVG: Record<DeathCause, string> = {
   grenade: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="7" y="8" width="10" height="12" rx="4" fill="currentColor"/><path d="M9 8V5H15V8M15 6H18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
   fall: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 4V18M7 13L12 19L17 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   shot: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="6" stroke="currentColor" stroke-width="2"/></svg>`,
+  fire: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12.5 1.5C13 6 18.5 8.500 18.5 14.500A6.500 7 0 0 1 5.500 14.500C5.500 11.500 7 9.800 8 8C8.700 9.600 9.300 10.300 10 10.600C9.700 7 10.500 4 12.500 1.500Z" fill="currentColor"/></svg>`,
   left: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`,
 };
 
@@ -323,8 +324,10 @@ export class MatchHud {
     this.timer.classList.toggle('planted', planted);
     this.timer.classList.toggle('buy', st.phase === 'buy');
     const inv = st.mode === 'tdm' && st.player.alive ? st.player.invulnerable : 0;
-    this.shield.classList.toggle('hidden', inv <= 0);
+    const guard = st.player.alive ? st.player.shieldLeft : 0;
+    this.shield.classList.toggle('hidden', inv <= 0 && guard <= 0);
     if (inv > 0) setText(this.shield, `무적 ${inv.toFixed(1)}초`);
+    else if (guard > 0) setText(this.shield, `보호막 ${guard.toFixed(1)}초`);
     if (st.mode === 'tdm') {
       setText(this.timer, clock(st.phaseLeft));
       setText(this.roundLine, `팀 데스매치 · 먼저 ${TDM.killTarget}킬`);

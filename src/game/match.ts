@@ -6,6 +6,7 @@
 import {
   ANCHOR_SHAPE, anchorMeleeDamage, anchorShotDamage, hurtAnchor, useAnchor, type Anchor, type AnchorAct,
 } from './anchor';
+import { healPlayer, ignite, inFire, launchMolotov, useMolotov, useShield, type Fire } from './skills';
 import { BOT, BOT_NAMES, BOT_WEAPONS, type BotDifficulty } from '../data/bots';
 import { DROPS, ECONOMY, type ShopItem } from '../data/economy';
 import { AGENTS, type AgentId, type Dash } from '../data/agents';
@@ -110,6 +111,8 @@ export interface MatchState extends PracticeState {
   lossStreak: Record<Team, number>;
   /** 바닥에 떨어진 무기(§E-2-1) */
   drops: Drop[];
+  /** 화염병 불길(§P P-10) */
+  fires: Fire[];
   /** 데스매치 힐팩(킬하면 죽은 자리에 떨어진다) */
   heals: HealPack[];
   /** 데스매치 부활까지 남은 시간(살아 있으면 0) */
@@ -170,6 +173,10 @@ export type MatchEvent =
   | { type: 'anchor'; id: number; act: AnchorAct; pos: Vec3; from: Vec3 }
   /** by가 id의 앵커를 맞혔다 */
   | { type: 'anchorHit'; id: number; by: number; pos: Vec3; broken: boolean }
+  /** id의 보호막: 켬 / 공격 한 번을 막고 사라짐(§P P-9) */
+  | { type: 'shield'; id: number; act: 'on' | 'block'; pos: Vec3 }
+  /** 화염병이 깨져 불이 붙었다(§P P-10) */
+  | { type: 'ignite'; id: number; pos: Vec3 }
   /** 봇이 쐈다(화면: 총구 화염·예광·소리) */
   | { type: 'botShot'; id: number; weapon: WeaponId; origin: Vec3; pellets: Pellet[]; tracer: boolean }
   | { type: 'botRespawn'; id: number }
@@ -433,6 +440,7 @@ export function createMatch(map: MapData, mode: MatchMode, startSide: Side, seed
     lossStreak: { us: 0, them: 0 },
     drops: [],
     heals: [],
+    fires: [],
     respawnLeft: 0,
     seenAlive: true,
     playerKilledBy: null,
@@ -508,6 +516,7 @@ export function startRound(map: MapData, st: MatchState, round: number): MatchEv
   st.dummies = [];
   st.projectiles = [];
   st.smokes = [];
+  st.fires = [];
   st.flashLeft = 0;
   st.flashTotal = 0;
   st.bomb = emptyBomb();
@@ -658,13 +667,19 @@ function finishMatch(st: MatchState, winner: Team | 'draw', out: MatchEvent[]): 
  * 봇은 맞으면 쏜 쪽을 들은 것으로 친다.
  */
 function hurt(
-  victim: Fighter, damage: number, cause: 'grenade' | 'shot', attacker: Fighter | null, weapon: WeaponId | DeathCause, head: boolean,
+  victim: Fighter, damage: number, cause: 'grenade' | 'shot' | 'fire', attacker: Fighter | null, weapon: WeaponId | DeathCause, head: boolean,
   out: MatchEvent[],
   book?: StatsBook,
   pen = false,
 ): void {
   const p = victim.p;
   if (!p.alive || damage <= 0 || p.invulnerable > 0) return;
+  // 보호막: 이 공격 하나(산탄이면 한 발 전체)를 통째로 막고 사라진다
+  if (p.shieldLeft > 0) {
+    p.shieldLeft = 0;
+    out.push({ type: 'shield', id: victim.id, act: 'block', pos: [p.x, p.y, p.z] });
+    return;
+  }
   const before = p.health + p.armor;
   const evs = damagePlayer(p, damage, cause);
   if (book && attacker && attacker.team !== victim.team) noteDamage(book, attacker.id, victim.id, before - p.health - p.armor, weapon);
@@ -794,13 +809,20 @@ export function stepMatch(
     else if ((f as Bot).remote) inp = remote?.get(f.id) ?? idleInput(f.p);
     else if (st.opts.ai) {
       const ctx = (ctxs[f.team] ??= botContext(map, worlds, st, f.team, all));
-      inp = thinkBot(ctx, f as Bot, dt);
+      inp = leaveFire(worlds.world, st, f, byId, thinkBot(ctx, f as Bot, dt));
     } else inp = idleInput(f.p);
     const d = dashInput(f.p, f.loadout, AGENTS[f.agent].dash, inp, st.phase !== 'buy');
     inp = d.inp;
     if (d.started) out.push({ type: 'dash', id: f.id, pos: [f.p.x, f.p.y, f.p.z] });
     const an = useAnchor(st.phase === 'buy' ? worlds.buy[sideOfTeam(st, f.team)] : worlds.world, f.p, f.loadout, AGENTS[f.agent].anchor, inp, dt);
     if (an) out.push({ type: 'anchor', id: f.id, ...an });
+    if (useShield(f.p, AGENTS[f.agent].shield, inp, st.phase !== 'buy')) out.push({ type: 'shield', id: f.id, act: 'on', pos: [f.p.x, f.p.y, f.p.z] });
+    if (useMolotov(f.p, f.loadout, AGENTS[f.agent].molotov, inp, st.phase !== 'buy', dt)) {
+      const pr = launchMolotov(st.nextId++, f.p, inp.yaw, inp.pitch);
+      pr.owner = f.id;
+      st.projectiles.push(pr);
+      if (f.id === PLAYER_ID) out.push({ type: 'throw', id: pr.id, kind: pr.kind });
+    }
     const site = siteFor(map, st, f);
     const planting = site !== null && inp.bombHeld;
     const defusing = !planting && inp.bombHeld && defuser === null && defusableBy(st, f)
@@ -879,7 +901,7 @@ export function stepMatch(
         for (const h of hits) {
           const victim = foes[bodies.indexOf(h.body)]!;
           // 무적인 적에게는 피해 0(화면에 '무효!', v0.10.7)
-          const immune = victim.p.invulnerable > 0;
+          const immune = guarded(victim.p);
           hurt(victim, h.damage, 'shot', f, a.weapon, h.zone === 'head', out, st.stats, h.penetrated);
           if (person) out.push({ type: 'hit', targetId: victim.id, zone: h.zone, damage: immune ? 0 : h.damage, killed: !victim.p.alive, penetrated: h.penetrated, point: h.point, source: a.weapon, by: f.id });
         }
@@ -895,7 +917,7 @@ export function stepMatch(
         if (m) {
           const victim = foes[bodies.indexOf(m.body)]!;
           const damage = damageAt(def, m.t, m.zone);
-          const immune = victim.p.invulnerable > 0;
+          const immune = guarded(victim.p);
           hurt(victim, damage, 'shot', f, a.weapon, m.zone === 'head', out, st.stats);
           if (person) out.push({ type: 'hit', targetId: victim.id, zone: m.zone, damage: immune ? 0 : damage, killed: !victim.p.alive, penetrated: false, point: m.point, source: a.weapon, by: f.id });
         }
@@ -923,12 +945,18 @@ export function stepMatch(
         const cy = f.p.y + HITBOX.body.min[1];
         const dmg = grenadeDamage(worlds.world.boxes, pr.x, pr.y, pr.z, f.p.x, cy, f.p.z);
         if (dmg <= 0) continue;
-        const immune = f.p.invulnerable > 0;
+        const immune = guarded(f.p);
         hurt(f, dmg, 'grenade', owner && owner !== f ? owner : null, 'grenade', false, out, st.stats);
         if (owner && owner !== f && (owner.id === PLAYER_ID || (owner as Bot).remote)) {
           out.push({ type: 'hit', targetId: f.id, zone: 'body', damage: immune ? 0 : dmg, killed: !f.p.alive, penetrated: false, point: [f.p.x, cy, f.p.z], source: 'grenade', by: owner.id });
         }
       }
+    },
+    molotov: (pr) => {
+      const def = AGENTS[byId.get(pr.owner)?.agent ?? 'woo'].molotov ?? AGENTS.woo.molotov!;
+      const fire = ignite(worlds.world, st.nextId++, pr, def);
+      st.fires.push(fire);
+      out.push({ type: 'ignite', id: fire.id, pos: fire.pos });
     },
     flash: (pr) => {
       let mine = 0;
@@ -951,6 +979,8 @@ export function stepMatch(
   st.flashLeft = Math.max(0, st.flashLeft - dt);
   for (const b of st.bots) b.flashLeft = Math.max(0, b.flashLeft - dt);
 
+  stepFires(worlds.world, st, all, byId, dt, out);
+
   // ── 4-1. 떨어진 무기 줍기(§E-2-1)
   const swaps = new Set<Fighter>();
   for (const [f, inp] of inputs) if (inp.pickup) swaps.add(f);
@@ -970,6 +1000,8 @@ export function stepMatch(
     f.p.anchor = null;
     f.p.anchorHeld = false;
     f.p.anchorSnap = 0;
+    f.p.shieldLeft = 0;
+    f.p.molotovHeld = false;
     const k: NonNullable<Fighter['killedBy']> = f.killedBy ?? { by: null, weapon: 'fall', head: false };
     f.killedBy = k;
     if (f.id === PLAYER_ID) st.playerKilledBy = k;
@@ -1140,6 +1172,51 @@ function freshAmmo(l: Loadout): void {
     w.reloading = false;
     w.reloadLeft = 0;
   }
+}
+
+/** 이 공격을 하나도 안 받는가(데스매치 부활 무적, 보호막). 맞힌 사람에게는 '무효!' */
+function guarded(p: PlayerState): boolean {
+  return p.invulnerable > 0 || p.shieldLeft > 0;
+}
+
+/** 불길: tick마다 안에 있는 상대는 피해, 던진 사람은 회복. 다른 아군에게는 아무 일도 없다 */
+function stepFires(world: World, st: MatchState, all: readonly Fighter[], byId: ReadonlyMap<number, Fighter>, dt: number, out: MatchEvent[]): void {
+  const def = AGENTS.woo.molotov!;
+  st.fires = st.fires.filter((fire) => {
+    fire.left -= dt;
+    if (fire.left <= 0) return false;
+    fire.tick -= dt;
+    if (fire.tick > 1e-6) return true;
+    fire.tick += def.tick;
+    const owner = byId.get(fire.owner);
+    if (!owner) return true;
+    for (const f of all) {
+      if (!f.p.alive || (f !== owner && f.team === owner.team) || !inFire(world, fire.pos, def.radius, f.p.x, f.p.y, f.p.z)) continue;
+      if (f === owner) {
+        healPlayer(f.p, def.heal);
+        continue;
+      }
+      if (f.p.invulnerable > 0) continue;
+      const immune = guarded(f.p);
+      hurt(f, def.damage, 'fire', owner, 'fire', false, out, st.stats);
+      if (owner.id === PLAYER_ID || (owner as Bot).remote) {
+        out.push({ type: 'hit', targetId: f.id, zone: 'body', damage: immune ? 0 : def.damage, killed: !f.p.alive, penetrated: false, point: [f.p.x, f.p.y + HITBOX.body.min[1], f.p.z], source: 'fire', by: owner.id });
+      }
+    }
+    return true;
+  });
+}
+
+/** 봇이 상대의 불 속에 있으면 가장 가까운 바깥으로 걸어 나온다 */
+function leaveFire(world: World, st: MatchState, f: Fighter, byId: ReadonlyMap<number, Fighter>, inp: MatchInput): MatchInput {
+  const p = f.p;
+  const fire = st.fires.find((x) => byId.get(x.owner)?.team !== f.team && inFire(world, x.pos, AGENTS.woo.molotov!.radius, p.x, p.y, p.z));
+  if (!fire) return inp;
+  let [dx, dz] = [p.x - fire.pos[0], p.z - fire.pos[2]];
+  const d = Math.hypot(dx, dz);
+  [dx, dz] = d > 0.05 ? [dx / d, dz / d] : [1, 0];
+  const [sin, cos] = [Math.sin(inp.yaw), Math.cos(inp.yaw)];
+  return { ...inp, moveX: dx * cos - dz * sin, moveY: -dx * sin - dz * cos, crouch: false, bombHeld: false };
 }
 
 /** 힐팩: 시간이 지나면 사라지고, 체력이나 방어구가 모자란 사람이 밟으면 둘 다 가득 찬다(100 + 50) */

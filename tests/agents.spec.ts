@@ -95,3 +95,53 @@ test('LEE: 앵커를 설치하고 멀어졌다가 버튼으로 돌아온다. 회
   await press(recall);
   await expect(recall).toBeHidden();
 });
+
+for (const agent of ['pig', 'woo'] as const) {
+  test(agent === 'pig' ? 'MR. PIG: 보호막을 두르고, 막으면 깨진다 (§P P-9)' : 'DR. WOO: 화염병을 들고 던지면 불이 붙는다 (§P P-10)', async ({ page }) => {
+    await page.goto('/');
+    await enter(page);
+    await play(page, 'tdm', { agent, difficulty: 'easy' });
+    const btn = page.locator('.btn-skill');
+    const press = async () => {
+      const box = (await btn.boundingBox())!;
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    await page.evaluate(() => {
+      const m = window.__cs!.match()!;
+      m.player.invulnerable = 999;
+      window.__cs!.controls.setView(window.__cs!.controls.yaw, -0.2);
+    });
+    const programs = () => page.evaluate(() => window.__cs!.gpu().programs);
+    const before = await programs();
+    await press();
+    if (agent === 'pig') {
+      await expect(page.locator('.shield-fx')).toBeVisible();
+      await expect(btn).toHaveAttribute('data-note', /초$/);
+      // 봇 둘도 두른 모습
+      await page.evaluate(() => {
+        const m = window.__cs!.match()!;
+        for (const team of ['us', 'them'] as const) m.bots.find((b) => b.team === team)!.p.shieldLeft = 20;
+        const p = m.player;
+        m.bots.slice(0, 2).forEach((b, i) => Object.assign(b.p, { x: p.x - Math.sin(p.yaw) * 4 + (i ? 1 : -1), z: p.z - Math.cos(p.yaw) * 4 }));
+        p.invulnerable = 0;
+      });
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: 'test-results/shield.png' });
+      await page.evaluate(() => (window.__cs!.match()!.player.shieldLeft = 0));
+      await expect(btn).toHaveAttribute('data-note', '사용함');
+      await expect(page.locator('.shield-fx')).toBeHidden();
+    } else {
+      await expect(btn).toHaveClass(/armed/);
+      await expect(page.locator('.btn-recall')).toBeVisible();
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: 'test-results/molotov-hold.png' });
+      await press();
+      await expect(btn).toHaveAttribute('data-note', '사용함');
+      await expect.poll(() => page.evaluate(() => window.__cs!.match()!.fires.length)).toBe(1);
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: 'test-results/molotov-fire.png' });
+    }
+    // 경기 중에 셰이더를 새로 만들지 않는다(멈칫하지 않게)
+    expect(await programs()).toBe(before);
+  });
+}

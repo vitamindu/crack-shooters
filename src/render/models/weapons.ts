@@ -3,6 +3,7 @@
  * 반환 그룹에는 총구 위치를 나타내는 'muzzle' 자식이 있다.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bombLeftHand, bombRightHand, gripHand, knifeHand, pistolSupportHand, supportHand } from './arms';
 import { buildKarambitVoid } from './karambit';
 import type { SkinId } from '../../data/skins';
@@ -948,12 +949,32 @@ export function buildBombViewModel(): THREE.Group {
 /** 종류마다 한 번만 만들어 같이 쓴다(던질 때마다 GPU에 새로 올리지 않게) */
 const THROWABLE_PARTS = new Map<string, { geo: THREE.BufferGeometry; mat: THREE.Material }>();
 
-export function buildThrowableMesh(kind: 'grenade' | 'smoke' | 'flash', radius: number): THREE.Mesh {
+/** 화염병(DR. WOO): 유리병, 상표, 입구를 막은 천과 불. 원점은 몸통 가운데, 높이 약 0.27m */
+function molotovParts(): { geo: THREE.BufferGeometry; mat: THREE.Material } {
+  const part = (g: THREE.BufferGeometry, y: number, color: number): THREE.BufferGeometry => {
+    const geo = g.toNonIndexed().translate(0, y, 0);
+    const c = new THREE.Color(color);
+    const n = geo.getAttribute('position').count;
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(Array.from({ length: n }, () => c.toArray()).flat()), 3));
+    return geo;
+  };
+  const cyl = (top: number, bottom: number, h: number): THREE.BufferGeometry => new THREE.CylinderGeometry(top, bottom, h, 10);
+  return {
+    geo: mergeGeometries([
+      part(cyl(0.036, 0.034, 0.12), 0, 0x3f6b2c), part(cyl(0.0372, 0.0368, 0.05), 0.004, 0xd9b56a), part(cyl(0.015, 0.036, 0.04), 0.08, 0x4b7c35),
+      part(cyl(0.014, 0.015, 0.04), 0.12, 0x4b7c35), part(cyl(0.012, 0.018, 0.035), 0.155, 0xe8dfcc),
+      part(new THREE.OctahedronGeometry(0.022, 0).scale(1, 1.9, 1), 0.2, 0xff8a1e), part(new THREE.OctahedronGeometry(0.013, 0).scale(1, 1.8, 1), 0.188, 0xffe27a),
+    ])!,
+    mat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.05, flatShading: true }),
+  };
+}
+
+export function buildThrowableMesh(kind: 'grenade' | 'smoke' | 'flash' | 'molotov', radius: number): THREE.Mesh {
   const key = `${kind}:${radius}`;
   let parts = THROWABLE_PARTS.get(key);
   if (!parts) {
     const color = kind === 'grenade' ? 0x4d5c3a : kind === 'smoke' ? 0x8c8c8c : 0xd8d2b0;
-    parts = {
+    parts = kind === 'molotov' ? molotovParts() : {
       geo: new THREE.IcosahedronGeometry(radius, 1),
       mat: new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.25, flatShading: true }),
     };

@@ -1,11 +1,11 @@
 /** 투척물: 날아가기·튕기기·터지기(수류탄 피해, 연막, 섬광) */
-import { FLASH, GRENADE, SMOKE, THROW, type ThrowableId } from '../data/throwables';
+import { FLASH, GRENADE, MOLOTOV, SMOKE, THROW, type ProjectileId } from '../data/throwables';
 import type { Aabb } from './map';
 import { dirFromAngles, firstBlock } from './ray';
 
 export interface Projectile {
   id: number;
-  kind: ThrowableId;
+  kind: ProjectileId;
   x: number;
   y: number;
   z: number;
@@ -26,13 +26,14 @@ export interface Smoke {
   left: number;
 }
 
-export function fuseOf(kind: ThrowableId): number {
+export function fuseOf(kind: ProjectileId): number {
+  if (kind === 'molotov') return MOLOTOV.fuse;
   return kind === 'grenade' ? GRENADE.fuse : kind === 'smoke' ? SMOKE.fuse : FLASH.fuse;
 }
 
 /** 던지기: 눈 위치와 시점에서 출발 */
 export function launch(
-  id: number, kind: ThrowableId, ex: number, ey: number, ez: number, yaw: number, pitch: number,
+  id: number, kind: ProjectileId, ex: number, ey: number, ez: number, yaw: number, pitch: number,
   carryVx: number, carryVz: number,
 ): Projectile {
   const up = (THROW.upAngle * Math.PI) / 180;
@@ -91,8 +92,11 @@ export function previewPath(boxes: readonly Aabb[], start: Projectile, dt: numbe
   const pts: [number, number, number][] = [[p.x, p.y, p.z]];
   const steps = Math.ceil(THROW.previewTime / dt);
   for (let i = 0; i < steps; i++) {
-    moveProjectile(boxes, p, dt);
-    if (i % 2 === 1) pts.push([p.x, p.y, p.z]);
+    const hit = moveProjectile(boxes, p, dt);
+    // 화염병은 닿자마자 깨진다
+    const end = hit && p.kind === 'molotov';
+    if (end || i % 2 === 1) pts.push([p.x, p.y, p.z]);
+    if (end) break;
   }
   return pts;
 }

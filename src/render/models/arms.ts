@@ -202,6 +202,11 @@ export function anchorHoldHand(g: THREE.Object3D): void {
   attach(g, 'cradle', CRADLE, { aim: [-0.62, 0.3, -0.72], back: [0.35, -0.9, 0.2], at: [0, 0.074, -0.018], to: [0, 0.006, 0], elbow: [0.24, -0.2, 0.3] });
 }
 
+/** 화염병 몸통을 쥔 오른손. g 원점 = 병 몸통 가운데 */
+export function bottleHand(g: THREE.Object3D): void {
+  attach(g, 'fist', FIST, { aim: [-0.72, 0.3, -0.62], back: [0.62, 0.1, 0.78], at: [0, 0.074, -0.046], to: [0, -0.012, 0], elbow: [0.2, -0.22, 0.16], shoulder: [0.34, -0.6, 0.36] });
+}
+
 /** 손가락을 튕기는 오른손(사용자): 엄지 쪽이 화면을 본다. g 원점 = 손가락 끝 */
 export function snapHand(g: THREE.Object3D): { setSnapped(on: boolean): void } {
   const at = fingerPoints('middle', PINCH.middle)[3]!;

@@ -3,7 +3,7 @@
  * 도구는 face-kit.ts.
  */
 import type * as THREE from 'three';
-import { Faces, HeadShape, curtainHair, ears, edgeOf, goggles, mole, neck, nose, shadeOf, skull, v3, type P2, type V } from './face-kit';
+import { Faces, HeadShape, curtainHair, ears, edgeOf, glasses, goggles, lips, mole, narrowEyes, neck, nose, shadeOf, skull, type P2 } from './face-kit';
 
 const SCALE = 0.092;
 
@@ -16,72 +16,11 @@ const volume = new HeadShape([
   [2.85, 1.15, 1.06, 1.18], [3.14, 0.9, 0.82, 0.93], [3.32, 0.54, 0.48, 0.58], [3.4, 0.05, 0.05, 0.05],
 ]);
 const collar = new HeadShape([[-1, 0.95, 1.02, 0.8], [0.2, 0.72, 0.92, 0.62]]);
-const face = (x: number, y: number, g = 0): V => shape.face(x, y, g);
 const shade = shadeOf(0xdba57e);
 const HAIR = [0x211d1e, 0x393132, 0x2b2526] as const;
 
-const EYE_Y = 1.6;
-
-/** 가늘고 긴 홑꺼풀 눈 */
-function eyes(f: Faces): void {
-  const up: P2 = [[0.25, -0.03], [0.32, 0.016], [0.41, 0.045], [0.5, 0.048], [0.6, 0.03], [0.69, -0.008]];
-  const dn: P2 = [[0.25, -0.03], [0.33, -0.044], [0.42, -0.052], [0.51, -0.05], [0.6, -0.036], [0.69, -0.008]];
-  const lash = [0.004, 0.014, 0.02, 0.022, 0.022, 0.01];
-  const top = up.map(([x, y], k) => [x, y + lash[k]!] as const);
-  const lid: P2 = [[0.2, 0.13], [0.3, 0.17], [0.41, 0.19], [0.52, 0.185], [0.64, 0.16], [0.77, 0.09]];
-  const bag: P2 = [[0.24, -0.06], [0.33, -0.1], [0.42, -0.12], [0.52, -0.115], [0.62, -0.09], [0.71, -0.04]];
-  for (const s of [-1, 1]) {
-    const on = (l: P2, g: number): V[] => l.map(([x, y]) => face(s * x, EYE_Y + y, g));
-    f.strip(0xd6c5ba, on(dn, 0.03), on(up, 0.03));
-    f.fan(0x2a201c, on([[0.42, -0.05], [0.51, -0.049], [0.545, -0.018], [0.55, 0.018], [0.535, 0.042], [0.46, 0.049], [0.39, 0.04], [0.375, 0.015], [0.382, -0.02]], 0.045));
-    f.fan(0x0d0908, on([[0.436, -0.014], [0.463, -0.024], [0.49, -0.014], [0.497, 0.006], [0.49, 0.026], [0.463, 0.034], [0.436, 0.026], [0.429, 0.006]], 0.052));
-    f.strip(0x33211a, on(up.map(([x, y]) => [x, y - 0.004] as const), 0.058), on(top, 0.064));
-    f.strip(shade(-0.02), on(top, 0.056), on(lid, 0.014));
-    f.strip(shade(-0.035), on(bag, 0.012), on(dn, 0.034));
-    // 눈썹(앞머리에 반쯤 가린다)
-    f.strip(0x40322c, on([[0.16, 0.25], [0.3, 0.29], [0.46, 0.315], [0.62, 0.3], [0.8, 0.22]], 0.03),
-      on([[0.15, 0.34], [0.3, 0.39], [0.46, 0.41], [0.63, 0.38], [0.82, 0.26]], 0.04));
-  }
-}
-
-/** 윗입술 산이 뚜렷한 도톰한 입술 */
-function mouth(f: Faces): void {
-  const xs = [-0.35, -0.21, -0.08, 0, 0.08, 0.21, 0.35];
-  const row = (ys: readonly number[], gs: readonly number[]): V[] => xs.map((x, i) => face(x, ys[i]!, gs[i]!));
-  const line = row([0.655, 0.67, 0.675, 0.66, 0.675, 0.67, 0.655], [0.01, 0.05, 0.075, 0.075, 0.075, 0.05, 0.01]);
-  f.strip(0xb87262, line, row([0.665, 0.755, 0.815, 0.795, 0.815, 0.755, 0.665], [0.01, 0.025, 0.045, 0.04, 0.045, 0.025, 0.01]));
-  const full = row([0.65, 0.6, 0.572, 0.568, 0.572, 0.6, 0.65], [0.01, 0.065, 0.09, 0.093, 0.09, 0.065, 0.01]);
-  f.strip(0xcf7a74, line, full);
-  f.strip(0xb8685f, full, row([0.645, 0.548, 0.512, 0.506, 0.512, 0.548, 0.645], [0.01, 0.01, 0.015, 0.015, 0.015, 0.01, 0.01]));
-  f.strip(0x6d302b, line.map((p) => v3(p.x, p.y - 0.007, p.z + 0.008)), line.map((p) => v3(p.x, p.y + 0.009, p.z + 0.008)));
-}
-
-/** 가는 검은 테 안경: 아래로 갈수록 둥근 렌즈 두 개, 코다리, 귀까지 가는 다리. 렌즈는 비워 둔다(눈이 보이게) */
-function glasses(f: Faces): void {
-  const INK = 0x17151a;
-  const CY = 1.52;
-  const CX = 0.505;
-  // 렌즈 테두리(가운데 기준, 바깥이 +)
-  const rim: P2 = [[-0.33, 0.12], [-0.2, 0.27], [0, 0.31], [0.2, 0.28], [0.34, 0.14], [0.35, -0.03], [0.27, -0.2], [0.12, -0.3], [-0.1, -0.3], [-0.26, -0.19], [-0.34, -0.03]];
-  // 얼굴을 따라 살짝 휜 면 위
-  const z = (x: number): number => 1.17 - 0.24 * x * x;
-  for (const s of [-1, 1]) {
-    const loop = (k: number, dz: number): V[] => [...rim, rim[0]!].map(([x, y]) => v3(s * (CX + x * k), CY + y * k, z(CX + x * k) + dz));
-    const [inner, outer] = [loop(1.045, 0), loop(1.12, 0)];
-    f.strip(INK, inner, outer);
-    // 두께(옆에서도 보이게)
-    f.strip(INK, outer, loop(1.12, -0.05));
-    // 유리에 비친 빛 한 줄
-    f.fan(0xeadfd6, [[0.12, 0.2], [0.17, 0.2], [0.06, 0.06], [0.03, 0.06]].map(([x, y]) => v3(s * CX + x!, CY + y!, z(CX) - 0.01)));
-    // 다리
-    const a = v3(s * (CX + 0.38), CY + 0.1, z(CX + 0.38));
-    const bar = (dy: number): V[] => [v3(a.x, a.y + dy, a.z), v3(s * 1.05, CY + 0.1 + dy, 0.62), v3(s * 1.09, CY + 0.06 + dy, -0.05)];
-    f.strip(INK, bar(-0.02), bar(0.02));
-  }
-  // 코다리
-  const bridge = (dy: number): V[] => [-0.14, -0.07, 0, 0.07, 0.14].map((x) => v3(x, CY + 0.12 - x * x * 2.4 + dy, 1.19));
-  f.strip(INK, bridge(0), bridge(0.035));
-}
+/** 가는 테: 아래로 갈수록 둥근 렌즈 */
+const RIM: P2 = [[-0.33, 0.12], [-0.2, 0.27], [0, 0.31], [0.2, 0.28], [0.34, 0.14], [0.35, -0.03], [0.27, -0.2], [0.12, -0.3], [-0.1, -0.3], [-0.26, -0.19], [-0.34, -0.03]];
 
 /** 앞머리 끝: 얼굴 왼쪽(화면 왼쪽)은 눈썹을 덮고, 가르마 오른쪽으로 이마가 조금 보인다 */
 const EDGE: P2 = [
@@ -98,10 +37,14 @@ export function headLee(part: (color: number) => THREE.Material): THREE.Mesh[] {
   const f = new Faces();
   skull(f, shape, shade, 3, 0xe58f7c);
   nose(f, shape, shade, -0.06, 1.12);
-  eyes(f);
-  mouth(f);
+  narrowEyes(f, shape, shade, { y: 1.6 });
+  // 윗입술 산이 뚜렷한 도톰한 입술
+  lips(f, shape, {
+    half: 0.35, line: [0.66, 0.675, 0.67, 0.655], upper: [0.795, 0.815, 0.755, 0.665], lower: [0.568, 0.572, 0.6, 0.65], under: [0.506, 0.512, 0.548, 0.645],
+    colors: [0xb87262, 0xcf7a74, 0xb8685f],
+  });
   curtainHair(f, { shape, volume, edge: edgeOf(EDGE), part: 1, colors: HAIR, locks: LOCKS });
-  glasses(f);
+  glasses(f, { cx: 0.505, cy: 1.52, rim: RIM, frame: 0x17151a, metal: 0x17151a });
   goggles(f, collar, -2.78, 0);
   ears(f, 0xd28870, 1.15, 1.3, 2);
   mole(f, shape, -0.72, 1.12, 0.013, 0x8a5a44);

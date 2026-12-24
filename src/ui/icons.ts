@@ -95,7 +95,14 @@ const TELEPORT = svg('0 0 48 48', '<path d="M32 8l9 16-9 16-9-16z"/><path d="M4 
 /** 회수: 되돌아오는 화살표 */
 const RECALL = svg('0 0 48 48', '<path d="M18 8v8h10a13 13 0 0 1 0 26H12v-7h16a6 6 0 0 0 0-12H18v8L5 19z"/>');
 
+/** 보호막 */
+const SHIELD = svg('0 0 48 48', '<path d="M24 4l17 6v13c0 10-7 17-17 21C14 40 7 33 7 23V10z" opacity=".55"/><path d="M24 10l11 4v9c0 7-4.500 11.500-11 14.500z"/>');
+/** 화염병 */
+const MOLOTOV = svg('0 0 48 48', '<path d="M29 14l5 5-3 4c2 4 1 7-1 9L18 44c-2 2-5 2-7 0l-7-7c-2-2-2-5 0-7l12-12c2-2 5-3 9-1z"/><path d="M36 17c-5-3-5-7-1-10 0 2 1 3 2 3 1-3 3-5 6-6-1 4 4 7 0 11-2 2-4 3-7 2z" opacity=".85"/>');
+
 export const ICON = {
+  shield: SHIELD,
+  molotov: MOLOTOV,
   dash: DASH,
   anchor: ANCHOR,
   teleport: TELEPORT,

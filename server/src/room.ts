@@ -351,6 +351,7 @@ export class MatchRoom {
         id: b.id, x: b.p.x, y: b.p.y, z: b.p.z, yaw: b.p.yaw, pitch: b.p.pitch, vx: b.p.vx, vz: b.p.vz,
         crouched: b.p.crouched, alive: b.p.alive, grounded: b.p.grounded, weapon: currentWeapon(b.loadout).id, gait: b.p.gait,
         ...(b.p.anchor ? { anchor: b.p.anchor.pos } : {}),
+        ...(b.p.shieldLeft > 0 ? { shield: true as const } : {}),
       });
     }
     return {
@@ -369,6 +370,7 @@ export class MatchRoom {
       fighters,
       projectiles: st.projectiles,
       smokes: st.smokes,
+      fires: st.fires.map((f) => ({ id: f.id, pos: f.pos, left: f.left, owner: f.owner })),
       heals: st.heals.map((h) => ({ id: h.id, pos: h.pos })),
       drops: st.drops.map((d) => ({ id: d.id, weapon: d.weapon.id, pos: d.pos, owner: d.owner, lockLeft: d.lockLeft })),
       events: p.events.filter((e) => this.forPlayer(p, me, e)).map((e) => (e.type === 'flash' ? { ...e, duration: me.flashLeft } : e)),
@@ -386,6 +388,8 @@ export class MatchRoom {
       case 'dash':
       case 'anchor':
         return e.id !== p.id;
+      case 'shield':
+        return e.act !== 'on' || e.id !== p.id;
       case 'shot':
       case 'swing':
       case 'throw':

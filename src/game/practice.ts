@@ -4,7 +4,7 @@
  */
 import { HITBOX } from '../data/hitbox';
 import { MELEE, SHOOTING, WEAPONS, penetrationOf, damageAt, type HitZone, type WeaponId } from '../data/weapons';
-import type { ThrowableId } from '../data/throwables';
+import type { ProjectileId } from '../data/throwables';
 import { createDummy, damageDummy, rayHitDummy, stepDummy, type Body, type Dummy } from './dummies';
 import type { MapData, Vec3, World } from './map';
 import { createPlayer, damagePlayer, eyeHeight, stepPlayer, type PlayerEvent, type PlayerInput, type PlayerState } from './player';
@@ -47,15 +47,15 @@ export type GameEvent =
   | { type: 'shot'; weapon: WeaponId; origin: Vec3; pellets: Pellet[]; tracer: boolean }
   | { type: 'swing'; weapon: WeaponId; hit: boolean }
   /** by: 맞힌 사람(온라인에서 누구에게 보낼지) */
-  | { type: 'hit'; targetId: number; zone: HitZone; damage: number; killed: boolean; penetrated: boolean; point: Vec3; source: WeaponId | 'grenade'; by?: number }
-  | { type: 'throw'; id: number; kind: ThrowableId }
+  | { type: 'hit'; targetId: number; zone: HitZone; damage: number; killed: boolean; penetrated: boolean; point: Vec3; source: WeaponId | 'grenade' | 'fire'; by?: number }
+  | { type: 'throw'; id: number; kind: ProjectileId }
   | { type: 'bounce'; id: number; pos: Vec3 }
   | { type: 'explode'; id: number; pos: Vec3 }
   | { type: 'smokeStart'; smokeId: number; pos: Vec3 }
   | { type: 'smokeEnd'; smokeId: number }
   | { type: 'flash'; id: number; pos: Vec3; duration: number }
   /** id: 다친 사람(온라인에서 누구에게 보낼지) */
-  | { type: 'playerHurt'; damage: number; cause: 'grenade' | 'bomb' | 'shot'; from?: Vec3; id?: number; /** 머리에 맞았다(화면 흔들림) */ head?: boolean }
+  | { type: 'playerHurt'; damage: number; cause: 'grenade' | 'bomb' | 'shot' | 'fire'; from?: Vec3; id?: number; /** 머리에 맞았다(화면 흔들림) */ head?: boolean }
   | { type: 'dummyRespawn'; id: number };
 
 export function createPractice(map: MapData, seed = 1): PracticeState {
@@ -224,6 +224,8 @@ export function resolveFire<T extends Body>(
 export interface ThrownHandlers {
   grenade: (pr: Projectile) => void;
   flash: (pr: Projectile) => void;
+  /** 화염병이 깨졌다(경기에서만) */
+  molotov?: (pr: Projectile) => void;
 }
 
 /** 투척물 이동·폭발과 연막 시간. 연습과 경기가 같이 쓴다 */
@@ -231,7 +233,10 @@ export function stepThrown(
   world: World, st: Pick<PracticeState, 'projectiles' | 'smokes' | 'nextId'>, dt: number, events: GameEvent[], on: ThrownHandlers,
 ): void {
   for (const pr of [...st.projectiles]) {
-    if (moveProjectile(world.boxes, pr, dt)) events.push({ type: 'bounce', id: pr.id, pos: [pr.x, pr.y, pr.z] });
+    if (moveProjectile(world.boxes, pr, dt)) {
+      if (pr.kind === 'molotov') pr.fuse = 0;
+      else events.push({ type: 'bounce', id: pr.id, pos: [pr.x, pr.y, pr.z] });
+    }
     pr.fuse -= dt;
     if (pr.fuse > 0) continue;
     st.projectiles.splice(st.projectiles.indexOf(pr), 1);
@@ -243,6 +248,8 @@ export function stepThrown(
       const sm = createSmoke(st.nextId++, pr.x, pr.y, pr.z);
       st.smokes.push(sm);
       events.push({ type: 'smokeStart', smokeId: sm.id, pos });
+    } else if (pr.kind === 'molotov') {
+      on.molotov?.(pr);
     } else {
       on.flash(pr);
     }

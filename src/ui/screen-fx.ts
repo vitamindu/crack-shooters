@@ -1,4 +1,4 @@
-/** 화면을 덮는 효과(1.0.0): 힐팩 회복(연두색), 앵커 순간이동(하늘색 빛줄기), 섬광(광원에서 뻗는 햇살). 판정과 무관 */
+/** 화면을 덮는 효과(1.0.0): 힐팩 회복(연두색), 앵커 순간이동(하늘색 빛줄기), 보호막(가장자리 하늘색 벌집빛), 섬광(광원에서 뻗는 햇살). 판정과 무관 */
 
 const HEAL_TIME = 0.9;
 /** 섬광 그림은 흐릿해서 작게 그려 늘려 쓴다 */
@@ -77,6 +77,39 @@ export class WarpFx {
 
   clear(): void {
     this.left = 0;
+    this.root.classList.add('hidden');
+  }
+}
+
+/** 보호막(§P P-9): 두르고 있는 동안 가장자리가 하늘색으로 빛나고, 공격을 막으면 번쩍이며 깨진다 */
+export class ShieldFx {
+  private readonly root: HTMLDivElement;
+  private left = 0;
+
+  constructor(before: HTMLElement) {
+    this.root = div(document.body, 'shield-fx hidden');
+    before.parentElement?.insertBefore(this.root, before);
+  }
+
+  block(): void {
+    this.left = 0.45;
+    this.root.classList.remove('blocked');
+    void this.root.offsetWidth;
+    this.root.classList.add('blocked');
+  }
+
+  /** guard: 남은 시간(초) */
+  update(guard: number, dt: number): void {
+    this.left = Math.max(0, this.left - dt);
+    if (this.left <= 0) this.root.classList.remove('blocked');
+    this.root.classList.toggle('hidden', guard <= 0 && this.left <= 0);
+    // 곧 끝나면 깜빡인다
+    this.root.classList.toggle('ending', guard > 0 && guard < 2);
+  }
+
+  clear(): void {
+    this.left = 0;
+    this.root.classList.remove('blocked');
     this.root.classList.add('hidden');
   }
 }

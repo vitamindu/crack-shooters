@@ -1,5 +1,5 @@
 /** 캐릭터(§P). 체력·속도·히트박스는 모두 같고, 작은 능력 하나와 겉모습만 다르다 */
-export type AgentId = 'soldier' | 'h' | 'gangdu' | 'lee';
+export type AgentId = 'soldier' | 'h' | 'gangdu' | 'lee' | 'pig' | 'woo';
 
 /** 체력 자동 재생: 마지막 피해 뒤 delay초가 지나면 interval초마다 1씩. 방어구는 회복하지 않는다 */
 export interface Regen {
@@ -31,6 +31,22 @@ export interface AnchorSkill {
   settle: number;
 }
 
+/** 보호막: 라운드(부활)마다 한 번. time초 안에 받는 상대 공격 한 번을 막고 사라진다(낙하·설치 폭탄은 못 막는다) */
+export interface ShieldSkill {
+  time: number;
+}
+
+/** 화염병: 라운드(부활)마다 한 번. 바닥에 닿으면 radius(m) 불길이 duration초 동안 tick초마다 상대를 damage만큼 태우고, 던진 사람은 heal만큼 회복한다 */
+export interface MolotovSkill {
+  radius: number;
+  duration: number;
+  tick: number;
+  damage: number;
+  heal: number;
+  /** 던지거나 도로 넣은 뒤 총을 못 쏘는 시간(초) */
+  settle: number;
+}
+
 export interface AgentDef {
   id: AgentId;
   name: string;
@@ -39,6 +55,8 @@ export interface AgentDef {
   regen: Regen | null;
   dash: Dash | null;
   anchor: AnchorSkill | null;
+  shield?: ShieldSkill;
+  molotov?: MolotovSkill;
 }
 
 export const AGENTS: Readonly<Record<AgentId, AgentDef>> = {
@@ -64,10 +82,22 @@ export const AGENTS: Readonly<Record<AgentId, AgentDef>> = {
     dash: null,
     anchor: { reach: 4, range: 15, hp: 1, arm: 1, cooldown: 20, broken: 20, snap: 0.15, settle: 0.3 },
   },
+  pig: {
+    id: 'pig', name: 'MR. PIG',
+    skill: '라운드마다 한 번 보호막을 두른다. 10초 안에 받는 상대 공격 한 번을 완전히 막아 준다(낙하·설치 폭탄 제외)',
+    regen: null, dash: null, anchor: null,
+    shield: { time: 10 },
+  },
+  woo: {
+    id: 'woo', name: 'DR. WOO',
+    skill: '라운드마다 한 번 화염병을 꺼내 던진다. 불길은 5초 동안 상대를 태우고, 던진 자신은 그 안에서 체력을 회복한다(방어구 제외)',
+    regen: null, dash: null, anchor: null,
+    molotov: { radius: 1.8, duration: 5, tick: 0.25, damage: 5, heal: 3, settle: 0.3 },
+  },
 };
 
 /** 요원 선택 창에 나오는 순서. 처음에는 맨 앞이 골라져 있다 */
-export const AGENT_ORDER: readonly AgentId[] = ['h', 'gangdu', 'lee', 'soldier'];
+export const AGENT_ORDER: readonly AgentId[] = ['h', 'gangdu', 'lee', 'pig', 'woo', 'soldier'];
 
 export function isAgentId(v: unknown): v is AgentId {
   return typeof v === 'string' && (AGENT_ORDER as readonly string[]).includes(v);
