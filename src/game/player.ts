@@ -1,4 +1,5 @@
 /** 플레이어 이동 시뮬레이션(고정 틱). 서버와 클라이언트가 같은 코드를 쓴다. */
+import type { Regen } from '../data/agents';
 import { CAMERA_FX } from '../data/effects';
 import { MOVEMENT, PLAYER_SHAPE, PLAYER_STATS, fallDamage, jumpSpeed } from '../data/movement';
 import { isFree, moveVertical, slideHorizontal, touchingLadder } from './collision';
@@ -49,6 +50,8 @@ export interface PlayerState {
    */
   eyeCrouch: number;
   eyeStep: number;
+  /** 마지막 피해(방어구가 막은 것 포함) 뒤 지난 시간(초). 자동 재생용 */
+  unhurt: number;
 }
 
 export type Gait = 'idle' | 'walk' | 'run' | 'crouch';
@@ -75,7 +78,7 @@ export function createPlayer(spawn: Spawn): PlayerState {
     crouched: false, grounded: true, onLadder: false, ladderLock: 0,
     peakY: spawn.pos[1],
     health: PLAYER_STATS.maxHealth, alive: true, gait: 'idle', invulnerable: 0, armor: 0,
-    eyeCrouch: 0, eyeStep: 0,
+    eyeCrouch: 0, eyeStep: 0, unhurt: 0,
   };
 }
 
@@ -131,6 +134,7 @@ function approach(vx: number, vz: number, tx: number, tz: number, maxDelta: numb
 /** 플레이어에게 피해를 준다(낙하 외: 수류탄 등). 죽으면 death 이벤트 */
 export function damagePlayer(s: PlayerState, damage: number, cause: DeathCause): PlayerEvent[] {
   if (!s.alive || damage <= 0 || s.invulnerable > 0) return [];
+  s.unhurt = 0;
   // 방어구가 먼저 받는다(다 깎이면 체력). 낙하는 방어구가 막지 않는다
   if (s.armor > 0 && cause !== 'fall') {
     const a = Math.min(s.armor, damage);
@@ -143,6 +147,16 @@ export function damagePlayer(s: PlayerState, damage: number, cause: DeathCause):
   s.alive = false;
   s.vx = s.vy = s.vz = 0;
   return [{ type: 'death', cause }];
+}
+
+/** 체력 자동 재생 한 틱(§P). delay초 동안 피해가 없으면 interval초마다 1씩, 최대 체력까지. 방어구는 그대로 */
+export function regenPlayer(s: PlayerState, regen: Regen | null, dt: number): void {
+  if (!s.alive) return;
+  const healed = (): number => (regen ? Math.max(0, Math.floor((s.unhurt - regen.delay) / regen.interval + 1e-6)) : 0);
+  const before = healed();
+  s.unhurt += dt;
+  const gain = healed() - before;
+  if (gain > 0) s.health = Math.min(PLAYER_STATS.maxHealth, s.health + gain);
 }
 
 /** 한 틱 진행. 상태를 직접 바꾸고 이벤트를 돌려준다. */
@@ -296,6 +310,7 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
       const taken = s.invulnerable > 0 ? 0 : damage;
       events.push({ type: 'land', drop, damage: taken });
       if (taken > 0) {
+        s.unhurt = 0;
         s.health = Math.max(0, s.health - taken);
         if (s.health === 0) {
           s.alive = false;

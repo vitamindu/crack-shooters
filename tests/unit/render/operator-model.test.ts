@@ -66,6 +66,35 @@ describe('캐릭터 모델 "실사 특수부대"', () => {
     expect(goggle).toBeGreaterThan(0);
   });
 
+  it('AGENT H는 머리만 다르다: 그래도 메시 하나, 머리는 판정 근처에 있고 고글은 앞에만 있다', () => {
+    const soldier = meshesOf(buildOperator('us'))[0]!.geometry;
+    const r = buildOperator('them', 'h');
+    expect(meshesOf(r)).toHaveLength(1);
+    const geo = meshesOf(r)[0]!.geometry;
+    expect(geo).not.toBe(soldier);
+    expect(meshesOf(buildOperator('us', 'h'))[0]!.geometry).toBe(geo);
+    const [pos, joint, color] = ['position', 'joint', 'color'].map((n) => geo.getAttribute(n)!) as [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute];
+    const head = new THREE.Box3();
+    const v = new THREE.Vector3();
+    let goggle = 0;
+    for (let k = 0; k < pos.count; k++) {
+      if (joint.getX(k) !== 1) continue;
+      head.expandByPoint(v.fromBufferAttribute(pos, k));
+      // 노란 렌즈: 빨강이 가득하고 파랑이 거의 없다
+      if (color.getX(k) > 0.95 && color.getZ(k) < 0.1) {
+        goggle++;
+        expect(pos.getZ(k)).toBeLessThan(0);
+      }
+    }
+    expect(goggle).toBeGreaterThan(0);
+    const reach = HITBOX.head.radius + 0.04;
+    expect(head.max.x).toBeLessThan(reach);
+    expect(head.min.x).toBeGreaterThan(-reach);
+    expect(head.max.y).toBeLessThan(reach + 0.03);
+    // 대원보다 무겁지 않다
+    expect(geo.index!.count).toBeLessThan(soldier.index!.count * 1.1);
+  });
+
   it('그리기 직전에 관절 자세가 캐릭터 기준으로 담긴다(걷기·쓰러짐이 셰이더로 간다)', () => {
     const r = buildOperator('us');
     r.root.position.set(5, 0, -3);

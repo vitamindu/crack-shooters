@@ -116,7 +116,7 @@ export class BotsView {
 
   private build(bot: Bot): Entry {
     const team = bot.team;
-    const rig = buildOperator(team);
+    const rig = buildOperator(team, bot.agent);
     const { root, body, upper, headGroup, arms, legL, legR, mats } = rig;
     if (team === 'them') setOutline(rig, this.outline);
     else setSilhouette(rig, 'off');
@@ -173,7 +173,7 @@ export class BotsView {
     for (const bot of bots) {
       seen.add(bot.id);
       let e = this.entries.get(bot.id);
-      if (!e || e.team !== bot.team) {
+      if (!e || e.team !== bot.team || e.rig.agent !== bot.agent) {
         if (e) this.drop(e);
         e = this.build(bot);
         this.entries.set(bot.id, e);

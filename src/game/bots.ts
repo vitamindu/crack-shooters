@@ -3,6 +3,7 @@
  * 입력을 만들 뿐이고, 움직임·사격 판정은 사람과 같은 코드(stepPlayer·stepWeapons)를 탄다. 결정적(시드 난수).
  */
 import { BOT, BOT_SKILL, type BotDifficulty, type BotSkill } from '../data/bots';
+import type { AgentId } from '../data/agents';
 import { BOMB_MODE } from '../data/match';
 import { HITBOX } from '../data/hitbox';
 import { WEAPONS } from '../data/weapons';
@@ -35,6 +36,8 @@ export interface Fighter {
   killedBy: { by: number | null; weapon: WeaponId | DeathCause; head: boolean; pen?: boolean } | null;
   /** 돈과 이번 구매 단계에 산 것(폭파 모드, §E-2) */
   wallet: Wallet;
+  /** 캐릭터(§P): 겉모습과 작은 능력 */
+  agent: AgentId;
 }
 
 export interface Bot extends Fighter {

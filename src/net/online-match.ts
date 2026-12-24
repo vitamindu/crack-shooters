@@ -84,7 +84,7 @@ export class NetMatch {
       this.toLocal.set(r.id, r.id);
       const b: Bot = {
         id: r.id, name: r.name, team: this.team(r.team),
-        p: createPlayer({ pos: [0, -100, 0], yaw: 0 }), loadout: createLoadout(null, 'spark', false), killedBy: null, wallet: createWallet(),
+        p: createPlayer({ pos: [0, -100, 0], yaw: 0 }), loadout: createLoadout(null, 'spark', false), killedBy: null, wallet: createWallet(), agent: 'soldier',
         brain: createBrain('normal', 0), flashLeft: 0, respawnLeft: 0, seenAlive: true, remote: true,
       };
       return b;

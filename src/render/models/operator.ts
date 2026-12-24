@@ -12,7 +12,9 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { HITBOX } from '../../data/hitbox';
+import type { AgentId } from '../../data/agents';
 import type { EnemyOutline } from '../../data/settings';
+import { headH } from './head-h';
 
 export type Team = 'us' | 'them';
 export type RigMaterial = THREE.MeshLambertMaterial;
@@ -35,6 +37,7 @@ export interface OperatorRig {
   pose: { value: THREE.Matrix4[] };
   /** 이 봇만의 재질(피격 번쩍임). userData.baseEmissive에 원래 발광색 */
   mats: RigMaterial[];
+  agent: AgentId;
 }
 
 /** 장비 바탕색: 팀 색을 빼고 레인저 그린으로 통일(적 구분은 테두리 빛, setOutline) */
@@ -431,14 +434,15 @@ function buildShin(t: THREE.Group, p: Palette): void {
   put(t, rbox(0.12, 0.028, 0.23, 0.01, p.sole), 0, footY + 0.014, -0.04);
 }
 
-/** 캐릭터 전체 도형(관절 기준 좌표 + 관절 번호). 한 번만 만들어 모두 같이 쓴다 */
-let bodyGeo: THREE.BufferGeometry | null = null;
-function bodyGeometry(): THREE.BufferGeometry {
-  if (bodyGeo) return bodyGeo;
+/** 캐릭터 전체 도형(관절 기준 좌표 + 관절 번호). 겉모습마다 한 번만 만들어 모두 같이 쓴다. 머리만 다르다 */
+const bodyGeos = new Map<AgentId, THREE.BufferGeometry>();
+function bodyGeometry(agent: AgentId): THREE.BufferGeometry {
+  const made = bodyGeos.get(agent);
+  if (made) return made;
   const p = palette();
   const build = [
     (t: THREE.Group) => buildUpper(t, p),
-    (t: THREE.Group) => buildHead(t, p),
+    (t: THREE.Group) => (agent === 'h' ? headH(part).forEach((m) => t.add(m)) : buildHead(t, p)),
     (t: THREE.Group) => buildArms(t, p),
     (t: THREE.Group) => buildThigh(t, p, -1),
     (t: THREE.Group) => buildShin(t, p),
@@ -451,13 +455,14 @@ function bodyGeometry(): THREE.BufferGeometry {
     return bake(t, i);
   });
   // 똑같은 꼭짓점은 한 번만 계산하게 묶는다(모양은 그대로)
-  bodyGeo = mergeVertices(mergeGeometries(parts, false)!, 1e-5);
-  bodyGeo.boundingSphere = BOUNDS;
-  return bodyGeo;
+  const geo = mergeVertices(mergeGeometries(parts, false)!, 1e-5);
+  geo.boundingSphere = BOUNDS;
+  bodyGeos.set(agent, geo);
+  return geo;
 }
 
 /** 봇 하나의 캐릭터: 도형·질감은 같이 쓰고 관절과 재질만 따로 만든다(자세·피격 번쩍임) */
-export function buildOperator(team: Team): OperatorRig {
+export function buildOperator(team: Team, agent: AgentId = 'soldier'): OperatorRig {
   void team; // 양 팀 겉모습이 같다(적 구분은 setOutline)
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -485,8 +490,8 @@ export function buildOperator(team: Team): OperatorRig {
   const mat = new THREE.MeshLambertMaterial({ map: atlasTexture(), vertexColors: true, ...BODY_STENCIL });
   mat.userData.baseEmissive = mat.emissive.getHex();
   poseByJoint(mat, pose);
-  const rig: OperatorRig = { root, body, upper, headGroup, arms, legL, legR, joints, pose, mats: [mat] };
-  const mesh = posedMesh(rig, bodyGeometry(), mat, pose);
+  const rig: OperatorRig = { root, body, upper, headGroup, arms, legL, legR, joints, pose, mats: [mat], agent };
+  const mesh = posedMesh(rig, bodyGeometry(agent), mat, pose);
   mesh.receiveShadow = true;
   // 벽보다 나중에 그려야 가려진 자리에 스텐실이 남지 않는다(실루엣·테두리가 그 표시를 쓴다)
   mesh.renderOrder = 0.5;
@@ -566,19 +571,21 @@ function outlineMaterial(color: number, pose: JointUniform): THREE.ShaderMateria
   });
 }
 
-/** 껍데기 도형: 꼭짓점을 합쳐 매끈한 법선을 만든다(모서리에서 테두리가 끊기지 않게). 한 번만 만든다 */
-let hullGeo: THREE.BufferGeometry | null = null;
-function hullGeometry(): THREE.BufferGeometry {
-  if (hullGeo) return hullGeo;
-  const src = bodyGeometry();
+/** 껍데기 도형: 꼭짓점을 합쳐 매끈한 법선을 만든다(모서리에서 테두리가 끊기지 않게). 겉모습마다 한 번만 만든다 */
+const hullGeos = new Map<AgentId, THREE.BufferGeometry>();
+function hullGeometry(agent: AgentId): THREE.BufferGeometry {
+  const made = hullGeos.get(agent);
+  if (made) return made;
+  const src = bodyGeometry(agent);
   const p = new THREE.BufferGeometry();
   p.setIndex(src.index);
   p.setAttribute('position', src.getAttribute('position').clone());
   // 관절이 다르면 자리가 같아도 묶지 않는다
   p.setAttribute('joint', src.getAttribute('joint').clone());
-  hullGeo = mergeVertices(p, 1e-3);
+  const hullGeo = mergeVertices(p, 1e-3);
   hullGeo.computeVertexNormals();
   hullGeo.boundingSphere = BOUNDS;
+  hullGeos.set(agent, hullGeo);
   return hullGeo;
 }
 
@@ -587,7 +594,7 @@ export function setOutline(rig: OperatorRig, color: OutlineColor | null): void {
   let hull = rig.root.userData.hull as THREE.Mesh | undefined;
   if (!hull) {
     if (!color) return;
-    hull = posedMesh(rig, hullGeometry(), outlineMaterial(OUTLINE_HEX[color], rig.pose), rig.pose);
+    hull = posedMesh(rig, hullGeometry(rig.agent), outlineMaterial(OUTLINE_HEX[color], rig.pose), rig.pose);
     hull.userData.outline = true;
     hull.renderOrder = 2;
     rig.root.add(hull);
@@ -621,7 +628,7 @@ export function setSilhouette(rig: OperatorRig, mode: SilhouetteMode): void {
       color: ALLY_BLUE, transparent: true, opacity: 0.5, depthWrite: false, fog: false, toneMapped: false, stencilWrite: true,
     });
     poseByJoint(mat, rig.pose);
-    h = posedMesh(rig, bodyGeometry(), mat, rig.pose);
+    h = posedMesh(rig, bodyGeometry(rig.agent), mat, rig.pose);
     h.userData.outline = 'silhouette';
     // 연막(5)보다 나중에
     h.renderOrder = 6;

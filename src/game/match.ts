@@ -5,6 +5,7 @@
  */
 import { BOT, BOT_NAMES, BOT_WEAPONS, type BotDifficulty } from '../data/bots';
 import { DROPS, ECONOMY, type ShopItem } from '../data/economy';
+import { AGENTS, type AgentId } from '../data/agents';
 import { BOMB_MODE, TDM, TEAM_SIZE } from '../data/match';
 import { PLAYER_STATS } from '../data/movement';
 import { HITBOX } from '../data/hitbox';
@@ -12,7 +13,7 @@ import { SHOOTING, WEAPONS, damageAt, type WeaponId } from '../data/weapons';
 import { botFired, botMuzzle, createBrain, hearSound, resetBrain, thinkBot, type Bot, type BotContext, type Fighter } from './bots';
 import type { BombSite, MapData, MapBox, MatchLayout, Side, SiteId, Spawn, Vec3, World } from './map';
 import { buildNav, nearestNode, nodeIndex, type Nav } from './nav';
-import { createPlayer, damagePlayer, eyeHeight, stepPlayer, type DeathCause, type PlayerState } from './player';
+import { createPlayer, damagePlayer, eyeHeight, regenPlayer, stepPlayer, type DeathCause, type PlayerState } from './player';
 import {
   meleeTrace, resolveFire, stepThrown, type GameEvent, type Pellet, type PracticeInput, type PracticeState,
 } from './practice';
@@ -74,6 +75,8 @@ export interface MatchOptions {
    */
   online?: boolean;
   roster?: readonly { team: Team; name: string }[];
+  /** 캐릭터(§P): 번호(id) → 캐릭터. 없으면 대원 */
+  agents?: Readonly<Record<number, AgentId>>;
 }
 
 export interface MatchState extends PracticeState {
@@ -262,8 +265,12 @@ function otherTeam(t: Team): Team {
 }
 
 /** 사람(나)을 봇과 같은 모양으로 본다. 상태는 st.player·st.loadout을 그대로 가리킨다 */
+function agentOf(st: MatchState, id: number): AgentId {
+  return st.opts.agents?.[id] ?? 'soldier';
+}
+
 function humanFighter(st: MatchState): Fighter {
-  return { id: PLAYER_ID, name: PLAYER_NAME, team: 'us', p: st.player, loadout: st.loadout, killedBy: st.playerKilledBy, wallet: st.wallet };
+  return { id: PLAYER_ID, name: PLAYER_NAME, team: 'us', p: st.player, loadout: st.loadout, killedBy: st.playerKilledBy, wallet: st.wallet, agent: agentOf(st, PLAYER_ID) };
 }
 
 /** 이 기기에서 조종하는 사람(id 0)이 있는가(온라인 서버에는 없다) */
@@ -366,7 +373,7 @@ function createBots(st: MatchState): void {
   const n = Math.max(1, Math.min(TEAM_SIZE, Math.round(st.opts.teamSize)));
   let id = 1;
   const make = (team: Team, name: string): Bot => ({
-    id: id++, name, team,
+    agent: agentOf(st, id), id: id++, name, team,
     p: createPlayer({ pos: [0, 0, 0], yaw: 0 }),
     loadout: defaultLoadout(st.mode),
     killedBy: null,
@@ -784,6 +791,7 @@ export function stepMatch(
     for (const e of pe) {
       if (e.type === 'death') f.killedBy = { by: null, weapon: e.cause, head: false };
     }
+    regenPlayer(f.p, AGENTS[f.agent].regen, dt);
     if (f.id === PLAYER_ID) out.push(...pe);
     if (f.p.alive) {
       const actions = stepWeapons(f.loadout, f.p, inp, dt);
