@@ -1,3 +1,4 @@
+import { lockAgent } from './helpers/menu';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 /** 새 기기 하나: 접속해서 가입까지 */
@@ -89,11 +90,25 @@ test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 �
   await a.screenshot({ path: 'test-results/online-lobby.png' });
   await a.locator('#online .on-start').tap();
 
+  // 요원 선택(§P P-4): 둘 다 확정하면 남은 시간과 상관없이 시작한다
+  await expect(a.locator('#agents')).toBeVisible({ timeout: 20_000 });
+  await expect(a.locator('.ag-mate')).toHaveCount(1);
+  await expect(a.locator('.ag-clock')).toHaveText(/^\d+$/);
+  await lockAgent(a, 'h');
+  await expect(a.locator('.ag-lock')).toHaveText('확정됨');
+  await a.screenshot({ path: 'test-results/online-agents.png' });
+  await expect(a.locator('#loading')).toBeHidden();
+  await lockAgent(b, 'soldier');
+
   for (const p of [a, b]) {
+    await expect(p.locator('#agents')).toBeHidden();
     await expect(p.locator('#online')).toBeHidden();
     await expect.poll(() => p.evaluate(() => window.__cs!.match()?.phase)).toBe('live');
     await expect.poll(() => p.evaluate(() => window.__cs!.match()?.player.alive)).toBe(true);
   }
+  // 서로 고른 요원으로 보인다
+  expect(await b.evaluate(() => window.__cs!.match()!.bots.map((x) => x.agent))).toEqual(['h']);
+  expect(await a.evaluate(() => window.__cs!.match()!.bots.map((x) => x.agent))).toEqual(['soldier']);
   // 상대는 1명(우리 팀 0명), 점수판 인원 표시
   expect(await a.evaluate(() => window.__cs!.match()!.bots.map((x) => x.team))).toEqual(['them']);
   await a.waitForTimeout(800);

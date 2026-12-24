@@ -1,3 +1,4 @@
+import { lockAgent } from './helpers/menu';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 async function join(browser: Browser, username: string, nickname: string): Promise<Page> {
@@ -37,6 +38,8 @@ test('랭크전: 1대1 자동 매칭 → 탈주 → 이긴 쪽 점수 상승 →
 
   await b.locator('.rk-size[data-size="1"]').tap();
   await b.locator('.rk-start').tap();
+  await lockAgent(a);
+  await lockAgent(b);
   await expect(a.locator('.scoreboard')).toBeVisible({ timeout: 20_000 });
   await expect(b.locator('.scoreboard')).toBeVisible({ timeout: 20_000 });
   await expect(a.locator('.queue-bar')).toBeHidden();
@@ -57,6 +60,19 @@ test('랭크전: 1대1 자동 매칭 → 탈주 → 이긴 쪽 점수 상승 →
   await expect(b.locator('.match-result .rk-change')).toContainText('+75점');
   await b.screenshot({ path: 'test-results/ranked-result.png' });
   await expect(b.locator('#ranked')).toBeVisible({ timeout: 15_000 });
+  await expect(b.locator('.rk-into')).toHaveText('75 / 100점');
+
+  // 요원을 고르는 중에 상대가 나가면 취소되고 내 점수는 그대로다(§P P-4)
+  for (const p of [a, b]) {
+    await p.locator('.rk-size[data-size="1"]').tap();
+    await p.locator('.rk-start').tap();
+  }
+  await expect(b.locator('#agents')).toBeVisible({ timeout: 20_000 });
+  await expect(b.locator('.ag-back')).toBeHidden();
+  await a.close();
+  await expect(b.locator('#agents')).toBeHidden({ timeout: 15_000 });
+  await expect(b.locator('#ranked')).toBeVisible();
+  await expect(b.locator('.rk-note')).toContainText('취소');
   await expect(b.locator('.rk-into')).toHaveText('75 / 100점');
   await a.context().close();
   await b.context().close();

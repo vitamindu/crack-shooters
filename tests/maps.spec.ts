@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { enter } from './helpers/login';
-import { loaded, openPlay } from './helpers/menu';
+import { loaded, lockAgent, openPlay } from './helpers/menu';
 
 test('맵 선택: 메뉴에서 SUNSHRINE을 고르면 그 맵으로 경기가 시작되고, 다시 열어도 기억한다 (§G-1-2)', async ({ page }) => {
   test.setTimeout(120_000);
@@ -14,6 +14,7 @@ test('맵 선택: 메뉴에서 SUNSHRINE을 고르면 그 맵으로 경기가 �
   await page.locator('.play-chip[data-size="1"]').tap();
   await page.locator('.play-start-btn').tap();
   await expect(page.locator('#menu')).toBeHidden();
+  await lockAgent(page, 'soldier');
   await expect.poll(() => page.evaluate(() => window.__cs!.match()?.bots.length)).toBe(1);
   // 공격 스폰(남쪽 입구 통로 z=29)에서 시작
   expect(await page.evaluate(() => window.__cs!.player().z)).toBeGreaterThan(28);
@@ -64,6 +65,7 @@ test('새 맵: 데스매치 전용 맵은 폭파에서 숨고, 세 맵 모두 �
       await page.locator('.play-chip[data-size="1"]').tap();
       await page.locator('.play-start-btn').tap();
       await expect(page.locator('#menu')).toBeHidden();
+      await lockAgent(page, 'soldier');
     } else {
       await page.evaluate(([c, m]) => window.__cs!.start(c as 'tdm', { teamSize: 1, difficulty: 'normal', map: m as 'tideworks' }), [s.choice, s.map]);
     }

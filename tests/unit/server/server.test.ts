@@ -125,7 +125,13 @@ describe('서버 통합(WebSocket)', () => {
     expect((await a.req({ t: 'lobbyMap', map: 'cinderforge' })).ok).toBe(true);
     const mark = b.got.length;
     expect((await a.req({ t: 'lobbyStart' })).ok).toBe(true);
+    // 요원 선택: 모두 확정해야(또는 시간이 다 돼야) 시작한다. 모르는 요원은 무시한다
+    await b.until((m) => m.t === 'select', mark);
+    a.send({ t: 'agentPick', agent: '없음', lock: true });
+    a.send({ t: 'agentPick', agent: 'h', lock: true });
+    b.send({ t: 'agentPick', agent: 'soldier', lock: true });
     const start = await b.until<Extract<ServerMsg, { t: 'start' }>>((m) => m.t === 'start', mark);
+    expect(start.m.roster.map((r) => [r.name, r.agent]).sort()).toEqual([['비이', 'soldier'], ['에이', 'h']]);
     expect(start.m.mode).toBe('tdm');
     expect(start.m.roster).toHaveLength(2);
     // 로딩 화면에 보일 랭크 점수(F2-13)
@@ -221,6 +227,10 @@ describe('서버 통합(WebSocket)', () => {
     // 경기 밖에서는 팀·전체 채팅을 못 한다
     expect((await d.req({ t: 'chat', ch: 'team', text: '팀' })).err).toBe('bad_request');
     expect((await d.req({ t: 'lobbyStart' })).ok).toBe(true);
+    for (const c of [d, e2]) {
+      await c.until((m) => m.t === 'select');
+      c.send({ t: 'agentPick', agent: 'h', lock: true });
+    }
     await e2.until((m) => m.t === 'start');
     await d.until((m) => m.t === 'start');
 
@@ -296,6 +306,10 @@ describe('서버 통합(WebSocket)', () => {
     const mi = i.got.length;
     expect((await h.req({ t: 'queueJoin', size: 1 })).ok).toBe(true);
     expect((await i.req({ t: 'queueJoin', size: 1 })).ok).toBe(true);
+    for (const c of [h, i]) {
+      await c.until((m) => m.t === 'select');
+      c.send({ t: 'agentPick', agent: 'h', lock: true });
+    }
     const start = await h.until<Extract<ServerMsg, { t: 'start' }>>((m) => m.t === 'start', mh);
     expect(start.m).toMatchObject({ ranked: true, matched: true });
     await i.until((m) => m.t === 'start', mi);

@@ -77,14 +77,14 @@ export class NetMatch {
     this.flip = me.team === 'them';
     this.rng = createRng(info.seed ^ 0x5bd1);
     const side = this.flip ? otherSide(info.startSide) : info.startSide;
-    this.st = createMatch(map, info.mode, side, info.seed, { teamSize: 1, ai: false });
+    this.st = createMatch(map, info.mode, side, info.seed, { teamSize: 1, ai: false, agents: { 0: me.agent } });
     this.toLocal.set(this.myId, 0);
     // 서버 id 0은 없으므로(온라인 서버엔 로컬 사람이 없다) 다른 사람은 서버 id를 그대로 쓴다
     this.st.bots = info.roster.filter((r) => r.id !== this.myId).map((r) => {
       this.toLocal.set(r.id, r.id);
       const b: Bot = {
         id: r.id, name: r.name, team: this.team(r.team),
-        p: createPlayer({ pos: [0, -100, 0], yaw: 0 }), loadout: createLoadout(null, 'spark', false), killedBy: null, wallet: createWallet(), agent: 'soldier',
+        p: createPlayer({ pos: [0, -100, 0], yaw: 0 }), loadout: createLoadout(null, 'spark', false), killedBy: null, wallet: createWallet(), agent: r.agent,
         brain: createBrain('normal', 0), flashLeft: 0, respawnLeft: 0, seenAlive: true, remote: true,
       };
       return b;

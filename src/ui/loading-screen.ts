@@ -21,6 +21,8 @@ export interface LoadingPlayer {
   bot: string | null;
   /** 랭크 점수(모르면 null) */
   rank: number | null;
+  /** 요원 이름(봇은 null) */
+  agent: string | null;
 }
 
 export interface LoadingTeam {
@@ -101,6 +103,7 @@ export class LoadingScreen {
       const note = el('ld-note', text);
       if (p.bot) note.textContent = `봇 · ${p.bot}`;
       else if (p.rank !== null) note.appendChild(rankBadge(p.rank));
+      if (p.agent) el('ld-agent', text, p.agent);
     }
   }
 

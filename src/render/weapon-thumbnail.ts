@@ -11,7 +11,7 @@ const cache = new Map<string, string>();
 let sharedRenderer: THREE.WebGLRenderer | null = null;
 let sharedScene: THREE.Scene | null = null;
 
-function ensureStudio(): { renderer: THREE.WebGLRenderer; scene: THREE.Scene } | null {
+export function ensureStudio(): { renderer: THREE.WebGLRenderer; scene: THREE.Scene } | null {
   if (sharedRenderer && sharedScene) return { renderer: sharedRenderer, scene: sharedScene };
   try {
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });

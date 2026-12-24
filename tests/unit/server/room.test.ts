@@ -241,3 +241,61 @@ describe('서버 경기 방(§J-3)', () => {
     expect(results[0]!.r.rank).toBeUndefined();
   });
 });
+
+describe('요원 선택(§P P-4)', () => {
+  function picking(ranked = false) {
+    const inbox = new Map<string, ServerMsg[]>();
+    const results: { key: string; rank: number | null }[] = [];
+    const members = [
+      { key: 'a0', name: '가', team: 'us' as const }, { key: 'a1', name: '나', team: 'us' as const },
+      { key: 'b0', name: '다', team: 'them' as const }, { key: 'b1', name: '라', team: 'them' as const },
+    ];
+    const r = new MatchRoom('tdm', members, 7, (key, msg) => inbox.set(key, [...(inbox.get(key) ?? []), msg]), undefined,
+      (key, _rec, rank) => results.push({ key, rank }), ranked);
+    r.select(2);
+    const of = (key: string, t: ServerMsg['t']) => (inbox.get(key) ?? []).filter((m) => m.t === t);
+    return { r, of, results };
+  }
+
+  it('우리 팀이 고른 것만 보이고, 확정하면 못 바꾸며, 모두 확정하면 바로 시작한다', () => {
+    const { r, of } = picking();
+    r.pickAgent('a0', 'soldier', true);
+    r.pickAgent('a0', 'h', true);
+    const seen = of('a1', 'select').at(-1);
+    expect(seen?.t === 'select' && seen.m.team).toEqual([
+      { id: 1, name: '가', agent: 'soldier', locked: true }, { id: 2, name: '나', agent: 'h', locked: false },
+    ]);
+    // 상대 팀에는 아무것도 가지 않는다
+    expect(of('b0', 'select')).toHaveLength(1);
+    r.step();
+    expect(of('a0', 'start')).toHaveLength(0);
+    for (const k of ['a1', 'b0', 'b1']) r.pickAgent(k, 'h', true);
+    r.step();
+    const start = of('b0', 'start')[0];
+    expect(start?.t === 'start' && start.m.roster.map((x) => x.agent)).toEqual(['soldier', 'h', 'h', 'h']);
+    expect(r.st.bots.map((b) => b.agent)).toEqual(['soldier', 'h', 'h', 'h']);
+    expect(r.st.time).toBe(0);
+  });
+
+  it('시간이 다 되면 확정하지 않아도 고르던 요원으로 시작한다', () => {
+    const { r, of } = picking();
+    r.pickAgent('b1', 'soldier', false);
+    for (let i = 0; i < 2 * NET.tickRate - 5; i++) r.step();
+    expect(of('b1', 'start')).toHaveLength(0);
+    for (let i = 0; i < 10; i++) r.step();
+    expect(of('b1', 'start')).toHaveLength(1);
+    expect(r.st.bots.at(-1)!.agent).toBe('soldier');
+  });
+
+  it('고르는 중에 나가면 경기가 취소되고, 랭크전이면 나간 사람만 점수가 깎인다', () => {
+    const normal = picking();
+    normal.r.leave('a0');
+    expect(normal.r.closed).toBe(true);
+    expect(normal.of('b0', 'end')).toEqual([{ t: 'end', why: 'dodge' }]);
+    expect(normal.results).toEqual([]);
+    const ranked = picking(true);
+    ranked.r.leave('a0');
+    expect(ranked.results.map((x) => x.key)).toEqual(['a0']);
+    expect(ranked.results[0]!.rank).toBeLessThan(0);
+  });
+});

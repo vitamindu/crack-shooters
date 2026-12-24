@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { enter } from './helpers/login';
-import { play, type PlayChoice } from './helpers/menu';
+import { lockAgent, play, type PlayChoice } from './helpers/menu';
 
 async function touch(cdp: CDPSession, type: 'touchStart' | 'touchEnd', x = 0, y = 0): Promise<void> {
   await cdp.send('Input.dispatchTouchEvent', {
@@ -98,6 +98,7 @@ test('팀 데스매치: 목표 킬이면 결과 화면, 다시 하기로 새 경
   await expect(page.locator('.match-result .mr-mvp')).toContainText('MVP 나');
   await page.screenshot({ path: 'test-results/match-result.png' });
   await page.locator('.mr-btn', { hasText: '다시 하기' }).tap();
+  await lockAgent(page, 'soldier');
   await expect(page.locator('.match-result')).toBeHidden();
   await expect(page.locator('.sb-score.us')).toHaveText('0');
 

@@ -23,3 +23,13 @@ export const AGENTS: Readonly<Record<AgentId, AgentDef>> = {
     regen: { delay: 10, interval: 0.3 },
   },
 };
+
+/** 요원 선택 창에 나오는 순서. 처음에는 맨 앞이 골라져 있다 */
+export const AGENT_ORDER: readonly AgentId[] = ['h', 'soldier'];
+
+export function isAgentId(v: unknown): v is AgentId {
+  return typeof v === 'string' && (AGENT_ORDER as readonly string[]).includes(v);
+}
+
+/** 온라인에서 요원을 고르는 시간(초). 모두 확정하면 바로 시작한다 */
+export const AGENT_PICK_TIME = 20;

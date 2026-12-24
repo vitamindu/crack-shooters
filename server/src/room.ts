@@ -2,6 +2,7 @@
  * 서버 경기 방(§J-3): 공유 엔진(src/game/match.ts)을 60Hz로 돌리고, 사람마다 입력 큐를 하나씩 둔다.
  * 스냅샷은 2틱마다(30Hz) 보낸다. 모든 선수를 보낸다(0.9.0부터 visibility 거르기 없음: 적이 깜빡이지 않게).
  */
+import { AGENT_ORDER, type AgentId } from '../../src/data/agents';
 import { SIM } from '../../src/data/movement';
 import { TWINROOF_MAP } from '../../src/data/maps/twinroof';
 import type { Bot } from '../../src/game/bots';
@@ -54,6 +55,8 @@ interface Player extends RoomMember {
   carry: NetInput | null;
   events: MatchEvent[];
   connected: boolean;
+  agent: AgentId;
+  locked: boolean;
 }
 
 /** 한 번만 쓰는 입력(누른 순간)은 큐가 비었을 때 되풀이하지 않는다 */
@@ -95,6 +98,8 @@ export class MatchRoom {
   /** 전적을 기록한 사람(한 번만) */
   private readonly recorded = new Set<string>();
   closed = false;
+  /** 요원을 고르는 남은 시간(초). null이면 고르는 중이 아니다(§P P-4) */
+  private pickLeft: number | null = null;
 
   constructor(
     readonly mode: MatchMode,
@@ -118,7 +123,7 @@ export class MatchRoom {
     ordered.forEach((m, i) => {
       const id = i + 1;
       const b = this.bot(id)!;
-      this.players.set(m.key, { ...m, id, queue: [], last: idle(b.p.yaw, 0), ack: -1, debt: 0, carry: null, events: [], connected: true });
+      this.players.set(m.key, { ...m, id, queue: [], last: idle(b.p.yaw, 0), ack: -1, debt: 0, carry: null, events: [], connected: true, agent: AGENT_ORDER[0]!, locked: false });
     });
   }
 
@@ -126,9 +131,38 @@ export class MatchRoom {
     return this.st.bots.find((b) => b.id === id);
   }
 
+  /** 요원 선택 창을 연다. 시간이 다 되거나 모두 확정하면 start가 불린다 */
+  select(seconds: number): void {
+    this.pickLeft = seconds;
+    for (const p of this.players.values()) this.sendSelect(p);
+  }
+
+  /** 요원 고르기. 확정한 뒤나 경기가 시작된 뒤에는 바꾸지 못한다 */
+  pickAgent(key: string, agent: AgentId, lock: boolean): void {
+    const p = this.players.get(key);
+    if (this.pickLeft === null || !p || !p.connected || p.locked) return;
+    if (p.agent === agent && !lock) return;
+    p.agent = agent;
+    p.locked = lock;
+    for (const q of this.players.values()) if (q.team === p.team) this.sendSelect(q);
+  }
+
+  private sendSelect(to: Player): void {
+    const team = [...this.players.values()].filter((p) => p.team === to.team);
+    this.send(to.key, {
+      t: 'select',
+      m: {
+        mode: this.mode, map: this.map.id, size: team.length, ranked: this.ranked, matched: this.matched, left: this.pickLeft ?? 0, you: to.id,
+        team: team.map((p) => ({ id: p.id, name: p.name, agent: p.agent, locked: p.locked })),
+      },
+    });
+  }
+
   /** 시작 알림(각자 자기 id) */
   start(): void {
-    const roster = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, rank: p.rank }));
+    this.pickLeft = null;
+    for (const p of this.players.values()) this.bot(p.id)!.agent = p.agent;
+    const roster = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, rank: p.rank, agent: p.agent }));
     for (const p of this.players.values()) {
       const m: MatchStartInfo = { mode: this.mode, map: this.map.id, startSide: this.st.startSide, seed: this.seed, you: p.id, roster, ranked: this.ranked, matched: this.matched };
       this.send(p.key, { t: 'start', m });
@@ -160,7 +194,7 @@ export class MatchRoom {
 
   input(key: string, wires: unknown): void {
     const p = this.players.get(key);
-    if (!p || !p.connected || !Array.isArray(wires) || wires.length > 30) return;
+    if (this.pickLeft !== null || !p || !p.connected || !Array.isArray(wires) || wires.length > 30) return;
     for (const w of wires) {
       const d = decodeInput(w);
       if (!d || d.seq <= p.ack || p.queue.some((q) => q.seq === d.seq)) continue;
@@ -189,6 +223,12 @@ export class MatchRoom {
     p.connected = false;
     p.queue = [];
     removeFighter(this.st, p.id);
+    if (this.pickLeft !== null) {
+      // 고르는 중에 나가면 경기를 취소한다. 랭크전이면 나간 사람만 탈주로 친다
+      if (this.ranked) this.record(p, 'loss');
+      this.close('dodge');
+      return;
+    }
     // 끝나기 전에 나가면 패배(나간 순간까지의 K/D/A)
     if (this.st.phase !== 'over') this.record(p, 'loss');
   }
@@ -241,6 +281,11 @@ export class MatchRoom {
   /** 한 틱 */
   step(dt = 1 / NET.tickRate): void {
     if (this.closed) return;
+    if (this.pickLeft !== null) {
+      this.pickLeft -= dt;
+      if (this.pickLeft <= 0 || [...this.players.values()].every((p) => p.locked)) this.start();
+      return;
+    }
     const remote = new Map<number, MatchInput>();
     for (const p of this.players.values()) {
       if (!p.connected) continue;
@@ -280,10 +325,10 @@ export class MatchRoom {
     if (this.overFor >= NET.closeAfter || ![...this.players.values()].some((p) => p.connected)) this.close();
   }
 
-  close(): void {
+  close(why?: 'dodge'): void {
     if (this.closed) return;
     this.closed = true;
-    for (const p of this.players.values()) if (p.connected) this.send(p.key, { t: 'end' });
+    for (const p of this.players.values()) if (p.connected) this.send(p.key, why ? { t: 'end', why } : { t: 'end' });
   }
 
   private broadcast(): void {

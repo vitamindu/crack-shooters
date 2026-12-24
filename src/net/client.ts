@@ -3,9 +3,10 @@
  * 서버 주소: VITE_SERVER_URL → 로컬 개발이면 ws://localhost:8787 → 배포 서버.
  */
 import {
-  PROTOCOL_VERSION, type AccountState, type ChatMsg, type ClientMsg, type ClientRequest, type ErrorCode, type MatchStartInfo, type ProfileInfo, type AvatarInfo, type RankChange,
+  PROTOCOL_VERSION, type AccountState, type AgentSelectInfo, type ChatMsg, type ClientMsg, type ClientRequest, type ErrorCode, type MatchStartInfo, type ProfileInfo, type AvatarInfo, type RankChange,
   type ServerMsg, type Snapshot, type WireInput,
 } from './protocol';
+import type { AgentId } from '../data/agents';
 import type { FighterStats } from '../game/stats';
 
 /** 배포 서버(Fly.io 도쿄, fly.toml의 app) */
@@ -38,6 +39,8 @@ export interface NetHandlers {
   status(s: NetStatus): void;
   session(loggedIn: boolean): void;
   state(s: AccountState | null): void;
+  /** 요원 선택 창(§P) */
+  select(m: AgentSelectInfo): void;
   start(m: MatchStartInfo): void;
   snap(s: Snapshot): void;
   stats(s: FighterStats[]): void;
@@ -45,7 +48,7 @@ export interface NetHandlers {
   chat(m: ChatMsg): void;
   /** 랭크 점수가 바뀌었다(§O O-12) */
   rank(r: RankChange): void;
-  end(): void;
+  end(why?: 'dodge'): void;
   error(code: ErrorCode): void;
 }
 
@@ -184,6 +187,10 @@ export class NetClient {
     if (i.length) this.raw({ t: 'in', i });
   }
 
+  pickAgent(agent: AgentId, lock: boolean): void {
+    this.raw({ t: 'agentPick', agent, lock });
+  }
+
   leaveMatch(): void {
     this.raw({ t: 'leaveMatch' });
   }
@@ -217,6 +224,9 @@ export class NetClient {
         this.account = m.s;
         this.h.state(m.s);
         break;
+      case 'select':
+        this.h.select(m.m);
+        break;
       case 'start':
         this.h.start(m.m);
         break;
@@ -233,7 +243,7 @@ export class NetClient {
         this.h.rank(m.r);
         break;
       case 'end':
-        this.h.end();
+        this.h.end(m.why);
         break;
     }
   }

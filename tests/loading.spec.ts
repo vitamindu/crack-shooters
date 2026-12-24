@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { E2E_NICK, enter } from './helpers/login';
-import { loaded, openPlay } from './helpers/menu';
+import { loaded, lockAgent, openPlay } from './helpers/menu';
 
 test('경기 전 로딩 화면: 준비하는 동안 봇 경기는 멈춰 있고, 다 되면 걷힌다 (F2-13)', async ({ page }) => {
   await page.goto('/');
@@ -8,6 +8,24 @@ test('경기 전 로딩 화면: 준비하는 동안 봇 경기는 멈춰 있고,
   await openPlay(page);
   await page.locator('.play-mode-card[data-choice="tdm"]').tap();
   await page.locator('.play-start-btn').tap();
+  // 요원 선택 창(§P P-4): 처음에는 AGENT H가 골라져 있고, 우리 팀 줄은 나와 봇 넷
+  const agents = page.locator('#agents');
+  await expect(agents).toBeVisible();
+  await expect(agents.locator('.ag-name')).toHaveText('AGENT H');
+  await expect(agents.locator('.ag-mate')).toHaveCount(5);
+  await expect(agents.locator('.ag-clock')).toBeHidden();
+  await agents.locator('.ag-card[data-agent="soldier"]').tap();
+  await expect(agents.locator('.ag-name')).toHaveText('대원');
+  await page.screenshot({ path: 'test-results/agents-soldier.png' });
+  // 뒤로 가면 메뉴, 다시 들어와 고른다
+  await agents.locator('.ag-back').tap();
+  await expect(agents).toBeHidden();
+  await openPlay(page);
+  await page.locator('.play-start-btn').tap();
+  await expect(agents).toBeVisible();
+  await page.screenshot({ path: 'test-results/agents.png' });
+  await lockAgent(page, 'h');
+  await expect(agents).toBeHidden();
   const loading = page.locator('#loading');
   await expect(loading).toBeVisible();
   await expect(loading.locator('.ld-title')).toHaveText('TWINROOF');
@@ -18,6 +36,7 @@ test('경기 전 로딩 화면: 준비하는 동안 봇 경기는 멈춰 있고,
   const me = loading.locator('.ld-card.me');
   await expect(me.locator('.ld-name')).toHaveText(E2E_NICK);
   await expect(me.locator('.rk-badge')).toBeVisible();
+  await expect(me.locator('.ld-agent')).toHaveText('AGENT H');
   await expect(loading.locator('.ld-team.them .ld-note').first()).toContainText('봇');
   await expect(loading).toHaveClass(/has-view/);
   await page.screenshot({ path: 'test-results/loading.png' });

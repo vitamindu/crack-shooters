@@ -4,6 +4,7 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { randomInt } from 'node:crypto';
 import { WebSocket, WebSocketServer } from 'ws';
+import { AGENT_PICK_TIME, isAgentId } from '../../src/data/agents';
 import type { MatchMode } from '../../src/game/match';
 import { MATCH_MAPS, isMatchMapId, mapAllowsMode, matchMapById, type MatchMapId } from '../../src/data/maps/index';
 import {
@@ -186,7 +187,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     rooms.add(room);
     for (const m of members) playing.set(m.key, room);
     for (const m of members) syncInMatch(lobbies.get(m.key));
-    room.start();
+    room.select(AGENT_PICK_TIME);
     touch(...members.map((m) => m.key));
     log(`[room] started ${ranked ? 'ranked ' : ''}${mode} ${map} ${sides.us.length}v${sides.them.length}`);
   };
@@ -488,6 +489,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
         }
         case 'in':
           roomOf(key)?.input(key, msg.i);
+          return;
+        case 'agentPick':
+          if (!isAgentId(msg.agent) || typeof msg.lock !== 'boolean') return;
+          roomOf(key)?.pickAgent(key, msg.agent, msg.lock);
           return;
         case 'leaveMatch': {
           if (leaveRoom(key)) {

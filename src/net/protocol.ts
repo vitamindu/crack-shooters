@@ -2,6 +2,7 @@
  * 클라이언트 ↔ 서버 메시지(WebSocket, JSON). docs/00-spec.md §J-2, §J-3.
  * 계정·친구·로비와 경기 입력·스냅샷을 한 연결로 주고받는다. 서버와 클라이언트가 같이 쓴다(DOM 없음).
  */
+import type { AgentId } from '../data/agents';
 import type { BombState, KillEntry, MatchEvent, MatchMode, Phase, RoundReason } from '../game/match';
 import type { PlayerState } from '../game/player';
 import type { Projectile, Smoke } from '../game/throwables';
@@ -15,7 +16,7 @@ import type { MatchInput } from '../game/match';
 import type { FighterStats } from '../game/stats';
 import { SHOP_ITEMS, type ShopItem } from '../data/economy';
 
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 15;
 
 /**
  * 프로필 사진(§J-7): 가운데를 정사각형으로 잘라 size px JPEG data URL로 보낸다.
@@ -219,6 +220,22 @@ export interface RosterEntry {
   team: Team;
   /** 랭크 점수(로딩 화면 F2-13). 예전 서버는 보내지 않는다 */
   rank?: number;
+  /** 고른 요원(§P). 상대 팀 것은 경기가 시작될 때 처음 알려 준다 */
+  agent: AgentId;
+}
+
+/** 요원 선택 창(§P P-4). 우리 팀만 보낸다. 누가 고를 때마다 다시 온다 */
+export interface AgentSelectInfo {
+  mode: MatchMode;
+  map: string;
+  /** 한 팀 인원 */
+  size: number;
+  ranked: boolean;
+  matched: boolean;
+  /** 남은 시간(초) */
+  left: number;
+  you: number;
+  team: { id: number; name: string; agent: AgentId; locked: boolean }[];
 }
 
 export interface MatchStartInfo {
@@ -348,6 +365,8 @@ export type ClientMsg =
   | { t: 'dmRead'; rid: number; nickname: string }
   | { t: 'in'; i: WireInput[] }
   | { t: 'leaveMatch' }
+  /** 요원 고르기(§P). lock이면 확정(더 못 바꾼다) */
+  | { t: 'agentPick'; agent: string; lock: boolean }
   /** 핑 재기(v0.10.6): 서버가 c를 그대로 돌려준다 */
   | { t: 'ping'; c: number };
 
@@ -490,13 +509,16 @@ export type ServerMsg =
   /** 채팅 한 줄(§J-6). 보낸 사람에게도 돌아온다 */
   | { t: 'chat'; m: ChatMsg }
   | { t: 'state'; s: AccountState | null }
+  /** 요원 선택 창 열기·새로 고침 */
+  | { t: 'select'; m: AgentSelectInfo }
   | { t: 'start'; m: MatchStartInfo }
   | { t: 'snap'; s: Snapshot }
   /** 경기 점수판(바뀔 때만, §J-5). id와 팀은 서버 기준 */
   | { t: 'stats'; s: FighterStats[] }
   /** 랭크전이 끝나(또는 나가서) 바뀐 내 점수 */
   | { t: 'rank'; r: RankChange }
-  | { t: 'end' }
+  /** 경기 방이 닫혔다. dodge: 요원을 고르는 중에 누가 나가 경기가 취소됐다 */
+  | { t: 'end'; why?: 'dodge' }
   | { t: 'pong'; c: number };
 
 export type { KillEntry };

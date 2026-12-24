@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enter } from './helpers/login';
-import { openPlay, play } from './helpers/menu';
+import { lockAgent, openPlay, play } from './helpers/menu';
 
 async function boot(page: Page): Promise<void> {
   await page.goto('/');
@@ -21,6 +21,7 @@ test('메뉴: 플레이 패널에서 인원·난이도를 고르면 그대로 �
   await page.screenshot({ path: 'test-results/play-panel.png' });
   await page.locator('.play-start-btn').tap();
   await expect(page.locator('#menu')).toBeHidden();
+  await lockAgent(page, 'soldier');
   const info = await page.evaluate(() => {
     const m = window.__cs!.match()!;
     return { opts: m.opts, us: m.bots.filter((b) => b.team === 'us').length, them: m.bots.filter((b) => b.team === 'them').length };

@@ -2131,3 +2131,6 @@ html, body {
 .cl, .dmg-num, .dmg-dir, .joy-knob { will-change: transform, opacity; }
 .hud-ammo { height: 50px; contain: layout; }
 .dmg-num, .slot { contain: layout; }
+
+/* AGENT H: 체력이 다시 차는 중(§P P-3) */
+.hud-health.regen #hud-health-value { color: #8dffb4; }

@@ -18,13 +18,13 @@ import { BOMB_MODE, TDM } from './data/match';
 import { TEST_BOX_MAP } from './data/maps/test-box';
 import { TWINROOF_MAP } from './data/maps/twinroof';
 import { mapForMode, matchMapById } from './data/maps/index';
-import { SIM } from './data/movement';
+import { PLAYER_STATS, SIM } from './data/movement';
 import { PRACTICE } from './data/practice';
 import { WEAPONS, type WeaponId } from './data/weapons';
 import { AllyCover, type Cover } from './render/ally-cover';
 import { throughSmoke, type Bot } from './game/bots';
 import { EnemySpotter, type Watcher } from './game/spotting';
-import { BOT, BOT_SKILL } from './data/bots';
+import { BOT_NAMES, BOT, BOT_SKILL } from './data/bots';
 import { GRENADE } from './data/throwables';
 import { worldFromMap, type MapData, type Vec3, type World } from './game/map';
 import {
@@ -52,6 +52,8 @@ import { Hud } from './ui/hud';
 import { KillBanner } from './ui/kill-banner';
 import { applyDesignFit, fitDesign, type DesignFit } from './ui/layout';
 import { MapOverlay } from './ui/map-overlay';
+import { AGENTS, type AgentId } from './data/agents';
+import { AgentScreen, type AgentTeammate } from './ui/agent-screen';
 import { LoadingScreen, type LoadingInfo, type LoadingPlayer } from './ui/loading-screen';
 import { AceTracker, MatchHud, warmKillPhoto, type EndingOutcome } from './ui/match-hud';
 import { QueueBar, RankedScreen } from './ui/ranked';
@@ -72,7 +74,7 @@ import { OnlineScreen } from './ui/online';
 import { NetClient } from './net/client';
 import { NetMatch } from './net/online-match';
 import { GameChat } from './ui/game-chat';
-import type { MatchStartInfo } from './net/protocol';
+import type { AgentSelectInfo, MatchStartInfo } from './net/protocol';
 import { setText } from './ui/dom';
 import { SettingsStore } from './ui/settings-store';
 import { SettingsScreen } from './ui/settings-screen';
@@ -158,6 +160,7 @@ const hud = new Hud(hudRoot, (id) => {
 });
 const killBanner = new KillBanner(hudRoot);
 const loadingScreen = new LoadingScreen(document.body);
+const agentScreen = new AgentScreen(document.body, () => sound.click());
 let killStreak = 0;
 const ACE_KILLS = 5;
 const reloadCues = new ReloadCues();
@@ -247,7 +250,7 @@ const mapOverlay = new MapOverlay(hudRoot);
 mapOverlay.setMap(map);
 const matchHud = new MatchHud(
   hudRoot,
-  () => (net ? endOnline(null) : startSession(lastChoice, lastOptions)),
+  () => (net ? endOnline(null) : chooseAgent(lastChoice, lastOptions)),
   () => (net ? leaveOnline() : openMenu()),
 );
 // 경기 채팅(온라인만, §J-6)
@@ -263,6 +266,7 @@ const netClient = new NetClient({
   status: (s) => {
     onlineScreen.setStatus(s);
     if (s === 'closed' && net) endOnline('연결이 끊겨 경기에서 나갔습니다(탈주 처리)');
+    else if (s === 'closed' && selecting) cancelSelect('연결이 끊겨 경기가 취소됐습니다');
   },
   session: (loggedIn) => {
     onlineScreen.setSession(loggedIn);
@@ -288,6 +292,7 @@ const netClient = new NetClient({
     menu.setFriendBadge(onlineCnt, s.invites.length + s.friends.reduce((n, f) => n + f.unread, 0));
     if (gate && !pendingLogout && netClient.loggedIn) finishGate();
   },
+  select: (m) => selectOnline(m),
   start: (m) => startOnline(m),
   snap: (s) => net?.applySnap(s, performance.now() / 1000),
   stats: (s) => {
@@ -303,7 +308,7 @@ const netClient = new NetClient({
     if (net) matchHud.setRankChange(r);
     else notice(`경기를 나가 랭크 점수가 바뀌었습니다: ${signed(r.after - r.before)}점`);
   },
-  end: () => endOnline(null),
+  end: (why) => (selecting ? cancelSelect(why === 'dodge' ? '요원을 고르는 중에 나간 사람이 있어 경기가 취소됐습니다' : null) : endOnline(null)),
   error: (c) => onlineScreen.showCode(c),
 });
 const onlineScreen = new OnlineScreen(netClient, {
@@ -485,7 +490,30 @@ function resetView(full: boolean): void {
   snapBots();
 }
 
-function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void {
+/** 봇전: 요원을 고른 다음 시작한다. 연습과 온라인·랭크전 화면은 바로 */
+function chooseAgent(choice: MenuChoice, opts: MenuOptions = lastOptions): void {
+  if (choice === 'online' || choice === 'ranked' || choice === 'practice') {
+    startSession(choice, opts);
+    return;
+  }
+  paused = true;
+  const tdm = choice === 'tdm';
+  const mate = (name: string, me: boolean): AgentTeammate => ({ name, me, bot: !me, agent: 'soldier', locked: !me });
+  agentScreen.show({
+    map: matchMapById(mapForMode(opts.map, tdm ? 'tdm' : 'bomb')).name,
+    label: `${tdm ? '팀 데스매치' : choice === 'bomb-defend' ? '폭파 수비' : '폭파 공격'} · ${opts.teamSize}대${opts.teamSize}`,
+    team: [mate(netClient.account?.nickname ?? '나', true), ...BOT_NAMES.us.slice(0, opts.teamSize - 1).map((n) => mate(n, false))],
+    avatars: onlineScreen.avatars,
+    left: null,
+    onLock: (id) => {
+      agentScreen.hide();
+      startSession(choice, opts, id);
+    },
+    onBack: openMenu,
+  });
+}
+
+function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions, agent: AgentId = 'soldier'): void {
   if (choice === 'online') {
     openOnline();
     return;
@@ -508,7 +536,7 @@ function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions): void
     st = createPractice(map, seed);
   } else {
     worlds = matchWorlds(map);
-    st = createMatch(map, mode, choice === 'bomb-defend' ? 'defend' : 'attack', seed, { teamSize: opts.teamSize, difficulty: opts.difficulty });
+    st = createMatch(map, mode, choice === 'bomb-defend' ? 'defend' : 'attack', seed, { teamSize: opts.teamSize, difficulty: opts.difficulty, agents: { 0: agent } });
   }
   const m = match();
   if (m && map.match) bombView.setBarriers(map.match.barriers[m.side]);
@@ -553,14 +581,15 @@ const MIN_LOADING = 2;
 
 /** 로딩 화면의 두 팀. ranks는 온라인에서 받은 닉네임 → 랭크 점수 */
 function loadingTeams(m: MatchState, difficulty: string | null, ranks: ReadonlyMap<string, number | undefined>): LoadingInfo['teams'] {
+  const agentName = (id: AgentId): string => AGENTS[id].name;
   const me = netClient.account;
   const others = (team: 'us' | 'them'): LoadingPlayer[] => m.bots.filter((b) => b.team === team).map((b) => ({
-    name: b.name, me: false, bot: difficulty, rank: ranks.get(b.name) ?? null,
+    name: b.name, me: false, bot: difficulty, rank: ranks.get(b.name) ?? null, agent: difficulty ? null : agentName(b.agent),
   }));
   const attack = m.side === 'attack';
   const title = (ours: boolean): string => (m.mode !== 'bomb' ? (ours ? '우리 팀' : '상대 팀') : attack === ours ? '공격' : '수비');
   return {
-    us: { title: title(true), players: [{ name: me?.nickname ?? '나', me: true, bot: null, rank: me?.rank ?? null }, ...others('us')] },
+    us: { title: title(true), players: [{ name: me?.nickname ?? '나', me: true, bot: null, rank: me?.rank ?? null, agent: agentName(meFighter(m).agent) }, ...others('us')] },
     them: { title: title(false), players: others('them') },
   };
 }
@@ -713,8 +742,45 @@ function openOnline(): void {
 /** 자동 매칭으로 잡힌 경기인가(끝나면 랭크전 화면으로 돌아간다) */
 let matched = false;
 
+/** 온라인 요원 선택 창이 떠 있나(아직 경기 전) */
+let selecting = false;
+
+/** 서버가 요원 선택 창을 열었거나, 우리 팀 누가 골랐다 */
+function selectOnline(info: AgentSelectInfo): void {
+  const team = info.team.map((p): AgentTeammate => ({ name: p.name, me: p.id === info.you, bot: false, agent: p.agent, locked: p.locked }));
+  if (selecting) {
+    agentScreen.update(team, info.left);
+    return;
+  }
+  selecting = true;
+  matched = info.matched;
+  paused = true;
+  stopLoading();
+  const mine = agentScreen.show({
+    map: matchMapById(info.map).name,
+    label: `${info.ranked ? '랭크전 · ' : ''}${info.mode === 'bomb' ? '폭파' : '팀 데스매치'} · ${info.size}대${info.size}`,
+    team,
+    avatars: onlineScreen.avatars,
+    left: info.left,
+    onPick: (id) => netClient.pickAgent(id, false),
+    onLock: (id) => netClient.pickAgent(id, true),
+  });
+  netClient.pickAgent(mine, false);
+}
+
+/** 고르는 중에 경기가 취소됐다: 오던 화면으로 */
+function cancelSelect(message: string | null): void {
+  selecting = false;
+  agentScreen.hide();
+  if (matched) openRanked();
+  else openOnline();
+  if (message) notice(message);
+}
+
 /** 서버가 경기를 시작했다 */
 function startOnline(info: MatchStartInfo): void {
+  selecting = false;
+  agentScreen.hide();
   mode = info.mode;
   map = matchMapById(info.map);
   world = worldFromMap(map);
@@ -798,7 +864,7 @@ function openMenu(): void {
   hud.closeWeaponPanel();
   matchHud.hideResult();
   view.setMap(TWINROOF_MAP);
-  menu.show(startSession);
+  menu.show(chooseAgent);
   warmKillPhotos();
 }
 
@@ -1484,6 +1550,9 @@ function frame(now: number): void {
   damageVignette.style.visibility = damageFlash > 0 ? 'visible' : 'hidden';
   damageVignette.style.opacity = damageFlash.toFixed(3);
   setText(healthLabel, String(p.health));
+  const own = match();
+  const regen = own ? AGENTS[meFighter(own).agent].regen : null;
+  healthLabel.parentElement?.classList.toggle('regen', !!regen && p.alive && p.health < PLAYER_STATS.maxHealth && p.unhurt >= regen.delay);
   setText(armorLabel, `방어 ${p.armor}`);
   armorLabel.classList.toggle('hidden', p.armor <= 0 || !p.alive);
 
@@ -1548,7 +1617,7 @@ window.__cs = {
   mapId: () => map.id,
   player: () => st.player,
   controls,
-  start: startSession,
+  start: (choice, opts) => startSession(choice, opts),
   bots: () => match()?.bots ?? [],
   reset: () => startSession(lastChoice, lastOptions),
   showKill: (kills, head = false) => killBanner.show(kills, head),
