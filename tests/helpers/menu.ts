@@ -8,7 +8,7 @@ export interface PlayOptions {
   /** 한 팀 인원(1~5, 양 팀 같은 수) */
   size?: number;
   /** 요원(기본 대원: 능력 없음) */
-  agent?: 'h' | 'soldier';
+  agent?: 'h' | 'gangdu' | 'soldier';
 }
 
 /** 메뉴 → 플레이 패널 열기(열려 있으면 그대로) */
@@ -21,7 +21,7 @@ export async function openPlay(page: Page): Promise<void> {
 }
 
 /** 요원 선택 창에서 고르고(생략하면 골라진 그대로) 확정 */
-export async function lockAgent(page: Page, agent?: 'h' | 'soldier'): Promise<void> {
+export async function lockAgent(page: Page, agent?: 'h' | 'gangdu' | 'soldier'): Promise<void> {
   await expect(page.locator('#agents')).toBeVisible({ timeout: 20_000 });
   if (agent) await page.locator(`.ag-card[data-agent="${agent}"]`).tap();
   await page.locator('.ag-lock').tap();

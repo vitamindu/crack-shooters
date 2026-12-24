@@ -1,5 +1,5 @@
 /** 플레이어 이동 시뮬레이션(고정 틱). 서버와 클라이언트가 같은 코드를 쓴다. */
-import type { Regen } from '../data/agents';
+import type { Dash, Regen } from '../data/agents';
 import { CAMERA_FX } from '../data/effects';
 import { MOVEMENT, PLAYER_SHAPE, PLAYER_STATS, fallDamage, jumpSpeed } from '../data/movement';
 import { isFree, moveVertical, slideHorizontal, touchingLadder } from './collision';
@@ -18,6 +18,8 @@ export interface PlayerInput {
   jump: boolean;
   /** 앉고 싶은 상태(토글 결과) */
   crouch: boolean;
+  /** 이번 틱에 대쉬 버튼이 눌렸는가(§P, 대쉬가 있는 요원만) */
+  dash?: boolean;
 }
 
 export interface PlayerState {
@@ -52,6 +54,12 @@ export interface PlayerState {
   eyeStep: number;
   /** 마지막 피해(방어구가 막은 것 포함) 뒤 지난 시간(초). 자동 재생용 */
   unhurt: number;
+  /** 대쉬(§P): 남은 시간(초)과 속도(m/s), 쓸 수 있는가, 쓴 뒤 킬 수 */
+  dashLeft: number;
+  dashX: number;
+  dashZ: number;
+  dashReady: boolean;
+  dashKills: number;
 }
 
 export type Gait = 'idle' | 'walk' | 'run' | 'crouch';
@@ -79,6 +87,7 @@ export function createPlayer(spawn: Spawn): PlayerState {
     peakY: spawn.pos[1],
     health: PLAYER_STATS.maxHealth, alive: true, gait: 'idle', invulnerable: 0, armor: 0,
     eyeCrouch: 0, eyeStep: 0, unhurt: 0,
+    dashLeft: 0, dashX: 0, dashZ: 0, dashReady: true, dashKills: 0,
   };
 }
 
@@ -159,6 +168,31 @@ export function regenPlayer(s: PlayerState, regen: Regen | null, dt: number): vo
   if (gain > 0) s.health = Math.min(PLAYER_STATS.maxHealth, s.health + gain);
 }
 
+/** 대쉬 시작(§P): 조이스틱을 미는 쪽으로, 안 밀면 보는 쪽으로. 못 쓰면 false */
+export function startDash(s: PlayerState, input: PlayerInput, dash: Dash): boolean {
+  if (!s.alive || !s.dashReady || s.dashLeft > 0 || s.onLadder) return false;
+  let [mx, my] = [input.moveX, input.moveY];
+  let mag = Math.hypot(mx, my);
+  if (mag <= MOVEMENT.stickDeadzone) [mx, my, mag] = [0, 1, 1];
+  const sin = Math.sin(input.yaw);
+  const cos = Math.cos(input.yaw);
+  s.dashX = ((-sin * my + cos * mx) / mag) * dash.speed;
+  s.dashZ = ((-cos * my - sin * mx) / mag) * dash.speed;
+  s.dashLeft = dash.time;
+  s.dashReady = false;
+  s.dashKills = 0;
+  return true;
+}
+
+/** 킬 하나: 대쉬를 쓴 뒤 정한 만큼 킬하면 다시 쓸 수 있다 */
+export function dashKill(s: PlayerState, dash: Dash | null): void {
+  if (!dash || s.dashReady || !s.alive) return;
+  s.dashKills++;
+  if (s.dashKills < dash.kills) return;
+  s.dashReady = true;
+  s.dashKills = 0;
+}
+
 /** 한 틱 진행. 상태를 직접 바꾸고 이벤트를 돌려준다. */
 /** speedMul: 든 무기에 따른 이동 속도 배율(칼 1, 무거운 총일수록 작다, §F-1 F1-15) */
 export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt: number, speedMul = 1): PlayerEvent[] {
@@ -200,7 +234,8 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
   }
 
   // 사다리
-  const ladder = s.ladderLock > 0 ? null : touchingLadder(world.ladders, s.x, s.y, s.z, r, h);
+  const dashing = s.dashLeft > 0;
+  const ladder = dashing || s.ladderLock > 0 ? null : touchingLadder(world.ladders, s.x, s.y, s.z, r, h);
   s.onLadder = ladder !== null && !(s.grounded && my <= MOVEMENT.stickDeadzone);
 
   const wasGrounded = s.grounded;
@@ -224,6 +259,9 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
       s.vx = wishX * MOVEMENT.ladderMoveSpeed * (moving ? 1 : 0);
       s.vz = wishZ * MOVEMENT.ladderMoveSpeed * (moving ? 1 : 0);
     }
+  } else if (dashing) {
+    s.vx = s.dashX;
+    s.vz = s.dashZ;
   } else {
     const accel = s.grounded ? MOVEMENT.groundAccel : MOVEMENT.airAccel;
     if (s.grounded || moving) {
@@ -286,6 +324,17 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
     s.vz = (nz - startZ) / dt;
   }
 
+  if (dashing) {
+    s.dashLeft -= dt;
+    if (s.dashLeft < 1e-6) {
+      // 끝나면 바로 뛰는 속도로(미끄러져 더 가지 않게)
+      s.dashLeft = 0;
+      const k = Math.min(1, (MOVEMENT.runSpeed * speedMul) / Math.max(1e-6, Math.hypot(s.vx, s.vz)));
+      s.vx *= k;
+      s.vz *= k;
+    }
+  }
+
   // 바닥 확인 / 계단 내려가기
   if (!s.onLadder && s.vy <= 0) {
     const probe = moveVertical(world.boxes, s.x, s.y, s.z, r, h, wasGrounded ? -MOVEMENT.stepHeight : -1e-4);
@@ -324,6 +373,6 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
     s.peakY = s.y;
   }
 
-  s.gait = !moving || (!s.grounded && !s.onLadder) ? 'idle' : s.crouched ? 'crouch' : running ? 'run' : 'walk';
+  s.gait = dashing && s.grounded ? 'run' : !moving || (!s.grounded && !s.onLadder) ? 'idle' : s.crouched ? 'crouch' : running ? 'run' : 'walk';
   return events;
 }

@@ -536,7 +536,7 @@ export class OnlineScreen {
     this.profileBox.replaceChildren();
     const card = el(this.profileBox, 'div', 'pf-card md-card');
     tap(el(card, 'div', 'on-btn md-back', '‹ 전적'), () => this.showProfile(p));
-    renderMatchDetail(card, m, d, (name) => avatarEl(this.avatars, name, 'st-av'));
+    renderMatchDetail(card, m, d, (s) => avatarEl(this.avatars, s.name, 'st-av'));
   }
 
   get visible(): boolean {

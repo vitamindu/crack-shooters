@@ -84,7 +84,12 @@ const FULLSCREEN_EXIT = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stro
 /** 점수표(시상대) */
 const SCORES = `<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><rect x="2" y="12" width="6" height="9" rx="1"/><rect x="9" y="6" width="6" height="15" rx="1"/><rect x="16" y="15" width="6" height="6" rx="1"/></svg>`;
 
+/** 대쉬: 겹화살표와 속도선 */
+const DASH = svg('0 0 48 48',
+  '<path d="M20 8h9l15 16-15 16h-9l15-16z"/><path d="M6 13h14l4 4H6zM2 22h24l2 2-2 2H2zM6 31h18l-4 4H6z" opacity=".75"/>');
+
 export const ICON = {
+  dash: DASH,
   bullet: BULLET,
   reload: RELOAD,
   swap: SWAP,

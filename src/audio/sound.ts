@@ -359,6 +359,11 @@ export class SoundEngine {
     this.impact('swing', null, 0.26);
   }
 
+  /** 대쉬: 낮고 센 바람 소리 */
+  dash(pos: Pos | null): void {
+    this.impact('swing', pos, pos ? 0.9 : 0.5);
+  }
+
   click(freq = 1800, gain = 0.25): void {
     if (!this.ready) return;
     const t = this.ctx!.currentTime;

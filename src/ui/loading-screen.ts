@@ -1,14 +1,15 @@
 /**
- * 경기 전 로딩 화면(F2-13): 뒤에는 게임 캔버스에 그린 맵 항공 사진, 양쪽에 두 팀 선수(사진·이름·랭크), 가운데 맵 이름, 아래 진행 막대.
+ * 경기 전 로딩 화면(F2-13): 뒤에는 게임 캔버스에 그린 맵 항공 사진, 양쪽에 두 팀 선수(요원 초상화·이름·랭크), 가운데 맵 이름, 아래 진행 막대.
  * 무엇을 준비하는지는 모른다. 준비 순서는 main.ts의 prepareMatch가 정한다.
  */
-import { avatarEl, type AvatarBook } from './avatars';
+import type { AgentId } from '../data/agents';
+import { agentFace } from './agent-face';
 import { setText } from './dom';
 import { rankBadge } from './rank-badge';
 
 export const LOADING_TIPS: readonly string[] = [
   '저격총과 지정사수 소총은 멀리서 쏴도 피해가 줄지 않는다.',
-  '팀 데스매치에서는 다시 태어나고 3초 동안 무적이다. 먼저 공격하면 바로 풀린다.',
+  '팀 데스매치에서는 다시 태어나고 3초 동안 무적이다.',
   '소총도 줌을 하고 쏘면 탄이 덜 퍼진다.',
   '설정에서 버튼의 위치와 크기를 손에 맞게 바꿀 수 있다.',
   '적 테두리 색은 설정의 그래픽 탭에서 바꿀 수 있다.',
@@ -23,6 +24,8 @@ export interface LoadingPlayer {
   rank: number | null;
   /** 요원 이름(봇은 null) */
   agent: string | null;
+  /** 초상화(§P P-6) */
+  face: AgentId;
 }
 
 export interface LoadingTeam {
@@ -35,7 +38,6 @@ export interface LoadingInfo {
   label: string;
   /** 왼쪽 우리 팀, 오른쪽 상대 팀. 연습이면 null */
   teams: { us: LoadingTeam; them: LoadingTeam } | null;
-  avatars: AvatarBook | null;
 }
 
 function el(cls: string, parent: HTMLElement, text = ''): HTMLDivElement {
@@ -82,8 +84,8 @@ export class LoadingScreen {
     setText(this.sub, info.label);
     this.root.classList.remove('has-view');
     this.versus.classList.toggle('hidden', !info.teams);
-    this.fill(this.us, info.teams?.us ?? null, info.avatars);
-    this.fill(this.them, info.teams?.them ?? null, info.avatars);
+    this.fill(this.us, info.teams?.us ?? null, 'us');
+    this.fill(this.them, info.teams?.them ?? null, 'them');
     this.tipIndex = (this.tipIndex + 1) % LOADING_TIPS.length;
     setText(this.tip, LOADING_TIPS[this.tipIndex]!);
     this.progress(0, '맵을 준비하는 중');
@@ -91,13 +93,13 @@ export class LoadingScreen {
     document.body.classList.add('is-loading');
   }
 
-  private fill(box: HTMLElement, team: LoadingTeam | null, avatars: AvatarBook | null): void {
+  private fill(box: HTMLElement, team: LoadingTeam | null, side: 'us' | 'them'): void {
     box.replaceChildren();
     if (!team) return;
     el('ld-team-title', box, team.title);
     for (const p of team.players) {
       const card = el(`ld-card${p.me ? ' me' : ''}`, box);
-      avatarEl(p.bot ? null : avatars, p.name, 'ld-av', card);
+      agentFace(p.face, side, 'ld-av', card);
       const text = el('ld-info', card);
       el('ld-name', text, p.name);
       const note = el('ld-note', text);

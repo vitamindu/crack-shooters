@@ -6,11 +6,12 @@
  * - 내 이동·무기는 입력을 보내면서 바로 예측하고, 스냅샷이 오면 서버 값으로 맞춘 뒤 아직 처리 안 된 입력을 다시 돌린다.
  * - 다른 사람은 100ms 늦게 두 스냅샷 사이를 보간해서 그린다.
  */
+import { AGENTS } from '../data/agents';
 import { SIM } from '../data/movement';
 import type { Bot } from '../game/bots';
 import { createBrain } from '../game/bots';
 import {
-  canChooseWeapon, canDefuse, createMatch, plantableSite,
+  canChooseWeapon, canDefuse, createMatch, dashInput, meFighter, plantableSite,
   type MatchEvent, type MatchState, type MatchWorlds,
 } from '../game/match';
 import type { MapData } from '../game/map';
@@ -172,6 +173,9 @@ export class NetMatch {
       st.loadout.throwArmed = false;
       i = { ...i, fire: false, throwHeld: false };
     }
+    const d = dashInput(p, st.loadout, AGENTS[meFighter(st).agent].dash, i, st.phase !== 'buy');
+    i = d.inp;
+    if (d.started && emit) out.push({ type: 'dash', id: 0, pos: [p.x, p.y, p.z] });
     if (i.bombHeld && (plantableSite(this.map, st) || canDefuse(st))) {
       st.loadout.throwArmed = false;
       i = {
@@ -323,6 +327,7 @@ export class NetMatch {
       case 'buy':
       case 'sell':
       case 'heal':
+      case 'dash':
         return [{ ...e, id: this.id(e.id)! }];
       case 'botShot':
         return [{ ...e, id: this.id(e.id)! }];

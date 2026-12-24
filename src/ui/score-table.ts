@@ -12,8 +12,8 @@ function cell(row: HTMLElement, cls: string, text: string): void {
   row.appendChild(d);
 }
 
-/** 이름 → 프로필 사진 칸(온라인 결과 화면만, §J-7) */
-export type AvatarFor = (name: string) => HTMLElement;
+/** 이름 앞 그림: 경기 안은 요원 초상화(§P P-6), 전적은 프로필 사진(§J-7) */
+export type AvatarFor = (s: FighterStats) => HTMLElement;
 
 function teamTable(list: FighterStats[], team: Team, myId: number, mvp: number | null, avatar: AvatarFor | undefined, heads: boolean): HTMLDivElement {
   const box = document.createElement('div');
@@ -28,7 +28,7 @@ function teamTable(list: FighterStats[], team: Team, myId: number, mvp: number |
     row.className = `st-row${s.id === myId ? ' me' : ''}${s.left ? ' left' : ''}`;
     row.dataset.id = String(s.id);
     cell(row, 'st-name', `${s.id === mvp ? '★ ' : ''}${s.name}${s.left ? ' (나감)' : ''}`);
-    if (avatar) row.lastElementChild!.prepend(avatar(s.name));
+    if (avatar) row.lastElementChild!.prepend(avatar(s));
     cell(row, 'st-num', String(s.kills));
     cell(row, 'st-num', String(s.deaths));
     cell(row, 'st-num', String(s.assists));

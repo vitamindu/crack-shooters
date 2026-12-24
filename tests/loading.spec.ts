@@ -37,6 +37,9 @@ test('경기 전 로딩 화면: 준비하는 동안 봇 경기는 멈춰 있고,
   await expect(me.locator('.ld-name')).toHaveText(E2E_NICK);
   await expect(me.locator('.rk-badge')).toBeVisible();
   await expect(me.locator('.ld-agent')).toHaveText('AGENT H');
+  await expect(me.locator('.ld-av')).toHaveAttribute('data-agent', 'h');
+  await expect(loading.locator('.ld-team.them .ld-av.flip')).toHaveCount(5);
+  await expect(loading.locator('.ld-team.us .ld-av.flip')).toHaveCount(0);
   await expect(loading.locator('.ld-team.them .ld-note').first()).toContainText('봇');
   await expect(loading).toHaveClass(/has-view/);
   await page.screenshot({ path: 'test-results/loading.png' });

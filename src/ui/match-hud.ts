@@ -9,6 +9,7 @@ import { ICON } from './icons';
 import type { FighterStats } from '../game/stats';
 import type { RankChange } from '../net/protocol';
 import { rankChangeLine } from './rank-badge';
+import { agentFace } from './agent-face';
 import { mvpLine, renderScoreTable, type AvatarFor } from './score-table';
 
 const killPhoto = (id: WeaponId): string => renderWeaponPhoto(id, 'default', 160, 64);
@@ -261,8 +262,8 @@ export class MatchHud {
 
   private avatarFor: AvatarFor | null = null;
 
-  /** 결과 화면 점수판에 프로필 사진(온라인만, 경기 중 점수판에는 안 넣는다) */
-  setAvatars(fn: AvatarFor | null): void {
+  /** 점수판(경기 중·결과) 이름 앞의 요원 초상화 */
+  setFaces(fn: AvatarFor | null): void {
     this.avatarFor = fn;
   }
 
@@ -284,7 +285,7 @@ export class MatchHud {
   refreshTable(): void {
     if (!this.tableOpen || !this.tableSource) return;
     const { list, myId } = this.tableSource();
-    renderScoreTable(this.tableBody, list, myId, null);
+    renderScoreTable(this.tableBody, list, myId, null, this.avatarFor ?? undefined);
   }
 
   /** 온라인 경기면 결과 버튼을 '로비로'(자동 매칭은 '랭크전으로')·'온라인 나가기'로 바꾼다 */
@@ -371,9 +372,11 @@ export class MatchHud {
 
     const item = div(row, `kf-item kf-${polarity}${selfKill ? ' kf-self' : ''}`);
 
+    // 초상화: 위아래를 자른 눈매 띠를 이름 뒤에 연하게. 처치자는 오른쪽, 당한 쪽은 왼쪽을 봐서 마주 본다(§P P-6)
     // 좌측: 킬러 영역
     const leftSide = div(item, 'kf-side kf-left');
     if (e.killer && e.killer !== e.victim) {
+      if (e.killerAgent) agentFace(e.killerAgent, 'us', 'kf-face', leftSide);
       div(leftSide, 'kf-name', e.killer);
     }
 
@@ -410,6 +413,7 @@ export class MatchHud {
 
     // 우측: 피해자 영역
     const rightSide = div(item, 'kf-side kf-right');
+    if (e.victimAgent) agentFace(e.victimAgent, 'them', 'kf-face', rightSide);
     div(rightSide, 'kf-name', e.victim);
 
     this.feedItems.push({ el: row, left: FEED_LIFE });

@@ -141,3 +141,35 @@ describe('NetMatch', () => {
     expect(net.takeOutbox(2)).toHaveLength(2);
   });
 });
+
+describe('온라인 대쉬(§P P-7)', () => {
+  it('예측과 서버가 같은 자리로 가고, 상대에게는 소리용 이벤트가 간다', () => {
+    const inbox: Record<string, ServerMsg[]> = { a: [], b: [] };
+    const r = new MatchRoom('tdm', [{ key: 'a', name: '나', team: 'us' }, { key: 'b', name: '너', team: 'them' }], 3, (k, m) => void inbox[k]!.push(m), TWINROOF_MAP);
+    r.select(9);
+    r.pickAgent('a', 'gangdu', true);
+    r.pickAgent('b', 'h', true);
+    r.step();
+    const start = inbox.a!.find((m) => m.t === 'start') as { t: 'start'; m: MatchStartInfo };
+    const net = new NetMatch(TWINROOF_MAP, matchWorlds(TWINROOF_MAP), start.m);
+    const snaps = () => inbox.a!.filter((m) => m.t === 'snap') as { t: 'snap'; s: Snapshot }[];
+    net.applySnap(snaps().at(-1)!.s, 0);
+    const yaw = net.st.player.yaw;
+    const mine: string[] = [];
+    for (let i = 0; i < 24; i++) {
+      mine.push(...net.tick({ ...idle(), yaw, dash: i === 2 }).map((e) => e.type));
+      r.input('a', net.takeOutbox());
+      r.step();
+    }
+    const real = r.st.bots.find((b) => b.id === net.myId)!.p;
+    expect(mine.filter((t) => t === 'dash')).toHaveLength(1);
+    expect(real.dashReady).toBe(false);
+    expect(net.st.player.x).toBeCloseTo(real.x, 2);
+    expect(net.st.player.z).toBeCloseTo(real.z, 2);
+    // 스냅샷으로 맞춘 뒤에도 그대로
+    net.applySnap(snaps().at(-1)!.s, 0.4);
+    expect([net.st.player.dashReady, net.st.player.dashLeft]).toEqual([false, 0]);
+    const events = (k: string) => inbox[k]!.flatMap((m) => (m.t === 'snap' ? m.s.events : [])).filter((e) => e.type === 'dash');
+    expect([events('a').length, events('b').length]).toEqual([0, 1]);
+  });
+});

@@ -5,7 +5,7 @@
  */
 import { BOT, BOT_NAMES, BOT_WEAPONS, type BotDifficulty } from '../data/bots';
 import { DROPS, ECONOMY, type ShopItem } from '../data/economy';
-import { AGENTS, type AgentId } from '../data/agents';
+import { AGENTS, type AgentId, type Dash } from '../data/agents';
 import { BOMB_MODE, TDM, TEAM_SIZE } from '../data/match';
 import { PLAYER_STATS } from '../data/movement';
 import { HITBOX } from '../data/hitbox';
@@ -13,7 +13,7 @@ import { SHOOTING, WEAPONS, damageAt, type WeaponId } from '../data/weapons';
 import { botFired, botMuzzle, createBrain, hearSound, resetBrain, thinkBot, type Bot, type BotContext, type Fighter } from './bots';
 import type { BombSite, MapData, MapBox, MatchLayout, Side, SiteId, Spawn, Vec3, World } from './map';
 import { buildNav, nearestNode, nodeIndex, type Nav } from './nav';
-import { createPlayer, damagePlayer, eyeHeight, regenPlayer, stepPlayer, type DeathCause, type PlayerState } from './player';
+import { createPlayer, damagePlayer, dashKill, eyeHeight, regenPlayer, startDash, stepPlayer, type DeathCause, type PlayerState } from './player';
 import {
   meleeTrace, resolveFire, stepThrown, type GameEvent, type Pellet, type PracticeInput, type PracticeState,
 } from './practice';
@@ -61,6 +61,9 @@ export interface KillEntry {
   head: boolean;
   /** 관통 킬(벽 또는 다른 사람을 뚫고) */
   pen?: boolean;
+  /** 요원(킬로그 초상화, §P P-6). 스스로·환경이면 killerAgent가 없다 */
+  killerAgent?: AgentId;
+  victimAgent?: AgentId;
 }
 
 export interface MatchOptions {
@@ -158,6 +161,8 @@ export type MatchEvent =
   | { type: 'respawn' }
   /** id가 힐팩을 먹었다 */
   | { type: 'heal'; id: number; pack: number }
+  /** id가 대쉬했다(§P) */
+  | { type: 'dash'; id: number; pos: Vec3 }
   /** 봇이 쐈다(화면: 총구 화염·예광·소리) */
   | { type: 'botShot'; id: number; weapon: WeaponId; origin: Vec3; pellets: Pellet[]; tracer: boolean }
   | { type: 'botRespawn'; id: number }
@@ -707,6 +712,25 @@ function frozenInput(input: MatchInput): MatchInput {
   };
 }
 
+/**
+ * 대쉬(§P): 버튼을 눌렀으면 시작하고, 대쉬 중이면 시점 말고 모든 입력을 막는다. 시작할 때 재장전·조준·투척 준비도 끊는다.
+ * 서버와 화면 예측이 같이 쓴다. allowed: 폭파 구매 단계에는 못 쓴다
+ */
+export function dashInput<T extends MatchInput>(p: PlayerState, l: Loadout, dash: Dash | null, inp: T, allowed: boolean): { inp: T; started: boolean } {
+  const started = dash !== null && allowed && inp.dash === true && startDash(p, inp, dash);
+  if (started) {
+    l.scopeLevel = 0;
+    const w = l[l.current];
+    if (w) {
+      w.reloading = false;
+      w.reloadLeft = 0;
+    }
+  }
+  if (p.dashLeft <= 0) return { inp, started };
+  l.throwArmed = false;
+  return { inp: { ...inp, ...frozenInput(inp), bombHeld: false, crouch: p.crouched }, started };
+}
+
 function idleInput(p: PlayerState): MatchInput {
   return {
     moveX: 0, moveY: 0, yaw: p.yaw, pitch: p.pitch, jump: false, crouch: p.crouched,
@@ -765,6 +789,9 @@ export function stepMatch(
       const ctx = (ctxs[f.team] ??= botContext(map, worlds, st, f.team, all));
       inp = thinkBot(ctx, f as Bot, dt);
     } else inp = idleInput(f.p);
+    const d = dashInput(f.p, f.loadout, AGENTS[f.agent].dash, inp, st.phase !== 'buy');
+    inp = d.inp;
+    if (d.started) out.push({ type: 'dash', id: f.id, pos: [f.p.x, f.p.y, f.p.z] });
     const site = siteFor(map, st, f);
     const planting = site !== null && inp.bombHeld;
     const defusing = !planting && inp.bombHeld && defuser === null && defusableBy(st, f)
@@ -923,8 +950,9 @@ export function stepMatch(
     noteDeath(st.stats, f.id, killer ? killer.id : null, k.head, k.weapon === 'left', k.weapon);
     out.push({
       type: 'kill', victimId: f.id, pos: [f.p.x, f.p.y, f.p.z],
-      entry: { killer: killer ? killer.name : f.name, victim: f.name, killerTeam: killer ? killer.team : null, victimTeam: f.team, weapon: k.weapon, head: k.head, ...(k.pen ? { pen: true } : {}) },
+      entry: { killer: killer ? killer.name : f.name, victim: f.name, killerTeam: killer ? killer.team : null, victimTeam: f.team, weapon: k.weapon, head: k.head, ...(k.pen ? { pen: true } : {}), ...(killer ? { killerAgent: killer.agent } : {}), victimAgent: f.agent },
     });
+    if (killer && killer.team !== f.team) dashKill(killer.p, AGENTS[killer.agent].dash);
     // 킬 보상(E2-3)과 무기 떨어뜨리기(§E-2-1): 주무기, 없으면 기본이 아닌 권총
     if (st.mode === 'bomb' && killer && killer.team !== f.team) earn(killer.wallet, ECONOMY.killReward);
     if (st.mode === 'bomb') deathDrop(worlds.world, st, f);

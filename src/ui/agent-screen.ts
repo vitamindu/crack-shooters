@@ -4,7 +4,7 @@
  */
 import { AGENTS, AGENT_ORDER, isAgentId, type AgentId } from '../data/agents';
 import { renderAgentPhoto } from '../render/agent-photo';
-import { avatarEl, type AvatarBook } from './avatars';
+import { agentFace } from './agent-face';
 import { setText } from './dom';
 
 const LAST_KEY = 'cs.agent';
@@ -40,7 +40,6 @@ export interface AgentScreenInfo {
   map: string;
   label: string;
   team: readonly AgentTeammate[];
-  avatars: AvatarBook | null;
   /** 남은 시간(초). null이면 시간 제한 없음 */
   left: number | null;
   /** 카드를 누를 때마다(확정 전) */
@@ -198,7 +197,7 @@ export class AgentScreen {
       const agent = p.me ? this.chosen : p.agent;
       const locked = p.me ? this.locked : p.locked;
       const row = el(`ag-mate${p.me ? ' me' : ''}${locked ? ' locked' : ''}${p.bot ? ' bot' : ''}`, this.team);
-      avatarEl(p.bot ? null : this.info.avatars, p.name, 'ag-av', row);
+      agentFace(agent, 'us', 'ag-av', row);
       const text = el('ag-mate-text', row);
       el('ag-mate-name', text, p.name);
       el('ag-mate-agent', text, p.bot ? '봇' : locked ? AGENTS[agent].name : `${AGENTS[agent].name} 고르는 중`);

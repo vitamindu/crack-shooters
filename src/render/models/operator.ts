@@ -14,6 +14,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { HITBOX } from '../../data/hitbox';
 import type { AgentId } from '../../data/agents';
 import type { EnemyOutline } from '../../data/settings';
+import { headGangdu } from './head-gangdu';
 import { headH } from './head-h';
 
 export type Team = 'us' | 'them';
@@ -434,6 +435,9 @@ function buildShin(t: THREE.Group, p: Palette): void {
   put(t, rbox(0.12, 0.028, 0.23, 0.01, p.sole), 0, footY + 0.014, -0.04);
 }
 
+/** 요원 얼굴. 없으면 헬멧 쓴 대원 */
+const HEADS: Partial<Record<AgentId, typeof headH>> = { h: headH, gangdu: headGangdu };
+
 /** 캐릭터 전체 도형(관절 기준 좌표 + 관절 번호). 겉모습마다 한 번만 만들어 모두 같이 쓴다. 머리만 다르다 */
 const bodyGeos = new Map<AgentId, THREE.BufferGeometry>();
 function bodyGeometry(agent: AgentId): THREE.BufferGeometry {
@@ -442,7 +446,11 @@ function bodyGeometry(agent: AgentId): THREE.BufferGeometry {
   const p = palette();
   const build = [
     (t: THREE.Group) => buildUpper(t, p),
-    (t: THREE.Group) => (agent === 'h' ? headH(part).forEach((m) => t.add(m)) : buildHead(t, p)),
+    (t: THREE.Group) => {
+      const head = HEADS[agent];
+      if (head) head(part).forEach((m) => t.add(m));
+      else buildHead(t, p);
+    },
     (t: THREE.Group) => buildArms(t, p),
     (t: THREE.Group) => buildThigh(t, p, -1),
     (t: THREE.Group) => buildShin(t, p),

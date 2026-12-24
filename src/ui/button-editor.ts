@@ -11,7 +11,7 @@ import type { TouchControls } from './touch';
 
 const IDS = Object.keys(BUTTONS) as ButtonId[];
 const NAME: Record<ButtonId, string> = {
-  fire: '발사', fire2: '보조 발사', jump: '점프', crouch: '앉기', reload: '장전', scope: '조준', knife: '칼', bomb: '설치·해체',
+  fire: '발사', fire2: '보조 발사', jump: '점프', crouch: '앉기', reload: '장전', scope: '조준', knife: '칼', dash: '대쉬', bomb: '설치·해체',
 };
 
 function div(parent: HTMLElement, cls: string, text?: string): HTMLDivElement {

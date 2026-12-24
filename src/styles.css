@@ -569,6 +569,27 @@ html, body {
 .kf-item.kf-us-death .kf-right::before { background: linear-gradient(180deg, rgb(46 202 162 / 92%), rgb(42 184 148 / 94%)); }
 .kf-item .kf-right .kf-name { position: relative; }
 
+/* 킬로그 초상화(§P P-6): 위아래를 자른 눈매 띠를 이름 뒤에 연하게 */
+.kf-item .kf-left { position: relative; align-self: stretch; }
+.kf-item .kf-left > :not(.kf-face) { position: relative; }
+.kf-item .kf-left:has(.kf-face) { padding-left: 45px; }
+.kf-item .kf-right:has(.kf-face) { justify-content: flex-end; padding: 0 51px 0 8px; }
+.kf-side .agent-face.kf-face {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -26px;
+  width: 78px;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  background-size: 78px;
+  background-position: 0 -25px;
+  opacity: 0.6;
+  mask-image: linear-gradient(90deg, #000 60%, transparent 92%);
+}
+.kf-side .agent-face.kf-face.flip { left: auto; right: -23px; }
+
 .kf-side {
   display: inline-flex;
   align-items: center;
@@ -2134,3 +2155,14 @@ html, body {
 
 /* AGENT H: 체력이 다시 차는 중(§P P-3) */
 .hud-health.regen #hud-health-value { color: #8dffb4; }
+
+/* 요원 초상화(§P P-6): 상대 팀은 좌우반전해서 왼쪽을 본다 */
+.agent-face { flex: none; background: rgb(36 56 86 / 90%) center / cover no-repeat; border-radius: 4px; }
+.agent-face.flip { transform: scaleX(-1); background-color: rgb(92 36 44 / 90%); }
+.agent-face.st-av { width: 30px; height: 30px; }
+
+/* 대쉬 버튼(§P P-7): 다 쓰면 흐리게, 아래에 남은 킬 */
+.touch-btn.btn-dash { background: rgb(255 190 60 / 32%); border-color: rgb(255 214 120 / 85%); color: #ffe7a8; }
+.touch-btn.btn-dash.spent { background: rgb(20 26 36 / 40%); border-color: rgb(255 255 255 / 30%); color: rgb(255 255 255 / 45%); }
+.touch-btn.btn-dash.spent svg { width: 44%; height: 44%; transform: translateY(-7px); }
+.touch-btn.btn-dash.spent::after { content: attr(data-kills); position: absolute; left: 0; right: 0; bottom: 9px; text-align: center; font-size: 14px; font-weight: 700; color: #fff; }

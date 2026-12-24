@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AGENTS } from '../../../src/data/agents';
 import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
-import { NO_ITEM_INPUT, createMatch, matchWorlds, stepMatch } from '../../../src/game/match';
+import { NO_ITEM_INPUT, createMatch, matchWorlds, startRound, stepMatch } from '../../../src/game/match';
 import { createPlayer, damagePlayer, emptyInput, regenPlayer, type PlayerState } from '../../../src/game/player';
 import { emptyCombatInput } from '../../../src/game/weapons';
 import { DT } from './helpers';
@@ -72,5 +72,84 @@ describe('AGENT H: 체력 자동 재생', () => {
     expect(h!.p.health).toBe(60);
     expect(soldier!.p.health).toBe(50);
     expect(h!.p.armor).toBe(0);
+  });
+});
+
+describe('GANGDU: 대쉬', () => {
+  const NONE = { ...emptyInput(), ...emptyCombatInput(), ...NO_ITEM_INPUT, bombHeld: false };
+  const worlds = matchWorlds(TWINROOF_MAP);
+  const make = (mode: 'tdm' | 'bomb' = 'tdm', agent: 'gangdu' | 'h' = 'gangdu') => {
+    const st = createMatch(TWINROOF_MAP, mode, 'attack', 3, { teamSize: 5, ai: false, agents: { 0: agent } });
+    const go = (inp: Partial<typeof NONE & { dash: boolean }>, n = 1) => {
+      const out = [];
+      for (let i = 0; i < n; i++) out.push(...stepMatch(TWINROOF_MAP, worlds, st, { ...NONE, yaw: st.player.yaw, ...inp }, DT));
+      return out;
+    };
+    return { st, go };
+  };
+  /** 앞으로 간 거리를 재려고 탁 트인 스폰에서 */
+  const dist = (a: PlayerState, x: number, z: number) => Math.hypot(a.x - x, a.z - z);
+
+  it('0.25초 동안 5m쯤 가고, 끝나면 뛰는 속도로 돌아온다. 한 번만 쓸 수 있다', () => {
+    const { st, go } = make();
+    const { x, z } = st.player;
+    expect(go({ dash: true }).filter((e) => e.type === 'dash')).toHaveLength(1);
+    go({}, 14);
+    expect(st.player.dashLeft).toBe(0);
+    expect(dist(st.player, x, z)).toBeGreaterThan(4.5);
+    expect(dist(st.player, x, z)).toBeLessThan(5.5);
+    expect(Math.hypot(st.player.vx, st.player.vz)).toBeLessThan(5.6);
+    expect(go({ dash: true }).filter((e) => e.type === 'dash')).toHaveLength(0);
+    expect(st.player.dashReady).toBe(false);
+  });
+
+  it('조이스틱을 미는 쪽으로 간다', () => {
+    const { st, go } = make();
+    const yaw = st.player.yaw;
+    go({ dash: true, moveX: -0.5 });
+    expect(st.player.dashX).toBeCloseTo(-Math.cos(yaw) * 20);
+    expect(st.player.dashZ).toBeCloseTo(Math.sin(yaw) * 20);
+  });
+
+  it('대쉬 중에는 쏘기·점프·장전·무기 바꾸기를 못 하고, 하던 장전은 끊긴다', () => {
+    const { st, go } = make();
+    st.loadout.secondary!.mag = 3;
+    go({ reload: true });
+    expect(st.loadout.secondary!.reloading).toBe(true);
+    go({ dash: true, fire: true });
+    expect(st.loadout.secondary!.reloading).toBe(false);
+    const evs = go({ fire: true, jump: true, reload: true, selectSlot: 'melee' }, 13);
+    expect(evs.filter((e) => ['shot', 'jump', 'reloadStart', 'switch'].includes(e.type))).toEqual([]);
+    expect(st.loadout.current).toBe('secondary');
+    go({}, 5);
+    expect(go({ fire: true }, 3).some((e) => e.type === 'shot')).toBe(true);
+  });
+
+  it('쓴 뒤 2킬이면 다시 쓸 수 있다. 쓰기 전 킬은 세지 않는다', () => {
+    const { st, go } = make();
+    const foes = st.bots.filter((b) => b.team === 'them');
+    const kill = (i: number) => {
+      const b = foes[i]!;
+      b.p.alive = false;
+      b.killedBy = { by: 0, weapon: 'spark', head: false };
+      go({});
+    };
+    kill(0);
+    go({ dash: true });
+    kill(1);
+    expect([st.player.dashReady, st.player.dashKills]).toEqual([false, 1]);
+    kill(2);
+    expect([st.player.dashReady, st.player.dashKills]).toEqual([true, 0]);
+  });
+
+  it('폭파 구매 단계에는 못 쓰고, 라운드가 바뀌면 다시 찬다. 다른 요원은 못 쓴다', () => {
+    const { st, go } = make('bomb');
+    expect(go({ dash: true }).some((e) => e.type === 'dash')).toBe(false);
+    st.phaseLeft = 0;
+    go({});
+    expect(go({ dash: true }).some((e) => e.type === 'dash')).toBe(true);
+    startRound(TWINROOF_MAP, st, 2);
+    expect([st.player.dashReady, st.player.dashLeft]).toEqual([true, 0]);
+    expect(make('tdm', 'h').go({ dash: true }).some((e) => e.type === 'dash')).toBe(false);
   });
 });

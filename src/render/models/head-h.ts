@@ -1,17 +1,11 @@
 /**
- * AGENT H의 머리: 각진(로우폴리) 얼굴, 짧게 선 검은 머리, 이마 위로 올린 노란 고글(§P).
- * 치수는 얼굴 단위(턱 끝 y=0, 정수리 약 3.1, 반폭 1, 앞 +z)로 쓰고, 마지막에 머리 중심 기준 m로 옮긴다(앞 -z).
- * 모든 면은 평평하게 칠한다. 색마다 메시 하나로 모으고 operator.ts의 bake가 다시 하나로 합친다.
+ * AGENT H의 머리: 각진(로우폴리) 얼굴, 짧게 선 검은 머리, 이마 위로 올린 노란 고글(§P). 도구는 face-kit.ts.
  */
-import * as THREE from 'three';
-import { HITBOX } from '../../data/hitbox';
+import type * as THREE from 'three';
+import { Faces, HeadShape, ears, goggles, mole, neck, shadeOf, skull, v3, type P2, type V } from './face-kit';
 
-type V = THREE.Vector3;
-const v3 = (x: number, y: number, z: number): V => new THREE.Vector3(x, y, z);
-
-/** 얼굴 단위 → m, 턱 끝 높이(머리 중심 기준) */
+/** 얼굴 단위 → m */
 const SCALE = 0.094;
-const CHIN = -HITBOX.head.radius - 0.004;
 
 /** 높이마다 [반폭, 앞 깊이, 뒤 깊이] */
 const RINGS: readonly (readonly [number, number, number, number])[] = [
@@ -19,97 +13,11 @@ const RINGS: readonly (readonly [number, number, number, number])[] = [
   [1.5, 1.01, 0.93, 1], [1.95, 0.99, 0.95, 1.08], [2.35, 0.95, 0.9, 1.08], [2.7, 0.82, 0.74, 0.98], [2.95, 0.56, 0.46, 0.7], [3.05, 0.02, 0.02, 0.02],
 ];
 
-function ring(y: number): [number, number, number] {
-  let i = 0;
-  while (i < RINGS.length - 2 && y > RINGS[i + 1]![0]) i++;
-  const a = RINGS[i]!;
-  const b = RINGS[i + 1]!;
-  const t = Math.min(1, Math.max(0, (y - a[0]) / (b[0] - a[0])));
-  return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
-}
-
-const spow = (v: number, p: number): number => Math.sign(v) * Math.abs(v) ** p;
-
-/** 높이 y, 각도 a(앞이 0)의 머리 겉면. g만큼 띄운다 */
-function at(y: number, a: number, g = 0): V {
-  const [w, f, b] = ring(y);
-  const c = spow(Math.cos(a), 0.8);
-  return v3((w + g) * spow(Math.sin(a), 0.86), y, ((c > 0 ? f : b) + g) * c);
-}
-
-/** 얼굴 앞면의 (x, y) 자리. g만큼 앞으로 */
-function face(x: number, y: number, g = 0): V {
-  const [w, f] = ring(y);
-  const s = Math.min(0.98, Math.abs(x) / w) ** (1 / 0.86);
-  return v3(x, y, f * (1 - s * s) ** 0.4 + g);
-}
-
-const SKIN = 0xd9a37e;
+const shape = new HeadShape(RINGS);
+const at = (y: number, a: number, g = 0): V => shape.at(y, a, g);
+const face = (x: number, y: number, g = 0): V => shape.face(x, y, g);
+const shade = shadeOf(0xd9a37e);
 const HAIR = [0x17171b, 0x24242b] as const;
-
-/** 색마다 삼각형을 모은다. 면은 늘 머리 바깥을 보게 뒤집어 넣는다 */
-class Faces {
-  private byColor = new Map<number, V[]>();
-
-  tri(color: number, a: V, b: V, c: V, from: V = v3(0, 1.5, 0)): void {
-    const n = b.clone().sub(a).cross(c.clone().sub(a));
-    const out = a.clone().add(b).add(c).divideScalar(3).sub(from);
-    let list = this.byColor.get(color);
-    if (!list) this.byColor.set(color, (list = []));
-    if (n.dot(out) >= 0) list.push(a, b, c);
-    else list.push(a, c, b);
-  }
-
-  fan(color: number, pts: readonly V[]): void {
-    for (let i = 1; i < pts.length - 1; i++) this.tri(color, pts[0]!, pts[i]!, pts[i + 1]!);
-  }
-
-  /** 두 줄 사이를 띠로 잇는다 */
-  strip(color: number, a: readonly V[], b: readonly V[]): void {
-    for (let i = 0; i < a.length - 1; i++) {
-      this.tri(color, a[i]!, a[i + 1]!, b[i + 1]!);
-      this.tri(color, a[i]!, b[i + 1]!, b[i]!);
-    }
-  }
-
-  meshes(part: (color: number) => THREE.Material): THREE.Mesh[] {
-    return [...this.byColor].map(([color, tris]) => {
-      const g = new THREE.BufferGeometry();
-      // 앞을 -z로 돌린다(180도 회전)
-      g.setAttribute('position', new THREE.Float32BufferAttribute(tris.flatMap((p) => [-p.x * SCALE, p.y * SCALE + CHIN, -p.z * SCALE]), 3));
-      g.computeVertexNormals();
-      return new THREE.Mesh(g, part(color));
-    });
-  }
-}
-
-/** 피부색을 k만큼 밝게(+)·어둡게(-) */
-function shade(k: number, tint?: number, amount = 0): number {
-  const c = new THREE.Color(SKIN);
-  if (tint !== undefined) c.lerp(new THREE.Color(tint), amount);
-  return c.offsetHSL(0, 0, k).getHex();
-}
-
-function skull(f: Faces): void {
-  const n = 14;
-  const o = (k: number): number => (k * Math.PI * 2) / n;
-  for (let i = 0; i < RINGS.length - 1; i++) {
-    // 이마선 위는 머리카락 껍질에 가려진다
-    if (RINGS[i]![0] >= 2.7) break;
-    for (let j = 0; j < n; j++) {
-      const p = [at(RINGS[i]![0], o(j)), at(RINGS[i]![0], o(j + 1)), at(RINGS[i + 1]![0], o(j + 1)), at(RINGS[i + 1]![0], o(j))] as const;
-      const tris = (i + j) % 2 ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 3], [1, 2, 3]];
-      tris.forEach((q, k) => {
-        const [a, b, c] = q.map((x) => p[x]!) as [V, V, V];
-        const y = (a.y + b.y + c.y) / 3;
-        const x = Math.abs(a.x + b.x + c.x) / 3;
-        const cheek = a.z + b.z + c.z > 1.2 && y > 0.85 && y < 1.5 && x > 0.45;
-        const tone = (((i * 5 + j * 3 + k) % 3) - 1) * 0.012;
-        f.tri(cheek ? shade(tone, 0xdc917a, 0.3) : shade(tone), a, b, c);
-      });
-    }
-  }
-}
 
 /** 낮고 둥근 코끝, 도톰한 콧볼 */
 function nose(f: Faces): void {
@@ -146,7 +54,6 @@ function nose(f: Faces): void {
 /** 가는 눈: 눈동자가 코 쪽으로 붙고 눈꼬리가 길게 내려간다. 쌍꺼풀 없는 도톰한 눈두덩 */
 function eyes(f: Faces): void {
   const Y = 1.585;
-  type P2 = readonly (readonly [number, number])[];
   const up: P2 = [[0.27, 0], [0.31, 0.058], [0.4, 0.09], [0.5, 0.08], [0.6, 0.043], [0.72, 0]];
   const dn: P2 = [[0.27, 0], [0.33, -0.012], [0.43, -0.01], [0.52, -0.002], [0.61, 0.012], [0.72, 0]];
   const lash = [0.006, 0.016, 0.02, 0.022, 0.022, 0.006];
@@ -235,49 +142,19 @@ function hair(f: Faces): void {
   }
 }
 
-/** 이마 위로 올린 고글과 머리끈: 보는 방향이 멀리서도 보인다(v1.0.11 규칙) */
-function goggles(f: Faces): void {
-  const tilt = (y: number, a: number, g: number): V => {
-    // 뒤로 갈수록 내려가는 띠
-    const p = at(y, a, g);
-    p.y -= (1 - Math.cos(a)) * 0.28;
-    return p;
-  };
-  const arc = (y: number, a0: number, a1: number, g: number, n: number): V[] => Array.from({ length: n + 1 }, (_, i) => tilt(y, a0 + ((a1 - a0) * i) / n, g));
-  const FRAME = 0x1f2226;
-  // 머리끈
-  f.strip(0x22272e, arc(2.42, -Math.PI, Math.PI, 0.21, 20), arc(2.62, -Math.PI, Math.PI, 0.21, 20));
-  // 두꺼운 검은 테(앞면 + 위아래 두께)
-  const [lo, hi] = [arc(2.24, -0.98, 0.98, 0.32, 10), arc(2.8, -0.98, 0.98, 0.32, 10)];
-  f.strip(FRAME, lo, hi);
-  f.strip(FRAME, arc(2.24, -0.98, 0.98, 0.05, 10), lo);
-  f.strip(FRAME, hi, arc(2.8, -0.98, 0.98, 0.05, 10));
-  // 노란 렌즈 두 짝: 바깥쪽 위아래 모서리를 깎고, 위쪽에 밝은 반사
-  for (const s of [-1, 1]) {
-    const p = (a: number, y: number, g = 0.36): V => tilt(y, s * a, g);
-    f.fan(0xffb63d, [p(0.45, 2.52), p(0.1, 2.44), p(0.2, 2.33), p(0.5, 2.32), p(0.76, 2.36), p(0.86, 2.46), p(0.86, 2.6), p(0.76, 2.7), p(0.5, 2.72), p(0.2, 2.71), p(0.1, 2.62), p(0.1, 2.44)]);
-    f.strip(0xffdf9a, [p(0.24, 2.62, 0.37), p(0.5, 2.64, 0.37), p(0.66, 2.63, 0.37)], [p(0.24, 2.67, 0.37), p(0.5, 2.69, 0.37), p(0.66, 2.67, 0.37)]);
-  }
-}
-
 /** AGENT H 머리 조각(머리 중심 기준 m, 앞 -z) */
 export function headH(part: (color: number) => THREE.Material): THREE.Mesh[] {
   const f = new Faces();
-  skull(f);
+  skull(f, shape, shade, 2.7, 0xdc917a);
   nose(f);
   eyes(f);
   mouth(f);
   hair(f);
-  goggles(f);
-  for (const s of [-1, 1]) {
-    const ear = new THREE.DodecahedronGeometry(0.17, 0).scale(0.45, 1.45, 0.8).translate(s, 1.28, -0.08).getAttribute('position');
-    const p = (i: number): V => new THREE.Vector3().fromBufferAttribute(ear, i);
-    for (let i = 0; i < ear.count; i += 3) f.tri(0xc88b66, p(i), p(i + 1), p(i + 2), v3(s, 1.28, -0.08));
-  }
+  goggles(f, shape);
+  ears(f, 0xc88b66, 1, 1.28);
   // 눈 밑·이마의 점
-  for (const [x, y] of [[0.46, 1.4], [-0.18, 2.24]] as const) f.fan(0x33201a, [face(x - 0.016, y, 0.02), face(x, y - 0.016, 0.02), face(x + 0.016, y, 0.02), face(x, y + 0.016, 0.02)]);
-  // 목(짧고 가늘게: 옷깃 안으로 들어간다)
-  const neck = (y: number, r: number): V[] => Array.from({ length: 11 }, (_, i) => v3(Math.sin((i * Math.PI) / 5) * r, y, Math.cos((i * Math.PI) / 5) * r - 0.12));
-  f.strip(0xc48f6b, neck(-0.55, 0.62), neck(0.75, 0.58));
-  return f.meshes(part);
+  mole(f, shape, 0.46, 1.4);
+  mole(f, shape, -0.18, 2.24);
+  neck(f, 0xc48f6b);
+  return f.meshes(part, SCALE);
 }

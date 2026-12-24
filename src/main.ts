@@ -20,7 +20,7 @@ import { TWINROOF_MAP } from './data/maps/twinroof';
 import { mapForMode, matchMapById } from './data/maps/index';
 import { PLAYER_STATS, SIM } from './data/movement';
 import { PRACTICE } from './data/practice';
-import { WEAPONS, type WeaponId } from './data/weapons';
+import { WEAPONS } from './data/weapons';
 import { AllyCover, type Cover } from './render/ally-cover';
 import { throughSmoke, type Bot } from './game/bots';
 import { EnemySpotter, type Watcher } from './game/spotting';
@@ -29,9 +29,9 @@ import { GRENADE } from './data/throwables';
 import { worldFromMap, type MapData, type Vec3, type World } from './game/map';
 import {
   NO_ITEM_INPUT, PLAYER_ID, canChooseWeapon, canShop, meFighter, canDefuse, createMatch, matchWorlds, plantableSite, stepMatch,
-  type MatchEvent, type MatchState, type MatchWorlds, type RoundReason, spawnYawAt,
+  type KillEntry, type MatchEvent, type MatchState, type MatchWorlds, type RoundReason, spawnYawAt,
 } from './game/match';
-import { clampPitch, eyeHeight, type DeathCause } from './game/player';
+import { clampPitch, eyeHeight } from './game/player';
 import { createPractice, respawnPlayer, stepPractice, type PracticeInput, type PracticeState } from './game/practice';
 import { launch, previewPath } from './game/throwables';
 import { currentSpread, currentWeapon, giveWeapon, scopeZoom } from './game/weapons';
@@ -65,7 +65,8 @@ import { Shop } from './ui/shop';
 import { ItemButtons } from './ui/item-buttons';
 import { DropsView } from './render/drops-view';
 import { HealsView } from './render/heals-view';
-import { avatarEl, bindAvatar } from './ui/avatars';
+import { agentFace } from './ui/agent-face';
+import { bindAvatar } from './ui/avatars';
 import { canBuy, sellableItems } from './game/economy';
 import { swapCandidate } from './game/drops';
 import { isThrowable } from './data/economy';
@@ -259,6 +260,11 @@ const gameChat = new GameChat(hudRoot, async (ch, text) => {
   return r.ok ? null : r.err ?? 'bad_request';
 });
 // 경기 중 점수판(점수를 누르면, §J-5 J5-3)
+matchHud.setFaces((s) => {
+  const m = match();
+  const agent = m ? (s.id === PLAYER_ID ? meFighter(m).agent : m.bots.find((b) => b.id === s.id)?.agent) : undefined;
+  return agentFace(agent ?? 'soldier', s.team, 'st-av');
+});
 matchHud.setTableSource(() => ({ list: Object.values(match()?.stats.byId ?? {}), myId: PLAYER_ID }));
 
 // 온라인: 서버 연결과 로비 화면
@@ -376,6 +382,9 @@ let prev = { x: st.player.x, y: st.player.y + eyeHeight(st.player), z: st.player
 let prevDummies = st.dummies.map((d) => ({ x: d.x, z: d.z }));
 let deadFor = 0;
 let shownFov: number = VIEW.fovY;
+/** 대쉬할 때 시야가 잠깐 넓어진다(도, 초) */
+const DASH_FX = { fov: 9, time: 0.2 } as const;
+let dashFx = 0;
 let shownKickPitch = 0;
 let shownKickYaw = 0;
 /** 폭파 모드 관전 시점 전환(0 → 1) */
@@ -503,7 +512,6 @@ function chooseAgent(choice: MenuChoice, opts: MenuOptions = lastOptions): void 
     map: matchMapById(mapForMode(opts.map, tdm ? 'tdm' : 'bomb')).name,
     label: `${tdm ? '팀 데스매치' : choice === 'bomb-defend' ? '폭파 수비' : '폭파 공격'} · ${opts.teamSize}대${opts.teamSize}`,
     team: [mate(netClient.account?.nickname ?? '나', true), ...BOT_NAMES.us.slice(0, opts.teamSize - 1).map((n) => mate(n, false))],
-    avatars: onlineScreen.avatars,
     left: null,
     onLock: (id) => {
       agentScreen.hide();
@@ -548,7 +556,6 @@ function startSession(choice: MenuChoice, opts: MenuOptions = lastOptions, agent
   spotter.reset();
   matchHud.setVisible(mode !== 'practice');
   matchHud.setOnline(false);
-  matchHud.setAvatars(null);
   gameChat.setEnabled(false);
   matchHud.hideResult();
   queued = [];
@@ -584,12 +591,12 @@ function loadingTeams(m: MatchState, difficulty: string | null, ranks: ReadonlyM
   const agentName = (id: AgentId): string => AGENTS[id].name;
   const me = netClient.account;
   const others = (team: 'us' | 'them'): LoadingPlayer[] => m.bots.filter((b) => b.team === team).map((b) => ({
-    name: b.name, me: false, bot: difficulty, rank: ranks.get(b.name) ?? null, agent: difficulty ? null : agentName(b.agent),
+    name: b.name, me: false, bot: difficulty, rank: ranks.get(b.name) ?? null, agent: difficulty ? null : agentName(b.agent), face: b.agent,
   }));
   const attack = m.side === 'attack';
   const title = (ours: boolean): string => (m.mode !== 'bomb' ? (ours ? '우리 팀' : '상대 팀') : attack === ours ? '공격' : '수비');
   return {
-    us: { title: title(true), players: [{ name: me?.nickname ?? '나', me: true, bot: null, rank: me?.rank ?? null, agent: agentName(meFighter(m).agent) }, ...others('us')] },
+    us: { title: title(true), players: [{ name: me?.nickname ?? '나', me: true, bot: null, rank: me?.rank ?? null, agent: agentName(meFighter(m).agent), face: meFighter(m).agent }, ...others('us')] },
     them: { title: title(false), players: others('them') },
   };
 }
@@ -605,7 +612,7 @@ async function prepareMatch(label: string, teams: LoadingInfo['teams'], onReady:
   const run = ++loadingRun;
   loading = true;
   const shownAt = performance.now();
-  loadingScreen.show({ map: map.name, label, teams, avatars: onlineScreen.avatars });
+  loadingScreen.show({ map: map.name, label, teams });
   // 막대가 화면에 그려질 틈을 준다. 끊긴 준비면 false
   const breathe = async (): Promise<boolean> => {
     await new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
@@ -760,7 +767,6 @@ function selectOnline(info: AgentSelectInfo): void {
     map: matchMapById(info.map).name,
     label: `${info.ranked ? '랭크전 · ' : ''}${info.mode === 'bomb' ? '폭파' : '팀 데스매치'} · ${info.size}대${info.size}`,
     team,
-    avatars: onlineScreen.avatars,
     left: info.left,
     onPick: (id) => netClient.pickAgent(id, false),
     onLock: (id) => netClient.pickAgent(id, true),
@@ -798,7 +804,6 @@ function startOnline(info: MatchStartInfo): void {
   spotter.reset();
   matchHud.setVisible(true);
   matchHud.setOnline(true, info.matched);
-  matchHud.setAvatars((name) => avatarEl(onlineScreen.avatars, name, 'st-av'));
   matchHud.hideResult();
   gameChat.setEnabled(true, netClient.account?.nickname ?? '');
   queued = [];
@@ -895,6 +900,7 @@ function tick(dt: number): void {
     yaw: controls.yaw,
     pitch: controls.pitch,
     jump: controls.takePressed('jump'),
+    dash: controls.takePressed('dash'),
     crouch: controls.crouch,
     fire: controls.heldForTick('fire', 'fire2'),
     reload: controls.takePressed('reload'),
@@ -1007,6 +1013,13 @@ function handle(e: MatchEvent): void {
       });
       break;
     }
+    case 'dash':
+      if (e.id === PLAYER_ID) {
+        sound.cancelFoley();
+        dashFx = DASH_FX.time;
+      }
+      sound.dash(e.id === PLAYER_ID ? null : e.pos);
+      break;
     case 'swing':
       viewModel.melee();
       sound.swing();
@@ -1328,7 +1341,8 @@ function frame(now: number): void {
   // 소총: 과하지 않은 완만한 ADS 줌(~1.13배, 부드럽게 보간) + 총기 중앙 조준. 저격: 원형 스코프
   const fullZoom = zoom !== null && def.scopeStyle === 'full';
   const visualZoom = fullZoom ? 1 + (zoom - 1) * 0.52 : 1;
-  const targetFov = (fullZoom ? (2 * Math.atan(Math.tan((VIEW.fovY * Math.PI) / 360) / visualZoom) * 180) / Math.PI : VIEW.fovY) - endingZoom;
+  const targetFov = (fullZoom ? (2 * Math.atan(Math.tan((VIEW.fovY * Math.PI) / 360) / visualZoom) * 180) / Math.PI : VIEW.fovY + (dashFx > 0 ? DASH_FX.fov : 0)) - endingZoom;
+  dashFx = Math.max(0, dashFx - elapsed);
   shownFov += (targetFov - shownFov) * (1 - Math.exp(-elapsed / 0.08));
   const fov = shownFov;
   controls.lookScale = zoom ? settings.value.scopeSens / zoom : 1;
@@ -1473,6 +1487,13 @@ function frame(now: number): void {
   hud.update(elapsed);
   killBanner.update(elapsed);
   controls.setButtonVisible('scope', def.scopeZoom.length > 0 && !l.throwReady);
+  const dash = m ? AGENTS[meFighter(m).agent].dash : null;
+  controls.setButtonVisible('dash', dash !== null && p.alive);
+  if (dash) {
+    controls.buttons.dash.classList.toggle('spent', !p.dashReady);
+    // 다 썼으면 다시 쓰기까지 남은 킬
+    controls.buttons.dash.dataset.kills = p.dashReady ? '' : `${p.dashKills}/${dash.kills}킬`;
+  }
   // 투척물을 들면 발사 버튼이 그 투척물 그림으로 바뀐다(누르는 동안 조준, 떼면 던지기)
   const fireIcon = l.throwReady ? throwIcon(l.throwType) : ICON.bullet;
   controls.setIcon('fire', fireIcon);
@@ -1603,7 +1624,7 @@ declare global {
       gpu: () => { programs: number; geometries: number; textures: number; calls: number; triangles: number; names: string[] };
       /** 에이스 배너 및 킬로그 확인용 */
       showAce: (hero: string) => void;
-      pushKillFeed: (entry: { killer: string; killerTeam: 'us' | 'them' | null; victim: string; victimTeam: 'us' | 'them'; weapon: WeaponId | DeathCause; head: boolean }, streak?: number) => void;
+      pushKillFeed: (entry: KillEntry, streak?: number) => void;
       /** 발로란트 스타일 경기 종료 엔딩 화면 확인용 */
       showEnding: (outcome: EndingOutcome, scoreText?: string) => void;
       /** 화면 효과 확인용: 이벤트를 다음 프레임에 처리한다(판정은 바뀌지 않는다) */

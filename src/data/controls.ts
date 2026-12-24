@@ -32,6 +32,8 @@ export const BUTTONS = {
   scope: { x: 985, y: 585, r: 38, label: '조준' },
   /** 칼 꺼내기, 한 번 더 누르면 들고 있던 총으로(오른쪽 조작 버튼들 아래에 작게) */
   knife: { x: 1146, y: 758, r: 31, label: '칼', icon: 'knife' },
+  /** 대쉬(§P): 대쉬가 있는 요원만 보인다 */
+  dash: { x: 1232, y: 512, r: 40, label: '대쉬', icon: 'dash' },
   /** 폭탄 설치·해체(누르고 있기). 할 수 있을 때만 보인다 */
   bomb: { x: 915, y: 695, r: 46, label: '설치' },
 } as const;
