@@ -1,5 +1,5 @@
 /**
- * LEE의 앵커(§P P-8): 발밑에 세워 두고 가까이에 있으면 그 자리로 순간이동한다. 상대만 부술 수 있다.
+ * LEE의 앵커(§P P-8): 세워 두고 가까이에 있으면 그 자리로 순간이동한다. 상대만 부술 수 있다.
  * 앵커는 주인의 PlayerState에 들어 있어서 스냅샷과 화면 예측이 그대로 쓴다.
  */
 import type { AnchorSkill } from '../data/agents';
@@ -7,10 +7,10 @@ import { PLAYER_SHAPE } from '../data/movement';
 import { WEAPONS, damageAt, penetrationOf, type WeaponId } from '../data/weapons';
 import { isFree } from './collision';
 import type { Aabb, Vec3, World } from './map';
-import type { PlayerInput, PlayerState } from './player';
-import { firstBlock, rayAabb } from './ray';
+import { clampPitch, eyeHeight, type PlayerInput, type PlayerState } from './player';
+import { dirFromAngles, firstBlock, rayAabb } from './ray';
 import type { Pellet } from './practice';
-import type { Loadout } from './weapons';
+import type { CombatInput, Loadout } from './weapons';
 
 /** 맞는 상자(발밑 기준): 반폭과 높이(m). 화면 모델과 같다 */
 export const ANCHOR_SHAPE = { half: 0.24, height: 0.8 } as const;
@@ -28,12 +28,91 @@ export function anchorDistance(p: PlayerState): number {
 }
 
 /**
- * 능력 버튼: 앵커가 없으면 발밑에 설치, 있으면 사거리 안일 때 이동. 회수 버튼: 멀리서도 거둔다(기다리는 시간은 그대로).
- * 서버와 화면 예측이 같이 쓴다. 한 일을 돌려준다(못 하면 null)
+ * 들고 있는 앵커가 놓일 자리: 보는 쪽으로 reach(m)까지, 벽에 막히면 그 앞. 나중에 서서 나타나도 끼지 않는 바닥만.
+ * 없으면 null. 화면의 미리보기도 이 함수를 쓴다
  */
-export function useAnchor(world: World, p: PlayerState, l: Loadout, def: AnchorSkill | null, inp: PlayerInput): { act: AnchorAct; from: Vec3; pos: Vec3 } | null {
+export function anchorSpot(world: World, p: PlayerState, reach: number): Vec3 | null {
+  const [dx, dy, dz] = dirFromAngles(p.yaw, p.pitch);
+  const ey = p.y + eyeHeight(p);
+  const far = Math.max(0, firstBlock(world.boxes, p.x, ey, p.z, dx, dy, dz, reach, false) - 0.05);
+  // 끼는 자리면 내 쪽으로 조금씩 당겨 본다
+  for (let t = far; ; t = Math.max(0, t - 0.15)) {
+    const [x, y, z] = [p.x + dx * t, ey + dy * t, p.z + dz * t];
+    const drop = firstBlock(world.boxes, x, y, z, 0, -1, 0, SPOT_DROP, false);
+    const floor = y - drop;
+    if (drop < SPOT_DROP && isFree(world.boxes, x, floor, z, PLAYER_SHAPE.radius, PLAYER_SHAPE.standHeight)) return [x, floor, z];
+    if (t <= 0) return null;
+  }
+}
+/** 눈높이에서 이만큼(m) 아래까지의 바닥에만 놓는다 */
+const SPOT_DROP = 5;
+
+/** 앵커를 도로 넣고 총을 다시 든다 */
+function putAway(p: PlayerState, l: Loadout, def: AnchorSkill): void {
+  p.anchorHeld = false;
+  l.equipLeft = Math.max(l.equipLeft, def.settle);
+}
+
+/** 장전·조준·투척 준비를 끊는다 */
+function freeHands(l: Loadout): void {
+  l.scopeLevel = 0;
+  l.throwArmed = false;
+  l.throwReady = false;
+  const w = l[l.current];
+  if (w) {
+    w.reloading = false;
+    w.reloadLeft = 0;
+  }
+}
+
+/**
+ * 능력 버튼: 앵커가 없으면 손에 들고, 한 번 더 누르면 미리 보이던 자리에 설치한다. 세워 둔 앵커가 있으면 사거리 안일 때
+ * 손가락을 튕겨 이동한다. 회수 버튼은 멀리서도 거두고, 들고 있을 때는 도로 넣는다. 총 쪽 조작(사격·장전·무기 바꾸기 등)을 해도 도로 넣는다.
+ * 서버와 화면 예측이 같이 쓴다. 한 일을 돌려준다(없으면 null). world는 구매 단계면 장벽이 있는 월드
+ */
+export function useAnchor(world: World, p: PlayerState, l: Loadout, def: AnchorSkill | null, inp: CombatInput & PlayerInput & { bombHeld: boolean }, dt: number): { act: AnchorAct; from: Vec3; pos: Vec3 } | null {
   if (!def || !p.alive) return null;
   const from: Vec3 = [p.x, p.y, p.z];
+
+  if (p.anchorSnap > 0) {
+    p.anchorSnap -= dt;
+    if (p.anchorSnap > 1e-6) return null;
+    p.anchorSnap = 0;
+    // 튕기는 사이에 부서졌으면 못 간다
+    if (!p.anchor) return null;
+    const pos = p.anchor.pos;
+    [p.x, p.y, p.z] = pos;
+    p.vx = p.vy = p.vz = 0;
+    p.grounded = true;
+    p.onLadder = false;
+    p.peakY = p.y;
+    p.eyeStep = 0;
+    p.anchorCool = def.cooldown;
+    freeHands(l);
+    l.equipLeft = Math.max(l.equipLeft, def.settle);
+    return { act: 'teleport', from, pos };
+  }
+
+  if (p.anchorHeld) {
+    // 들기 전부터 누르고 있던 발사는 치지 않는다
+    const shoot = inp.fire && (l[l.current]?.triggerReleased ?? true);
+    if (inp.recall || shoot || inp.reload || inp.scope || inp.switchWeapon || inp.selectSlot || inp.selectThrow || inp.throwHeld || inp.bombHeld) {
+      putAway(p, l, def);
+      return null;
+    }
+    // 들고 있는 동안은 못 쏜다
+    l.equipLeft = Math.max(l.equipLeft, 2 * dt);
+    if (!inp.skill) return null;
+    p.yaw = inp.yaw;
+    p.pitch = clampPitch(inp.pitch);
+    const pos = anchorSpot(world, p, def.reach);
+    if (!pos) return null;
+    putAway(p, l, def);
+    p.anchor = { pos, hp: def.hp };
+    p.anchorCool = def.arm;
+    return { act: 'place', from, pos };
+  }
+
   if (inp.recall && p.anchor) {
     const pos = p.anchor.pos;
     p.anchor = null;
@@ -41,31 +120,15 @@ export function useAnchor(world: World, p: PlayerState, l: Loadout, def: AnchorS
   }
   if (!inp.skill || p.anchorCool > 0) return null;
   if (!p.anchor) {
-    // 나중에 서서 나타나도 끼지 않는 자리에만
-    if (!p.grounded || p.onLadder || !isFree(world.boxes, p.x, p.y, p.z, PLAYER_SHAPE.radius, PLAYER_SHAPE.standHeight)) return null;
-    p.anchor = { pos: from, hp: def.hp };
-    p.anchorCool = def.arm;
-    return { act: 'place', from, pos: from };
+    p.anchorHeld = true;
+    freeHands(l);
+    l.equipLeft = Math.max(l.equipLeft, 2 * dt);
+  } else if (anchorDistance(p) <= def.range) {
+    p.anchorSnap = def.snap;
+    freeHands(l);
+    l.equipLeft = Math.max(l.equipLeft, def.snap + def.settle);
   }
-  if (anchorDistance(p) > def.range) return null;
-  const pos = p.anchor.pos;
-  [p.x, p.y, p.z] = pos;
-  p.vx = p.vy = p.vz = 0;
-  p.grounded = true;
-  p.onLadder = false;
-  p.peakY = p.y;
-  p.eyeStep = 0;
-  p.anchorCool = def.cooldown;
-  // 나타나자마자 쏘지 못하게: 재장전·조준·투척 준비를 끊고 총을 다시 든다
-  l.scopeLevel = 0;
-  l.throwArmed = false;
-  l.equipLeft = Math.max(l.equipLeft, def.settle);
-  const w = l[l.current];
-  if (w) {
-    w.reloading = false;
-    w.reloadLeft = 0;
-  }
-  return { act: 'teleport', from, pos };
+  return null;
 }
 
 /** 앵커에 피해. 부서지면 true(다시 설치하기까지 def.broken초) */

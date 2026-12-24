@@ -65,6 +65,9 @@ export interface PlayerState {
   /** 앵커(§P P-8): 세워 둔 앵커와, 설치·이동을 다시 할 수 있을 때까지 남은 시간(초) */
   anchor: Anchor | null;
   anchorCool: number;
+  /** 앵커를 손에 들고 자리를 고르는 중 / 손가락을 튕겨 이동하기까지 남은 시간(초, 0이면 아님) */
+  anchorHeld: boolean;
+  anchorSnap: number;
 }
 
 export type Gait = 'idle' | 'walk' | 'run' | 'crouch';
@@ -93,7 +96,7 @@ export function createPlayer(spawn: Spawn): PlayerState {
     health: PLAYER_STATS.maxHealth, alive: true, gait: 'idle', invulnerable: 0, armor: 0,
     eyeCrouch: 0, eyeStep: 0, unhurt: 0,
     dashLeft: 0, dashX: 0, dashZ: 0, dashReady: true, dashKills: 0,
-    anchor: null, anchorCool: 0,
+    anchor: null, anchorCool: 0, anchorHeld: false, anchorSnap: 0,
   };
 }
 

@@ -799,7 +799,7 @@ export function stepMatch(
     const d = dashInput(f.p, f.loadout, AGENTS[f.agent].dash, inp, st.phase !== 'buy');
     inp = d.inp;
     if (d.started) out.push({ type: 'dash', id: f.id, pos: [f.p.x, f.p.y, f.p.z] });
-    const an = useAnchor(worlds.world, f.p, f.loadout, AGENTS[f.agent].anchor, inp);
+    const an = useAnchor(st.phase === 'buy' ? worlds.buy[sideOfTeam(st, f.team)] : worlds.world, f.p, f.loadout, AGENTS[f.agent].anchor, inp, dt);
     if (an) out.push({ type: 'anchor', id: f.id, ...an });
     const site = siteFor(map, st, f);
     const planting = site !== null && inp.bombHeld;
@@ -968,6 +968,8 @@ export function stepMatch(
   for (const f of deaths) {
     // 죽으면 앵커도 사라진다
     f.p.anchor = null;
+    f.p.anchorHeld = false;
+    f.p.anchorSnap = 0;
     const k: NonNullable<Fighter['killedBy']> = f.killedBy ?? { by: null, weapon: 'fall', head: false };
     f.killedBy = k;
     if (f.id === PLAYER_ID) st.playerKilledBy = k;

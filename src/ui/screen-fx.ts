@@ -1,4 +1,4 @@
-/** 화면을 덮는 효과(1.0.0): 힐팩 회복(연두색), 섬광(광원에서 뻗는 햇살). 판정과 무관 */
+/** 화면을 덮는 효과(1.0.0): 힐팩 회복(연두색), 앵커 순간이동(하늘색 빛줄기), 섬광(광원에서 뻗는 햇살). 판정과 무관 */
 
 const HEAL_TIME = 0.9;
 /** 섬광 그림은 흐릿해서 작게 그려 늘려 쓴다 */
@@ -33,6 +33,38 @@ export class HealFx {
     this.left = HEAL_TIME;
     this.root.classList.add('hidden');
     // 이어서 먹어도 처음부터 다시 재생되게
+    void this.root.offsetWidth;
+    this.root.classList.remove('hidden');
+  }
+
+  update(dt: number): void {
+    if (this.left <= 0) return;
+    this.left -= dt;
+    if (this.left <= 0) this.root.classList.add('hidden');
+  }
+
+  clear(): void {
+    this.left = 0;
+    this.root.classList.add('hidden');
+  }
+}
+
+const WARP_TIME = 0.5;
+
+/** 앵커 순간이동(§P P-8): 가운데에서 하늘색 빛줄기가 바깥으로 스쳐 지나가고, 짧은 번쩍임이 걷히며 새 자리가 보인다 */
+export class WarpFx {
+  private readonly root: HTMLDivElement;
+  private left = 0;
+
+  constructor(before: HTMLElement) {
+    this.root = div(document.body, 'warp-fx hidden');
+    before.parentElement?.insertBefore(this.root, before);
+    for (const c of ['warp-rays', 'warp-rays far', 'warp-ring', 'warp-flash']) div(this.root, c);
+  }
+
+  play(): void {
+    this.left = WARP_TIME;
+    this.root.classList.add('hidden');
     void this.root.offsetWidth;
     this.root.classList.remove('hidden');
   }

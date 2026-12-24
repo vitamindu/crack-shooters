@@ -208,7 +208,11 @@ describe('온라인 앵커(§P P-8)', () => {
     a.applySnap(last('a'), 0);
     yaw = a.st.player.yaw;
     go(1, { skill: true });
-    go(100, { moveY: 1 });
+    go(5);
+    expect(a.st.player.anchorHeld).toBe(true);
+    expect(shown().anchor).toBeNull();
+    go(1, { skill: true, pitch: -0.6 });
+    go(140, { moveY: 1 });
     const away = [real().x, real().z];
     expect(shown().anchor).not.toBeNull();
     go(1, { skill: true });

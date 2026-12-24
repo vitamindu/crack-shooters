@@ -1,5 +1,6 @@
 /** 1인칭 무기 장면: 월드와 따로 그려 벽에 파묻히지 않게 한다. 반동·재장전·교체·걷기 흔들림·폭탄 설치 동작 */
 import * as THREE from 'three';
+import { AnchorHands } from './anchor-hands';
 import { equippedSkinFor, WEAPON_SKINS, type EquippedSkins, type SkinId, type SkinMuzzleStyle } from '../data/skins';
 import { WEAPONS, type WeaponId } from '../data/weapons';
 import type { PlayerState } from '../game/player';
@@ -189,6 +190,9 @@ export interface ViewModelPose {
   ads?: boolean;
   throwArmed: boolean;
   visible: boolean;
+  /** LEE(§P P-8): 앵커를 든 중 / 튕겨 이동하기까지 남은 시간(초) */
+  anchorHeld?: boolean;
+  anchorSnap?: number;
   /** 폭탄 설치 진행률(0..1). 설치 중이 아니면 null */
   plantingProgress?: number | null;
   /** 재장전 진행(0..1, 한 발씩 넣는 총은 한 발마다 0→1) */
@@ -219,8 +223,11 @@ export class ViewModel {
   private swingSide = -1;
   private reloadBlend = 0;
   private lowerBlend = 0;
+  /** 앵커 손동작이 끝난 뒤 총이 다시 올라오는 시간 */
+  private lowered = 0;
   private adsBlend = 0;
   private spare: THREE.Group | null = null;
+  private readonly anchorHands = new AnchorHands(SCALE);
   private bobPhase = 0;
   /** 연사·권총: 노리쇠·슬라이드가 뒤로 간 정도(1→0) */
   private boltKick = 0;
@@ -247,7 +254,7 @@ export class ViewModel {
     this.holder.scale.setScalar(SCALE);
     this.bombHolder.scale.setScalar(SCALE);
     this.bombHolder.visible = false;
-    this.camera.add(this.holder, this.bombHolder);
+    this.camera.add(this.holder, this.bombHolder, this.anchorHands.group);
     this.scene.add(this.camera);
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTexture('default'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     this.flash.scale.set(0.16, 0.16, 1);
@@ -346,10 +353,12 @@ export class ViewModel {
       if (!m.parent) spare.add(m);
     }
     this.ensureBomb();
+    this.anchorHands.warm(true);
   }
 
   /** 미리 만들기가 끝나면 안 쓰는 총을 장면에서 뺀다(두면 안 보여도 매 프레임 자세를 계산한다). 모델과 셰이더는 남아 있다 */
   releaseSpares(): void {
+    this.anchorHands.warm(false);
     this.spare?.removeFromParent();
     this.spare?.clear();
     this.spare = null;
@@ -391,7 +400,12 @@ export class ViewModel {
     // 교체(§H1-6): 꺼내는 시간 앞부분은 이전 총을 내리고, 그다음 새 총으로 바꿔 올린다(스킨만 바뀌면 바로)
     const skin: SkinId = pose.skin ?? 'default';
     const key = `${pose.weapon}:${skin}`;
-    const e = pose.equipFrac;
+    // 앵커를 들거나 튕기는 동안은 총을 아래로 내려 둔다(꺼내는 동작 대신)
+    const handsOff = pose.visible && ((pose.anchorHeld ?? false) || (pose.anchorSnap ?? 0) > 0 || this.anchorHands.busy);
+    if (handsOff) this.lowered = 0.3;
+    else this.lowered = Math.max(0, this.lowered - dt);
+    const sameGun = this.currentWeapon === pose.weapon;
+    const e = this.lowered > 0 && sameGun ? 0 : pose.equipFrac;
     const lowering = key !== this.currentKey && this.currentWeapon !== pose.weapon && this.currentKey !== null && pose.visible && e > 1 - SWAP_SPLIT;
     if (key !== this.currentKey && !lowering) {
       if (this.currentKey) {
@@ -435,7 +449,7 @@ export class ViewModel {
     const sw = swingPose(this.swing, this.swingSide);
     const planting = pose.plantingProgress !== undefined && pose.plantingProgress !== null && pose.visible;
     this.reloadBlend += ((pose.reloading ? 1 : 0) - this.reloadBlend) * k(0.08);
-    this.lowerBlend += ((pose.throwArmed || planting ? 1 : 0) - this.lowerBlend) * k(0.06);
+    this.lowerBlend += ((pose.throwArmed || planting || handsOff ? 1 : 0) - this.lowerBlend) * k(0.06);
     this.adsBlend += ((pose.ads && !pose.reloading && !planting ? 1 : 0) - this.adsBlend) * k(0.055);
     if (pose.grounded) this.bobPhase += dt * pose.speed * 2.2;
     const bob = (pose.grounded ? Math.min(1, pose.speed / 5.5) : 0) * (1 - this.adsBlend * 0.65);
@@ -448,7 +462,7 @@ export class ViewModel {
     h.position.x += sw.x;
     h.position.y += sw.y;
     h.position.z += sw.z;
-    h.position.y -= downS * 0.3 + this.reloadBlend * 0.12 + this.lowerBlend * 0.25;
+    h.position.y -= downS * 0.3 + this.reloadBlend * 0.12 + this.lowerBlend * (this.lowered > 0 ? 0.4 : 0.25);
     h.rotation.set(
       this.kick * (0.12 - 0.05 * this.adsBlend) - this.reloadBlend * 0.3 + sw.rx - downS * 0.55,
       0.06 * (1 - this.adsBlend) + sw.ry,
@@ -478,6 +492,8 @@ export class ViewModel {
     } else {
       this.bombHolder.visible = false;
     }
+
+    this.anchorHands.update(pose.visible && (pose.anchorHeld ?? false), pose.visible ? (pose.anchorSnap ?? 0) : 0, Math.sin(this.bobPhase) * 0.01 * bob, dt);
 
     this.flashLeft -= dt;
     this.flash.visible = this.flashLeft > 0 && h.visible;
@@ -729,7 +745,7 @@ function swingPose(u: number, side: number): { x: number; y: number; z: number; 
 }
 
 export interface ViewModelSource {
-  p: Pick<PlayerState, 'alive' | 'vx' | 'vz' | 'grounded'>;
+  p: Pick<PlayerState, 'alive' | 'vx' | 'vz' | 'grounded'> & Partial<Pick<PlayerState, 'anchorHeld' | 'anchorSnap'>>;
   loadout: Loadout;
   plantingProgress: number | null;
 }
@@ -762,6 +778,8 @@ export function resolveViewModelPose(
     ads,
     throwArmed: target.loadout.throwArmed,
     visible: src !== null,
+    anchorHeld: isSelf && (self.p.anchorHeld ?? false),
+    anchorSnap: isSelf ? (self.p.anchorSnap ?? 0) : 0,
     plantingProgress: src ? src.plantingProgress : null,
     reloadProgress: w.reloading && def.reloadTime > 0 ? Math.min(1, Math.max(0, 1 - w.reloadLeft / def.reloadTime)) : 0,
     reloadEmpty: w.mag === 0,

@@ -16,11 +16,11 @@ import {
 } from '../game/match';
 import { useAnchor } from '../game/anchor';
 import type { MapData } from '../game/map';
-import { createPlayer, eyeHeight, stepPlayer, type DeathCause } from '../game/player';
+import { createPlayer, emptyInput, eyeHeight, stepPlayer, type DeathCause } from '../game/player';
 import { resolveFire, type GameEvent } from '../game/practice';
 import { createRng, type Rng } from '../game/rng';
 import { otherSide, type Team } from '../game/score';
-import { createLoadout, createWeapon, currentWeapon, giveWeapon, moveSpeedOf, stepWeapons } from '../game/weapons';
+import { createLoadout, createWeapon, currentWeapon, emptyCombatInput, giveWeapon, moveSpeedOf, stepWeapons } from '../game/weapons';
 import { createWallet } from '../game/economy';
 import type { ShopItem } from '../data/economy';
 import { SHOOTING, type WeaponId } from '../data/weapons';
@@ -32,6 +32,9 @@ import type { FighterStats } from '../game/stats';
 export const INTERP_DELAY = 0.15;
 /** 스냅샷 사이에 이만큼(m) 넘게 움직였으면 순간이동으로 본다(대쉬는 33ms에 0.7m) */
 const INTERP_JUMP = 4;
+/** 앵커 이동을 그린 뒤 이만큼(틱) 동안은 서버의 '튕기는 중'을 끝난 것으로 본다 */
+const WARP_GRACE = 30;
+const NO_INPUT = { ...emptyInput(), ...emptyCombatInput(), bombHeld: false };
 /** 내 위치 보정을 화면에서 녹이는 시간(초). 이보다 멀리(m) 어긋나면 바로 옮긴다(부활·순간이동) */
 export const CORRECTION = { smooth: 0.12, snap: 2 } as const;
 const BUFFER = 20;
@@ -118,6 +121,8 @@ export class NetMatch {
 
   /** 마지막으로 다른 사람을 그린 서버 시각(랙 보상, §J-4) */
   private viewTime: number | null = null;
+  /** 앵커 이동을 화면에 보여 준 입력 번호 */
+  private warpSeq = -Infinity;
 
   /** 지금 보이는 다른 사람(화면·이름표·지도) */
   visibleBots(): Bot[] {
@@ -179,8 +184,12 @@ export class NetMatch {
     const d = dashInput(p, st.loadout, AGENTS[meFighter(st).agent].dash, i, st.phase !== 'buy');
     i = d.inp;
     if (d.started && emit) out.push({ type: 'dash', id: 0, pos: [p.x, p.y, p.z] });
-    const an = useAnchor(this.worlds.world, p, st.loadout, AGENTS[meFighter(st).agent].anchor, i);
-    if (an && emit) out.push({ type: 'anchor', id: 0, ...an });
+    const world = st.mode === 'bomb' && st.phase === 'buy' ? this.worlds.buy[st.side] : this.worlds.world;
+    const an = useAnchor(world, p, st.loadout, AGENTS[meFighter(st).agent].anchor, i, dt);
+    if (an && emit) {
+      out.push({ type: 'anchor', id: 0, ...an });
+      if (an.act === 'teleport') this.warpSeq = this.seq;
+    }
     if (i.bombHeld && (plantableSite(this.map, st) || canDefuse(st))) {
       st.loadout.throwArmed = false;
       i = {
@@ -188,7 +197,6 @@ export class NetMatch {
         selectSlot: null, selectThrow: null, reload: false, scope: false,
       };
     }
-    const world = st.mode === 'bomb' && st.phase === 'buy' ? this.worlds.buy[st.side] : this.worlds.world;
     const pe = stepPlayer(world, p, i, dt, moveSpeedOf(st.loadout));
     const actions = p.alive ? stepWeapons(st.loadout, p, i, dt) : [];
     if (!emit) return out;
@@ -248,6 +256,10 @@ export class NetMatch {
     this.synced = true;
     this.pending = this.pending.filter((x) => x.seq > s.ack);
     for (const x of this.pending) this.predict(x.input, 1 / SIM.tickRate, false);
+    // 방금 앵커로 이동한 것을 그렸는데 서버가 한두 틱 늦다: 옛 자리로 되돌아갔다 다시 이동하지 않게 마저 이동시킨다
+    if (st.player.anchorSnap > 0 && this.seq - this.warpSeq < WARP_GRACE) {
+      useAnchor(this.worlds.world, st.player, st.loadout, AGENTS[meFighter(st).agent].anchor, { ...NO_INPUT }, st.player.anchorSnap);
+    }
     // 서버가 고친 만큼은 화면에서 천천히 녹인다(작은 어긋남에 시점이 툭 튀지 않게)
     const p = st.player;
     const dx = before.x - p.x;

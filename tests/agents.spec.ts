@@ -53,8 +53,23 @@ test('LEE: 앵커를 설치하고 멀어졌다가 버튼으로 돌아온다. 회
     const p = window.__cs!.match()!.player;
     return { x: p.x, z: p.z, anchor: p.anchor?.pos ?? null, cool: p.anchorCool, alive: p.alive };
   });
+  // 한 번: 손에 들고 놓일 자리를 본다
+  await page.evaluate(() => {
+    window.__cs!.match()!.player.invulnerable = 999;
+    window.__cs!.controls.setView(window.__cs!.controls.yaw, -0.45);
+  });
+  const programs = () => page.evaluate(() => window.__cs!.gpu().programs);
+  const before = await programs();
   await press(btn);
+  await expect(btn).toHaveClass(/armed/);
   await expect(recall).toBeVisible();
+  expect((await me()).anchor).toBeNull();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: 'test-results/anchor-hold.png' });
+  // 두 번: 설치
+  await press(btn);
+  await expect.poll(async () => (await me()).anchor).not.toBeNull();
+  await expect(btn).not.toHaveClass(/armed/);
   await expect.poll(async () => (await me()).cool).toBe(0);
   // 앞으로 6m 옮겨 놓고 앵커 쪽을 돌아본다(걸어가는 대신)
   await page.evaluate(() => {
@@ -68,12 +83,15 @@ test('LEE: 앵커를 설치하고 멀어졌다가 버튼으로 돌아온다. 회
   await page.waitForTimeout(600);
   await page.screenshot({ path: 'test-results/anchor.png' });
   await press(btn);
+  await expect(page.locator('.warp-fx')).toBeVisible();
+  await page.screenshot({ path: 'test-results/anchor-warp.png' });
   await expect.poll(async () => {
     const p = await me();
     return Math.hypot(p.x - p.anchor![0], p.z - p.anchor![2]);
   }).toBeLessThan(0.5);
   await expect(btn).toHaveAttribute('data-note', /초$/);
-  await page.screenshot({ path: 'test-results/anchor-used.png' });
+  // 경기 중에 셰이더를 새로 만들지 않는다(멈칫하지 않게)
+  expect(await programs()).toBe(before);
   await press(recall);
   await expect(recall).toBeHidden();
 });

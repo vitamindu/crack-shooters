@@ -78,6 +78,21 @@ export function hookPose(k: number): HandPose {
   };
 }
 
+/** 손가락 튕기기: 엄지 끝을 가운뎃손가락 끝에 맞댄다 */
+const PINCH: HandPose = (() => {
+  const middle = [48, 62, 34] as const;
+  const [x, y, z] = fingerPoints('middle', middle)[3]!;
+  return {
+    index: [18, 34, 22], middle, ring: [74, 88, 46], pinky: [78, 88, 46],
+    thumb: [[-0.046, 0.046, -0.022], [-0.042, 0.066, -0.052], [x - 0.007, y - 0.006, z - 0.007]],
+  };
+})();
+/** 튕긴 뒤: 가운뎃손가락은 손바닥을 때리고 엄지는 집게손가락 쪽으로 미끄러진다 */
+const SNAPPED: HandPose = {
+  index: [8, 18, 12], middle: [80, 96, 52], ring: [78, 92, 50], pinky: [80, 92, 50],
+  thumb: [[-0.046, 0.046, -0.02], [-0.05, 0.074, -0.04], [-0.034, 0.1, -0.05]],
+};
+
 const geoCache = new Map<string, THREE.BufferGeometry>();
 function geometry(name: string, pose: HandPose): THREE.BufferGeometry {
   const key = `${name}:${HAND_STYLE.fingerless}`;
@@ -180,6 +195,26 @@ export function bombRightHand(g: THREE.Object3D): void {
 /** 카람빗을 들 때 비어 있는 왼손: 손등이 보이고 손가락은 오른쪽 위로 느슨하게 편다. g 좌표 = 카메라 좌표(왼손이 원점) */
 export function openLeftHand(g: THREE.Object3D): void {
   attach(g, 'open', OPEN, { left: true, aim: [0.74, 0.6, -0.28], back: [-0.25, 0.25, 0.95], at: [0, 0.07, 0], to: [0, 0, 0], elbow: [-0.2, -0.1, 0.05], shoulder: [-0.29, -0.36, 0.2] });
+}
+
+/** 앵커 받침을 아래에서 쥔 오른손. g 원점 = 받침 바닥 */
+export function anchorHoldHand(g: THREE.Object3D): void {
+  attach(g, 'cradle', CRADLE, { aim: [-0.62, 0.3, -0.72], back: [0.35, -0.9, 0.2], at: [0, 0.074, -0.018], to: [0, 0.006, 0], elbow: [0.24, -0.2, 0.3] });
+}
+
+/** 손가락을 튕기는 오른손(사용자): 엄지 쪽이 화면을 본다. g 원점 = 손가락 끝 */
+export function snapHand(g: THREE.Object3D): { setSnapped(on: boolean): void } {
+  const at = fingerPoints('middle', PINCH.middle)[3]!;
+  const { hand, mesh } = attach(g, 'pinch', PINCH, { aim: [-0.42, 0.86, -0.28], back: [0.75, 0.3, -0.55], at, to: [0, 0, 0], elbow: [0.17, -0.27, 0.12], shoulder: [0.3, -0.5, 0.25] });
+  const after = new THREE.Mesh(geometry('snapped', SNAPPED), HAND);
+  after.visible = false;
+  hand.add(after);
+  return {
+    setSnapped(on: boolean): void {
+      mesh.visible = !on;
+      after.visible = on;
+    },
+  };
 }
 
 /** 카람빗을 든 오른손. ring = 고리 한가운데 */

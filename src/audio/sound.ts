@@ -375,6 +375,9 @@ export class SoundEngine {
       this.tone(o, t, 0.12, 0.2, up ? 420 : 700, up ? 560 : 520, 'triangle');
       this.tone(o, t + 0.1, 0.2, 0.2, up ? 700 : 420, up ? 720 : 400, 'triangle');
     } else if (kind === 'teleport') {
+      // 손가락 튕기는 딱 소리 + 휙
+      this.noiseBurst(o, t, 0.045, 1.1, 'bandpass', 2300, 1.4);
+      this.tone(o, t, 0.05, 0.4, 1500, 900, 'triangle');
       this.tone(o, t, 0.28, 0.32, 240, 1500, 'sawtooth');
       this.tone(o, t + 0.05, 0.4, 0.22, 1300, 500, 'sine');
       this.noiseBurst(o, t, 0.35, 0.3, 'bandpass', 1800, 0.8);

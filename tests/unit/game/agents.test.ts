@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { AGENTS } from '../../../src/data/agents';
 import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
 import { NO_ITEM_INPUT, createMatch, matchWorlds, startRound, stepMatch } from '../../../src/game/match';
-import { createPlayer, damagePlayer, emptyInput, regenPlayer, type PlayerState } from '../../../src/game/player';
+import { createPlayer, damagePlayer, emptyInput, eyeHeight, regenPlayer, type PlayerState } from '../../../src/game/player';
 import { emptyCombatInput } from '../../../src/game/weapons';
-import { anchorShotDamage } from '../../../src/game/anchor';
+import { anchorShotDamage, anchorSpot, hurtAnchor } from '../../../src/game/anchor';
+import { isFree } from '../../../src/game/collision';
+import { firstBlock } from '../../../src/game/ray';
 import { launch } from '../../../src/game/throwables';
 import { DT } from './helpers';
 
@@ -177,84 +179,144 @@ describe('LEE: 앵커', () => {
     owner.agent = 'lee';
     const pos: [number, number, number] = [p.x - Math.sin(p.yaw) * d, p.y, p.z - Math.cos(p.yaw) * d];
     owner.p.anchor = { pos, hp: AGENTS.lee.anchor!.hp };
-    p.pitch = -Math.atan2(1.6 - 0.4, d);
+    p.pitch = -Math.atan2(eyeHeight(p) - 0.4, d);
     return { ...m, owner };
   };
 
-  it('설치하고 걸어 나갔다가 눌러서 돌아온다. 앵커는 남고 20초 동안 다시 못 쓴다', () => {
+  const acts = (evs: { type: string }[]) => evs.filter((e) => e.type === 'anchor');
+  /** 들고, 발밑을 보고 설치한다 */
+  const place = (go: ReturnType<typeof make>['go']) => {
+    go({ skill: true });
+    return acts(go({ skill: true, pitch: -1.4 }));
+  };
+
+  it('한 번 누르면 들기만 하고, 한 번 더 누르면 미리 보이던 자리에 설치한다', () => {
     const { st, go } = make();
-    const home = [st.player.x, st.player.y, st.player.z];
-    expect(go({ skill: true }).find((e) => e.type === 'anchor')).toMatchObject({ act: 'place', id: 0 });
-    // 두 번 눌러도 바로 이동하지 않는다
-    expect(go({ skill: true }).some((e) => e.type === 'anchor')).toBe(false);
+    const p = st.player;
+    expect(acts(go({ skill: true }))).toEqual([]);
+    expect([p.anchorHeld, p.anchor]).toEqual([true, null]);
+    // 들고 있는 동안은 시간이 지나도 그대로, 걸어 다닐 수 있다
+    go({ moveY: 0.4 }, 60);
+    expect(p.anchorHeld).toBe(true);
+    const spot = anchorSpot(worlds.world, { ...p, pitch: -0.5 }, 4)!;
+    const d = Math.hypot(spot[0] - p.x, spot[2] - p.z);
+    expect(d).toBeGreaterThan(1.5);
+    expect(d).toBeLessThan(4);
+    const [ev] = acts(go({ skill: true, pitch: -0.5 }));
+    expect(ev).toMatchObject({ act: 'place', id: 0, pos: spot });
+    expect([p.anchorHeld, p.anchor!.pos]).toEqual([false, spot]);
+  });
+
+  it('들고 있을 때 쏘거나 장전하거나 무기를 바꾸거나 회수를 누르면 도로 넣는다', () => {
+    for (const inp of [{ fire: true }, { reload: true }, { selectSlot: 'melee' as const }, { recall: true }]) {
+      const { st, go } = make();
+      go({}, 60);
+      go({ skill: true });
+      // 도로 넣는 누름으로 바로 총이 나가지는 않는다
+      expect(go(inp).some((e) => e.type === 'shot' || e.type === 'anchor')).toBe(false);
+      expect([st.player.anchorHeld, st.player.anchor]).toEqual([false, null]);
+    }
+  });
+
+  it('벽이나 장벽 너머에는 놓지 못한다', () => {
+    const { st } = make('lee', 'bomb');
+    const p = st.player;
+    for (let k = 0; k < 24; k++) {
+      const s = anchorSpot(worlds.buy.attack, { ...p, yaw: (k * Math.PI) / 12, pitch: -0.2 }, 4);
+      if (!s) continue;
+      const d = Math.hypot(s[0] - p.x, s[2] - p.z);
+      expect(isFree(worlds.buy.attack.boxes, s[0], s[1], s[2], 0.35, 1.8)).toBe(true);
+      if (d > 0.01) expect(firstBlock(worlds.buy.attack.boxes, p.x, s[1] + 1, p.z, (s[0] - p.x) / d, 0, (s[2] - p.z) / d, d, false)).toBe(d);
+    }
+  });
+
+  it('손가락을 튕기는 0.15초 뒤에 이동하고, 0.3초 동안 못 쏘고, 20초 동안 다시 못 쓴다', () => {
+    const { st, go } = make();
+    const [ev] = place(go) as unknown as { pos: number[] }[];
+    // 설치하자마자 또 눌러도 이동하지 않는다
+    go({ skill: true });
+    expect(st.player.anchorSnap).toBe(0);
     go({ moveY: 1 }, 90);
-    expect(Math.hypot(st.player.x - home[0]!, st.player.z - home[2]!)).toBeGreaterThan(5);
-    expect(go({ skill: true }).find((e) => e.type === 'anchor')).toMatchObject({ act: 'teleport', pos: home });
-    expect([st.player.x, st.player.z]).toEqual([home[0], home[2]]);
+    expect(Math.hypot(st.player.x - ev!.pos[0]!, st.player.z - ev!.pos[2]!)).toBeGreaterThan(5);
+    expect(acts(go({ skill: true }))).toEqual([]);
+    expect(acts(go({ fire: true }, 8))).toEqual([]);
+    expect(acts(go({}, 1))[0]).toMatchObject({ act: 'teleport', pos: ev!.pos });
+    expect([st.player.x, st.player.z]).toEqual([ev!.pos[0], ev!.pos[2]]);
     expect(st.player.anchor).not.toBeNull();
-    // 나타난 직후에는 못 쏜다
-    expect(go({ fire: true }, 25).some((e) => e.type === 'shot')).toBe(false);
+    expect(go({ fire: true }, 16).some((e) => e.type === 'shot')).toBe(false);
+    go({});
+    expect(go({ fire: true }, 4).some((e) => e.type === 'shot')).toBe(true);
     go({}, 60 * 19);
-    expect(go({ skill: true }).some((e) => e.type === 'anchor')).toBe(false);
+    expect(acts(go({ skill: true }, 1).concat(go({}, 12)))).toEqual([]);
     go({}, 60);
-    expect(go({ skill: true }).some((e) => e.type === 'anchor')).toBe(true);
+    go({ skill: true });
+    expect(acts(go({}, 12))).toHaveLength(1);
+  });
+
+  it('튕기는 사이에 앵커가 부서지면 이동하지 못한다', () => {
+    const { st, go } = make();
+    place(go);
+    go({ moveY: 1 }, 90);
+    go({ skill: true });
+    hurtAnchor(st.player, AGENTS.lee.anchor!, 1);
+    const at = [st.player.x, st.player.z];
+    expect(acts(go({}, 15))).toEqual([]);
+    expect(Math.hypot(st.player.x - at[0]!, st.player.z - at[1]!)).toBeLessThan(1.5);
   });
 
   it('15m보다 멀면 이동하지 못한다. 회수하면 다시 설치할 수 있다', () => {
     const { st, go } = make();
-    go({ skill: true });
+    place(go);
     go({}, 70);
-    const far = st.player.anchor!;
-    st.player.anchor = { ...far, pos: [far.pos[0] + 15.5, far.pos[1], far.pos[2]] };
-    expect(go({ skill: true }).some((e) => e.type === 'anchor')).toBe(false);
-    expect(go({ recall: true }).find((e) => e.type === 'anchor')).toMatchObject({ act: 'recall' });
+    const near = st.player.anchor!;
+    st.player.anchor = { ...near, pos: [near.pos[0] + 15.8, near.pos[1], near.pos[2]] };
+    expect(acts([...go({ skill: true }), ...go({}, 15)])).toEqual([]);
+    expect(acts(go({ recall: true }))[0]).toMatchObject({ act: 'recall' });
     expect(st.player.anchor).toBeNull();
-    expect(go({ skill: true }).find((e) => e.type === 'anchor')).toMatchObject({ act: 'place' });
+    expect(place(go)[0]).toMatchObject({ act: 'place' });
   });
 
-  it('공중에서는 설치하지 못하고, 떨어지다 이동해도 낙하 피해가 없다', () => {
+  it('떨어지다 이동해도 낙하 피해가 없다', () => {
     const { st, go } = make();
-    go({ jump: true });
-    go({}, 5);
-    expect(go({ skill: true }).some((e) => e.type === 'anchor')).toBe(false);
-    go({}, 90);
-    go({ skill: true });
+    place(go);
     go({}, 70);
     st.player.y += 12;
     st.player.grounded = false;
     st.player.peakY = st.player.y;
     go({}, 20);
-    expect(go({ skill: true }).some((e) => e.type === 'anchor')).toBe(true);
+    go({ skill: true });
+    expect(acts(go({}, 12))).toHaveLength(1);
     go({}, 20);
     expect(st.player.health).toBe(100);
   });
 
-  it('상대는 총과 칼과 수류탄으로 부술 수 있고, 부서지면 30초 동안 다시 설치하지 못한다', () => {
-    const shot = facing(6);
-    const hits = [];
-    for (let i = 0; i < 10 && shot.owner.p.anchor; i++) hits.push(...shot.go({ fire: true }), ...shot.go({}, 20));
-    const an = hits.filter((e) => e.type === 'anchorHit');
-    expect(an.at(-1)).toMatchObject({ id: shot.owner.id, by: 0, broken: true });
-    expect(an.length).toBeGreaterThan(1);
-    expect(shot.owner.p.anchorCool).toBeGreaterThan(28);
+  it('상대는 총과 칼과 수류탄 한 방으로 부술 수 있고, 부서지면 20초 동안 다시 설치하지 못한다', () => {
+    const broke = (m: ReturnType<typeof facing>, evs: { type: string }[]) => {
+      expect(evs.filter((e) => e.type === 'anchorHit')).toEqual([expect.objectContaining({ id: m.owner.id, by: 0, broken: true })]);
+      expect(m.owner.p.anchor).toBeNull();
+      expect(m.owner.p.anchorCool).toBeGreaterThan(17);
+      expect(m.owner.p.anchorCool).toBeLessThanOrEqual(20);
+    };
+    const shot = facing(4);
+    shot.go({}, 60);
+    broke(shot, shot.go({ fire: true }));
 
     const knife = facing(1);
     knife.go({ selectSlot: 'melee' });
-    const cuts = knife.go({ fire: true }, 90);
-    expect(cuts.some((e) => e.type === 'anchorHit')).toBe(true);
+    broke(knife, knife.go({ fire: true }, 90));
 
     const nade = facing(3);
     const [x, y, z] = nade.owner.p.anchor!.pos;
     nade.st.projectiles.push({ ...launch(99, 'grenade', x + 0.5, y + 0.5, z, 0, 0, 0, 0), vx: 0, vy: 0, vz: 0, fuse: 0.01, owner: 0 });
-    expect(nade.go({}, 2).some((e) => e.type === 'anchorHit' && e.broken)).toBe(true);
+    broke(nade, nade.go({}, 2));
   });
 
   it('아군과 주인은 부수지 못하고, 벽 뒤 앵커는 맞지 않는다', () => {
-    const ally = facing(6, 'us');
+    const ally = facing(4, 'us');
     expect(ally.go({ fire: true }, 120).some((e) => e.type === 'anchorHit')).toBe(false);
-    expect(ally.owner.p.anchor!.hp).toBe(80);
+    expect(ally.owner.p.anchor).not.toBeNull();
     const pellet = { end: [0, 1, -3] as [number, number, number], normal: null, holes: [] };
-    const a = { pos: [0, 0.6, -5] as [number, number, number], hp: 80 };
+    const a = { pos: [0, 0.6, -5] as [number, number, number], hp: 1 };
     expect(anchorShotDamage(a, 'viper', [0, 1, 0], [pellet])).toBe(0);
     const through = { ...pellet, end: [0, 1, -9] as [number, number, number] };
     const clean = anchorShotDamage(a, 'viper', [0, 1, 0], [through]);
@@ -264,15 +326,21 @@ describe('LEE: 앵커', () => {
 
   it('죽거나 라운드가 바뀌면 사라진다. 다른 요원은 설치하지 못한다', () => {
     const { st, go } = make();
-    go({ skill: true });
+    place(go);
+    go({}, 70);
     st.player.alive = false;
     go({});
     expect(st.player.anchor).toBeNull();
     const b = make('lee', 'bomb');
-    b.go({ skill: true });
+    place(b.go);
     expect(b.st.player.anchor).not.toBeNull();
+    b.go({ recall: true });
+    b.go({}, 70);
+    b.go({ skill: true });
     startRound(TWINROOF_MAP, b.st, 2);
-    expect([b.st.player.anchor, b.st.player.anchorCool]).toEqual([null, 0]);
-    expect(make('h').go({ skill: true }).some((e) => e.type === 'anchor')).toBe(false);
+    expect([b.st.player.anchor, b.st.player.anchorCool, b.st.player.anchorHeld]).toEqual([null, 0, false]);
+    const h = make('h');
+    h.go({ skill: true });
+    expect(h.st.player.anchorHeld).toBe(false);
   });
 });

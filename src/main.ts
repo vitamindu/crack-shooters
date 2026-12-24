@@ -26,7 +26,7 @@ import { throughSmoke, type Bot } from './game/bots';
 import { EnemySpotter, type Watcher } from './game/spotting';
 import { BOT_NAMES, BOT, BOT_SKILL } from './data/bots';
 import { GRENADE } from './data/throwables';
-import { anchorDistance } from './game/anchor';
+import { anchorDistance, anchorSpot } from './game/anchor';
 import { worldFromMap, type MapData, type Vec3, type World } from './game/map';
 import {
   NO_ITEM_INPUT, PLAYER_ID, canChooseWeapon, canShop, meFighter, canDefuse, createMatch, fighters, matchWorlds, plantableSite, stepMatch,
@@ -81,7 +81,7 @@ import type { AgentSelectInfo, MatchStartInfo } from './net/protocol';
 import { setText } from './ui/dom';
 import { SettingsStore } from './ui/settings-store';
 import { SettingsScreen } from './ui/settings-screen';
-import { HealFx, flashOrigin } from './ui/screen-fx';
+import { HealFx, WarpFx, flashOrigin } from './ui/screen-fx';
 import { ButtonEditor } from './ui/button-editor';
 import { Gyro } from './ui/gyro';
 import { aimOnTarget } from './game/aim-assist';
@@ -397,6 +397,7 @@ let damageFlash = 0;
 let damageFresh = false;
 const allyCover = new AllyCover();
 const healFx = new HealFx(damageVignette);
+const warpFx = new WarpFx(damageVignette);
 /** 가까운 폭발에 화면이 흔들린다(남은 시간, 세기). 판정과 무관 */
 let shakeLeft = 0;
 let shakePower = 0;
@@ -433,7 +434,7 @@ function updateSkillButtons(m: MatchState | null, p: PracticeState['player']): v
   const dash = def?.dash ?? null;
   const anchor = def?.anchor ?? null;
   controls.setButtonVisible('skill', p.alive && (dash !== null || anchor !== null));
-  controls.setButtonVisible('recall', p.alive && anchor !== null && p.anchor !== null);
+  controls.setButtonVisible('recall', p.alive && anchor !== null && (p.anchor !== null || p.anchorHeld));
   let note = '';
   if (dash) {
     controls.setIcon('skill', ICON.dash);
@@ -446,6 +447,8 @@ function updateSkillButtons(m: MatchState | null, p: PracticeState['player']): v
   }
   const btn = controls.buttons.skill;
   btn.classList.toggle('spent', note !== '');
+  // 앵커를 들고 있다: 한 번 더 누르면 설치
+  btn.classList.toggle('armed', anchor !== null && p.anchorHeld);
   if (btn.dataset.note !== note) btn.dataset.note = note;
 }
 
@@ -517,6 +520,7 @@ function resetView(full: boolean): void {
   spectate = 0;
   damageFlash = 0;
   healFx.clear();
+  warpFx.clear();
   shakeLeft = 0;
   headHitAge = Infinity;
   deadFor = 0;
@@ -1068,6 +1072,7 @@ function handle(e: MatchEvent): void {
       if (mine) {
         sound.cancelFoley();
         dashFx = DASH_FX.time;
+        warpFx.play();
       }
       break;
     }
@@ -1593,6 +1598,10 @@ function frame(now: number): void {
     dropsView.update(m.drops, elapsed);
     healsView.update(m.heals, elapsed);
     anchorsView.update(anchorsOf(m), elapsed);
+    // 들고 있으면 놓일 자리를 미리 보여 준다(누르면 바로 여기)
+    const anchorDef = AGENTS[meFighter(m).agent].anchor;
+    anchorsView.preview(anchorDef && worlds && p.alive && p.anchorHeld
+      ? anchorSpot(m.phase === 'buy' ? worlds.buy[m.side] : worlds.world, { ...p, yaw: controls.yaw, pitch: clampPitch(controls.pitch) }, anchorDef.reach) : null);
   } else {
     controls.setButtonVisible('bomb', false);
     hud.setWeaponMenu(true, '연습용 무기 선택');
@@ -1601,6 +1610,7 @@ function frame(now: number): void {
     dropsView.update([], elapsed);
     healsView.update([], elapsed);
     anchorsView.update([], elapsed);
+    anchorsView.preview(null);
   }
 
   const bombShown = m && (m.bomb.status === 'dropped' || m.bomb.status === 'planted') ? m.bomb.pos : null;
@@ -1622,6 +1632,7 @@ function frame(now: number): void {
   }
 
   healFx.update(elapsed);
+  warpFx.update(elapsed);
   if (damageFresh) damageFresh = false;
   else damageFlash = Math.max(0, damageFlash - (elapsed * DAMAGE_FX.maxOpacity) / DAMAGE_FX.fadeTime);
   // 안 보일 때는 아예 숨겨서 화면 전체 레이어를 합성하지 않는다

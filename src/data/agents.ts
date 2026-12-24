@@ -15,15 +15,18 @@ export interface Dash {
 }
 
 /**
- * 앵커: 발밑에 하나를 세워 두고, range(m) 안에서 버튼을 누르면 그 자리로 순간이동한다. 앵커는 남는다.
+ * 앵커: 손에 들고 reach(m) 안에 하나를 세워 두고, range(m) 안에서 버튼을 누르면 그 자리로 순간이동한다. 앵커는 남는다.
  * 상대만 부술 수 있다(내구도 hp). arm·cooldown·broken은 설치한 뒤, 이동한 뒤, 부서진 뒤 다시 쓰기까지(초).
  */
 export interface AnchorSkill {
+  reach: number;
   range: number;
   hp: number;
   arm: number;
   cooldown: number;
   broken: number;
+  /** 버튼을 누르고 손가락을 튕겨 이동하기까지(초) */
+  snap: number;
   /** 이동한 직후 총을 못 쏘는 시간(초) */
   settle: number;
 }
@@ -56,10 +59,10 @@ export const AGENTS: Readonly<Record<AgentId, AgentDef>> = {
   },
   lee: {
     id: 'lee', name: 'LEE',
-    skill: '발밑에 앵커를 설치하고, 15m 안에 있으면 그 자리로 순간이동한다(20초마다). 앵커는 상대가 부술 수 있고, 부서지면 30초 뒤에 다시 설치할 수 있다',
+    skill: '앵커를 들고 자리를 골라 설치한다. 15m 안에 있으면 손가락을 튕겨 그 자리로 순간이동한다(20초마다). 앵커는 상대에게 한 대만 맞아도 부서진다',
     regen: null,
     dash: null,
-    anchor: { range: 15, hp: 80, arm: 1, cooldown: 20, broken: 30, settle: 0.5 },
+    anchor: { reach: 4, range: 15, hp: 1, arm: 1, cooldown: 20, broken: 20, snap: 0.15, settle: 0.3 },
   },
 };
 

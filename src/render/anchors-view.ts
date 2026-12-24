@@ -21,6 +21,16 @@ const GLOW_GEO = mergeGeometries([CORE_GEO.toNonIndexed(), RING_GEO.toNonIndexed
 const PILLAR_GEO = new THREE.CylinderGeometry(0.45, 0.45, 2, 16, 1, true).translate(0, 1, 0);
 
 const COLOR: Record<Team, number> = { us: 0x4aa8ff, them: 0xff4a4a };
+/** 손에 든 앵커(1인칭). 원점은 받침 바닥 */
+export function buildHeldAnchor(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(BODY_GEO, bodyMat()), new THREE.Mesh(CORE_GEO, new THREE.MeshBasicMaterial({ color: COLOR.us })));
+  return g;
+}
+function bodyMat(): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.5, metalness: 0.4, flatShading: true });
+}
+
 /** 경기 최대 인원(한 팀 5명) */
 const MAX = 5;
 /** 이동할 때 두 자리에 서는 빛기둥(초) */
@@ -33,9 +43,14 @@ export interface ShownAnchor {
 
 export class AnchorsView {
   readonly group = new THREE.Group();
-  private readonly body = new THREE.InstancedMesh(BODY_GEO, new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.5, metalness: 0.4, flatShading: true }), MAX * 2);
+  private readonly body = new THREE.InstancedMesh(BODY_GEO, bodyMat(), MAX * 2);
   private readonly glow: Record<Team, THREE.InstancedMesh>;
   private readonly pulses: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; left: number }[] = [];
+  /** 놓일 자리 미리보기(반투명) */
+  private readonly ghost = new THREE.Mesh(
+    mergeGeometries([BODY_GEO.toNonIndexed(), GLOW_GEO])!,
+    new THREE.MeshBasicMaterial({ color: 0x6fd0ff, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }),
+  );
   private next = 0;
   private t = 0;
   private readonly tmp = new THREE.Object3D();
@@ -49,6 +64,8 @@ export class AnchorsView {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.group.add(m);
     }
+    this.ghost.visible = false;
+    this.group.add(this.ghost);
     for (let i = 0; i < 6; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: COLOR.us, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
       const mesh = new THREE.Mesh(PILLAR_GEO, mat);
@@ -65,6 +82,13 @@ export class AnchorsView {
     p.mesh.position.set(...pos);
     p.mesh.material.color.setHex(COLOR[team]);
     p.left = PULSE;
+  }
+
+  /** 놓일 자리(없으면 숨긴다) */
+  preview(pos: Vec3 | null): void {
+    this.ghost.visible = pos !== null;
+    if (pos) this.ghost.position.set(...pos);
+    this.ghost.material.opacity = 0.42 + 0.1 * Math.sin(this.t * 5);
   }
 
   update(anchors: readonly ShownAnchor[], dt: number): void {
