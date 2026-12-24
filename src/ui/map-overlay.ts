@@ -28,6 +28,8 @@ export interface MapMarkers {
   bomb: Vec3 | null;
   /** 우리 팀 앵커(§P P-8) */
   anchors: readonly Vec3[];
+  /** 내 앵커로 이동할 수 있는 범위(m). near: 지금 그 안에 있다 */
+  range: { pos: Vec3; r: number; near: boolean } | null;
 }
 
 interface Viewport {
@@ -134,6 +136,20 @@ function drawMapMarks(canvas: HTMLCanvasElement, vp: Viewport, m: MapMarkers, mi
   const g = canvas.getContext('2d');
   if (!g) return;
   g.clearRect(0, 0, vp.w, vp.h);
+
+  if (m.range) {
+    // 안에 있으면 진한 실선, 밖이면 점선
+    const { pos, r, near } = m.range;
+    g.beginPath();
+    g.arc(px(vp, pos[0]), pz(vp, pos[2]), r * vp.scale, 0, Math.PI * 2);
+    g.fillStyle = near ? 'rgba(0, 150, 255, 0.2)' : 'rgba(0, 150, 255, 0.09)';
+    g.fill();
+    g.strokeStyle = near ? '#0a86e8' : 'rgba(10, 110, 200, 0.75)';
+    g.lineWidth = mini ? 4 : 3;
+    if (!near) g.setLineDash(mini ? [10, 7] : [9, 6]);
+    g.stroke();
+    g.setLineDash([]);
+  }
 
   if (m.bomb) {
     g.fillStyle = '#ff7a1a';

@@ -14,9 +14,9 @@ test('경기 전 로딩 화면: 준비하는 동안 봇 경기는 멈춰 있고,
   await expect(agents.locator('.ag-name')).toHaveText('AGENT H');
   await expect(agents.locator('.ag-mate')).toHaveCount(5);
   await expect(agents.locator('.ag-clock')).toBeHidden();
-  await agents.locator('.ag-card[data-agent="soldier"]').tap();
-  await expect(agents.locator('.ag-name')).toHaveText('대원');
-  await page.screenshot({ path: 'test-results/agents-soldier.png' });
+  // 대원은 고를 수 없다(봇 모습으로만 쓴다)
+  await expect(agents.locator('.ag-card')).toHaveCount(5);
+  await expect(agents.locator('.ag-card[data-agent="soldier"]')).toHaveCount(0);
   await agents.locator('.ag-card[data-agent="lee"]').tap();
   await expect(agents.locator('.ag-name')).toHaveText('LEE');
   await page.screenshot({ path: 'test-results/agents-lee.png' });

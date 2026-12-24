@@ -95,14 +95,14 @@ describe('GANGDU: 대쉬', () => {
   /** 앞으로 간 거리를 재려고 탁 트인 스폰에서 */
   const dist = (a: PlayerState, x: number, z: number) => Math.hypot(a.x - x, a.z - z);
 
-  it('0.25초 동안 5m쯤 가고, 끝나면 뛰는 속도로 돌아온다. 한 번만 쓸 수 있다', () => {
+  it('0.3초 동안 7.5m쯤 가고, 끝나면 뛰는 속도로 돌아온다. 한 번만 쓸 수 있다', () => {
     const { st, go } = make();
     const { x, z } = st.player;
     expect(go({ skill: true }).filter((e) => e.type === 'dash')).toHaveLength(1);
-    go({}, 14);
+    go({}, 17);
     expect(st.player.dashLeft).toBe(0);
-    expect(dist(st.player, x, z)).toBeGreaterThan(4.5);
-    expect(dist(st.player, x, z)).toBeLessThan(5.5);
+    expect(dist(st.player, x, z)).toBeGreaterThan(7);
+    expect(dist(st.player, x, z)).toBeLessThan(8);
     expect(Math.hypot(st.player.vx, st.player.vz)).toBeLessThan(5.6);
     expect(go({ skill: true }).filter((e) => e.type === 'dash')).toHaveLength(0);
     expect(st.player.dashReady).toBe(false);
@@ -112,8 +112,8 @@ describe('GANGDU: 대쉬', () => {
     const { st, go } = make();
     const yaw = st.player.yaw;
     go({ skill: true, moveX: -0.5 });
-    expect(st.player.dashX).toBeCloseTo(-Math.cos(yaw) * 20);
-    expect(st.player.dashZ).toBeCloseTo(Math.sin(yaw) * 20);
+    expect(st.player.dashX).toBeCloseTo(-Math.cos(yaw) * 25);
+    expect(st.player.dashZ).toBeCloseTo(Math.sin(yaw) * 25);
   });
 
   it('대쉬 중에는 쏘기·점프·장전·무기 바꾸기를 못 하고, 하던 장전은 끊긴다', () => {
@@ -517,6 +517,19 @@ describe('MR. PIG·DR. WOO: 라운드마다 한 번 쓰는 능력', () => {
       expect(flameSpots(wall, [0, 0, 0], 2.6, 26).every(([x]) => x < 1)).toBe(true);
       const path = previewPath(wall.boxes, launch(0, 'molotov', 0, 1.6, 0, 0, 0, 0, 0), DT);
       expect(path.at(-1)![1]).toBeLessThan(0.4);
+    });
+
+    it('불 속의 상대는 이동 속도가 0.6배가 되고, 던진 사람과 아군은 그대로다', () => {
+      const speed = (owner: number, inside: boolean): number => {
+        const { st, p, go } = setup('woo', 3);
+        st.fires.push({ id: 9, pos: [p.x + (inside ? 0 : 9), p.y, p.z], left: 5, tick: 9, owner });
+        go({ moveY: 1 }, 12);
+        return Math.hypot(p.vx, p.vz);
+      };
+      const full = speed(0, false);
+      expect(speed(0, true)).toBeCloseTo(full, 3);
+      expect(speed(1, false)).toBeCloseTo(full, 3);
+      expect(speed(1, true)).toBeCloseTo(full * 0.6, 3);
     });
 
     it('봇은 상대의 불에서 걸어 나온다', () => {

@@ -15,7 +15,7 @@ import {
   type MatchEvent, type MatchState, type MatchWorlds,
 } from '../game/match';
 import { useAnchor } from '../game/anchor';
-import { useMolotov, useShield } from '../game/skills';
+import { fireSlow, useMolotov, useShield } from '../game/skills';
 import type { MapData } from '../game/map';
 import { createPlayer, emptyInput, eyeHeight, stepPlayer, type DeathCause } from '../game/player';
 import { resolveFire, type GameEvent } from '../game/practice';
@@ -202,7 +202,8 @@ export class NetMatch {
         selectSlot: null, selectThrow: null, reload: false, scope: false,
       };
     }
-    const pe = stepPlayer(world, p, i, dt, moveSpeedOf(st.loadout));
+    const slow = fireSlow(this.worlds.world, st.fires, p, (o) => st.bots.some((b) => b.id === o && b.team === 'them'));
+    const pe = stepPlayer(world, p, i, dt, moveSpeedOf(st.loadout) * slow);
     const actions = p.alive ? stepWeapons(st.loadout, p, i, dt) : [];
     if (!emit) return out;
     for (const e of pe) if (e.type !== 'death') out.push(e);

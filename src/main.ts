@@ -52,7 +52,7 @@ import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } fro
 import { Hud } from './ui/hud';
 import { KillBanner } from './ui/kill-banner';
 import { applyDesignFit, fitDesign, type DesignFit } from './ui/layout';
-import { MapOverlay } from './ui/map-overlay';
+import { MapOverlay, type MapMarkers } from './ui/map-overlay';
 import { AGENTS, type AgentId } from './data/agents';
 import { AgentScreen, type AgentTeammate } from './ui/agent-screen';
 import { LoadingScreen, type LoadingInfo, type LoadingPlayer } from './ui/loading-screen';
@@ -151,6 +151,8 @@ const dropsView = new DropsView();
 const healsView = new HealsView();
 const anchorsView = new AnchorsView();
 const skillView = new SkillView();
+/** 들고 있는 앵커가 놓일 자리 */
+let anchorAim: Vec3 | null = null;
 /** 다음 타는 소리까지(초) */
 let crackleIn = 0;
 view.scene.add(effects.group, dummiesView.group, bombView.group, botsView.group, dropsView.group, healsView.group, anchorsView.group, skillView.group);
@@ -473,6 +475,14 @@ function updateSkillView(m: MatchState | null, poses: ReadonlyMap<number, { x: n
   if (crackleIn > 0 || dt <= 0) return;
   crackleIn = 0.36;
   for (const f of fires) sound.crackle(f.pos);
+}
+
+/** 지도에 그릴 내 앵커 사거리: 세워 둔 앵커, 들고 있으면 놓일 자리 */
+function anchorRange(m: MatchState, p: PracticeState['player']): MapMarkers['range'] {
+  const def = AGENTS[meFighter(m).agent].anchor;
+  const pos = p.anchor?.pos ?? (p.anchorHeld ? anchorAim : null);
+  if (!def || !p.alive || !pos) return null;
+  return { pos, r: def.range, near: Math.hypot(pos[0] - p.x, pos[1] - p.y, pos[2] - p.z) <= def.range };
 }
 
 function anchorsOf(m: MatchState): ShownAnchor[] {
@@ -1637,8 +1647,9 @@ function frame(now: number): void {
     anchorsView.update(anchorsOf(m), elapsed);
     // 들고 있으면 놓일 자리를 미리 보여 준다(누르면 바로 여기)
     const anchorDef = AGENTS[meFighter(m).agent].anchor;
-    anchorsView.preview(anchorDef && worlds && p.alive && p.anchorHeld
-      ? anchorSpot(m.phase === 'buy' ? worlds.buy[m.side] : worlds.world, { ...p, yaw: controls.yaw, pitch: clampPitch(controls.pitch) }, anchorDef.reach) : null);
+    anchorAim = anchorDef && worlds && p.alive && p.anchorHeld
+      ? anchorSpot(m.phase === 'buy' ? worlds.buy[m.side] : worlds.world, { ...p, yaw: controls.yaw, pitch: clampPitch(controls.pitch) }, anchorDef.reach) : null;
+    anchorsView.preview(anchorAim);
   } else {
     controls.setButtonVisible('bomb', false);
     hud.setWeaponMenu(true, '연습용 무기 선택');
@@ -1665,7 +1676,7 @@ function frame(now: number): void {
   mapWait -= elapsed;
   if (mapWait <= 0.004) {
     mapWait = Math.max(0, mapWait) + 1 / 30;
-    mapOverlay.update({ player: { x: p.x, z: p.z, yaw: controls.yaw, alive: p.alive }, allies, enemies, bomb: bombShown, anchors: m ? anchorsOf(m).filter((x) => x.team === 'us').map((x) => x.pos) : [] });
+    mapOverlay.update({ player: { x: p.x, z: p.z, yaw: controls.yaw, alive: p.alive }, allies, enemies, bomb: bombShown, anchors: m ? anchorsOf(m).filter((x) => x.team === 'us').map((x) => x.pos) : [], range: m ? anchorRange(m, p) : null });
   }
 
   healFx.update(elapsed);

@@ -70,7 +70,7 @@ export class AgentScreen {
   private readonly lockBtn: HTMLElement;
   private readonly cards = new Map<AgentId, HTMLElement>();
   private info: AgentScreenInfo | null = null;
-  private chosen: AgentId = 'soldier';
+  private chosen: AgentId = AGENT_ORDER[0]!;
   private locked = false;
   private deadline = 0;
   private timer = 0;

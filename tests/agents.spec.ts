@@ -82,6 +82,7 @@ test('LEE: 앵커를 설치하고 멀어졌다가 버튼으로 돌아온다. 회
   });
   await page.waitForTimeout(600);
   await page.screenshot({ path: 'test-results/anchor.png' });
+  await page.locator('.minimap').screenshot({ path: 'test-results/anchor-map.png' });
   await press(btn);
   await expect(page.locator('.warp-fx')).toBeVisible();
   await page.screenshot({ path: 'test-results/anchor-warp.png' });

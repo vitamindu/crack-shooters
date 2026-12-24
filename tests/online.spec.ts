@@ -98,7 +98,7 @@ test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 �
   await expect(a.locator('.ag-lock')).toHaveText('확정됨');
   await a.screenshot({ path: 'test-results/online-agents.png' });
   await expect(a.locator('#loading')).toBeHidden();
-  await lockAgent(b, 'soldier');
+  await lockAgent(b, 'gangdu');
 
   for (const p of [a, b]) {
     await expect(p.locator('#agents')).toBeHidden();
@@ -108,7 +108,7 @@ test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 �
   }
   // 서로 고른 요원으로 보인다
   expect(await b.evaluate(() => window.__cs!.match()!.bots.map((x) => x.agent))).toEqual(['h']);
-  expect(await a.evaluate(() => window.__cs!.match()!.bots.map((x) => x.agent))).toEqual(['soldier']);
+  expect(await a.evaluate(() => window.__cs!.match()!.bots.map((x) => x.agent))).toEqual(['gangdu']);
   // 상대는 1명(우리 팀 0명), 점수판 인원 표시
   expect(await a.evaluate(() => window.__cs!.match()!.bots.map((x) => x.team))).toEqual(['them']);
   await a.waitForTimeout(800);

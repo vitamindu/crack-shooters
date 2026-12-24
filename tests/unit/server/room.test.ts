@@ -259,11 +259,11 @@ describe('요원 선택(§P P-4)', () => {
 
   it('우리 팀이 고른 것만 보이고, 확정하면 못 바꾸며, 모두 확정하면 바로 시작한다', () => {
     const { r, of } = picking();
-    r.pickAgent('a0', 'soldier', true);
+    r.pickAgent('a0', 'gangdu', true);
     r.pickAgent('a0', 'h', true);
     const seen = of('a1', 'select').at(-1);
     expect(seen?.t === 'select' && seen.m.team).toEqual([
-      { id: 1, name: '가', agent: 'soldier', locked: true }, { id: 2, name: '나', agent: 'h', locked: false },
+      { id: 1, name: '가', agent: 'gangdu', locked: true }, { id: 2, name: '나', agent: 'h', locked: false },
     ]);
     // 상대 팀에는 아무것도 가지 않는다
     expect(of('b0', 'select')).toHaveLength(1);
@@ -272,19 +272,19 @@ describe('요원 선택(§P P-4)', () => {
     for (const k of ['a1', 'b0', 'b1']) r.pickAgent(k, 'h', true);
     r.step();
     const start = of('b0', 'start')[0];
-    expect(start?.t === 'start' && start.m.roster.map((x) => x.agent)).toEqual(['soldier', 'h', 'h', 'h']);
-    expect(r.st.bots.map((b) => b.agent)).toEqual(['soldier', 'h', 'h', 'h']);
+    expect(start?.t === 'start' && start.m.roster.map((x) => x.agent)).toEqual(['gangdu', 'h', 'h', 'h']);
+    expect(r.st.bots.map((b) => b.agent)).toEqual(['gangdu', 'h', 'h', 'h']);
     expect(r.st.time).toBe(0);
   });
 
   it('시간이 다 되면 확정하지 않아도 고르던 요원으로 시작한다', () => {
     const { r, of } = picking();
-    r.pickAgent('b1', 'soldier', false);
+    r.pickAgent('b1', 'gangdu', false);
     for (let i = 0; i < 2 * NET.tickRate - 5; i++) r.step();
     expect(of('b1', 'start')).toHaveLength(0);
     for (let i = 0; i < 10; i++) r.step();
     expect(of('b1', 'start')).toHaveLength(1);
-    expect(r.st.bots.at(-1)!.agent).toBe('soldier');
+    expect(r.st.bots.at(-1)!.agent).toBe('gangdu');
   });
 
   it('고르는 중에 나가면 경기가 취소되고, 랭크전이면 나간 사람만 점수가 깎인다', () => {

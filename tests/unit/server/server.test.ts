@@ -129,9 +129,9 @@ describe('서버 통합(WebSocket)', () => {
     await b.until((m) => m.t === 'select', mark);
     a.send({ t: 'agentPick', agent: '없음', lock: true });
     a.send({ t: 'agentPick', agent: 'h', lock: true });
-    b.send({ t: 'agentPick', agent: 'soldier', lock: true });
+    b.send({ t: 'agentPick', agent: 'gangdu', lock: true });
     const start = await b.until<Extract<ServerMsg, { t: 'start' }>>((m) => m.t === 'start', mark);
-    expect(start.m.roster.map((r) => [r.name, r.agent]).sort()).toEqual([['비이', 'soldier'], ['에이', 'h']]);
+    expect(start.m.roster.map((r) => [r.name, r.agent]).sort()).toEqual([['비이', 'gangdu'], ['에이', 'h']]);
     expect(start.m.mode).toBe('tdm');
     expect(start.m.roster).toHaveLength(2);
     // 로딩 화면에 보일 랭크 점수(F2-13)

@@ -1,7 +1,7 @@
 /**
  * MR. PIG의 보호막과 DR. WOO의 화염병(§P P-9, P-10). 둘 다 라운드(부활)마다 한 번, 쓴 뒤 2킬하면 다시. 서버와 화면 예측이 같이 쓴다.
  */
-import type { MolotovSkill, ShieldSkill } from '../data/agents';
+import { AGENTS, type MolotovSkill, type ShieldSkill } from '../data/agents';
 import { PLAYER_STATS } from '../data/movement';
 import { freeHands, putsAway } from './anchor';
 import { floorBelow } from './drops';
@@ -85,6 +85,13 @@ export function inFire(world: World, pos: Vec3, radius: number, x: number, y: nu
 /** 불길이 닿는 높이 차이(m) */
 const FIRE_UP = 1;
 const FIRE_DOWN = 0.7;
+
+/** 상대의 불 속에 있으면 느려지는 배율(아니면 1). isFoe: 그 불을 던진 사람이 p의 상대인가 */
+export function fireSlow(world: World, fires: readonly Fire[], p: PlayerState, isFoe: (owner: number) => boolean): number {
+  const def = AGENTS.woo.molotov!;
+  if (p.invulnerable > 0) return 1;
+  return fires.some((f) => isFoe(f.owner) && inFire(world, f.pos, def.radius, p.x, p.y, p.z)) ? def.slow : 1;
+}
 
 /** 불길이 보일 자리들(화면용): 안쪽부터 바깥까지 고르게, 벽 너머는 빼고 저마다의 바닥에 */
 export function flameSpots(world: World, pos: Vec3, radius: number, n: number): Vec3[] {

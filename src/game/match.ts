@@ -6,7 +6,7 @@
 import {
   ANCHOR_SHAPE, anchorMeleeDamage, anchorShotDamage, hurtAnchor, useAnchor, type Anchor, type AnchorAct,
 } from './anchor';
-import { healPlayer, ignite, inFire, launchMolotov, useMolotov, useShield, type Fire } from './skills';
+import { fireSlow, healPlayer, ignite, inFire, launchMolotov, useMolotov, useShield, type Fire } from './skills';
 import { BOT, BOT_NAMES, BOT_WEAPONS, type BotDifficulty } from '../data/bots';
 import { DROPS, ECONOMY, type ShopItem } from '../data/economy';
 import { AGENTS, type AgentId, type Dash } from '../data/agents';
@@ -845,7 +845,8 @@ export function stepMatch(
   const acted: { f: Fighter; actions: WeaponAction[] }[] = [];
   for (const [f, inp] of inputs) {
     const w = st.mode === 'bomb' && st.phase === 'buy' ? worlds.buy[sideOfTeam(st, f.team)] : worlds.world;
-    const pe = stepPlayer(w, f.p, inp, dt, moveSpeedOf(f.loadout));
+    const slow = fireSlow(worlds.world, st.fires, f.p, (o) => (byId.get(o)?.team ?? f.team) !== f.team);
+    const pe = stepPlayer(w, f.p, inp, dt, moveSpeedOf(f.loadout) * slow);
     for (const e of pe) {
       if (e.type === 'death') f.killedBy = { by: null, weapon: e.cause, head: false };
     }
