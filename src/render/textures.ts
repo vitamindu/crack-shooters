@@ -409,53 +409,117 @@ export function neonPunkMagTexture(): THREE.CanvasTexture {
 }
 
 
-let fanTexCache: THREE.CanvasTexture | null = null;
-/** 명품 총몸의 부채 무늬: 검은 바탕에 금 줄이 퍼지는 부채꼴을 비늘처럼 겹치고, 한 줄 걸러 흰 부채 */
-export function fanTexture(): THREE.CanvasTexture {
-  if (fanTexCache) return fanTexCache;
-  const n = 256;
+let decoTexCache: THREE.CanvasTexture | null = null;
+/** 명품 개머리판 문양: 금판 위에 검은 갈매기 띠를 겹겹이, 가운데 마름모 하나. 왼쪽이 총몸, 오른쪽이 어깨 */
+export function decoTexture(): THREE.CanvasTexture {
+  if (decoTexCache) return decoTexCache;
+  const [w, h] = [512, 384];
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  if (g) {
+    const base = g.createLinearGradient(0, 0, w * 0.4, h);
+    base.addColorStop(0, '#f3c45a');
+    base.addColorStop(0.55, '#d9a039');
+    base.addColorStop(1, '#b57f26');
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, h);
+    g.lineJoin = 'miter';
+    const [mx, my] = [330, 170];
+    const band = (d: number, shift: number, width: number): void => {
+      // 마름모를 감싸는 갈매기. 위아래 끝은 수평으로 꺾여 판 끝까지 간다
+      for (const s of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(mx + s * (d - shift), my - 210);
+        g.lineTo(mx + s * (d - shift), my - 150);
+        g.lineTo(mx + s * d, my - 26);
+        g.lineTo(mx + s * d, my + 26);
+        g.lineTo(mx + s * (d - shift), my + 150);
+        g.lineTo(mx + s * (d - shift), my + 230);
+        g.lineWidth = width;
+        g.strokeStyle = '#111216';
+        g.stroke();
+        g.lineWidth = 3;
+        g.strokeStyle = '#ffe29a';
+        g.stroke();
+      }
+    };
+    band(118, 84, 34);
+    band(208, 116, 36);
+    band(300, 126, 36);
+    const gem = (r: number, color: string): void => {
+      g.beginPath();
+      g.moveTo(mx, my - r * 1.25);
+      g.lineTo(mx + r, my);
+      g.lineTo(mx, my + r * 1.25);
+      g.lineTo(mx - r, my);
+      g.closePath();
+      g.fillStyle = color;
+      g.fill();
+    };
+    gem(62, '#111216');
+    gem(40, '#f3c45a');
+    gem(20, '#111216');
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  decoTexCache = tex;
+  return tex;
+}
+
+let paintTexCache: THREE.CanvasTexture | null = null;
+/** 물감포 몸통: 짙은 남색 통에 넓은 크림색 띠, 튀고 흘러내린 물감. u = 둘레, v = 길이(원통 겉면) */
+export function paintTexture(): THREE.CanvasTexture {
+  if (paintTexCache) return paintTexCache;
+  const n = 512;
   const c = document.createElement('canvas');
   c.width = c.height = n;
   const g = c.getContext('2d');
   if (g) {
-    g.fillStyle = '#121318';
+    g.fillStyle = '#2b3350';
     g.fillRect(0, 0, n, n);
-    const r = n / 4;
-    const scale = (x: number, y: number, light: boolean): void => {
-      g.save();
-      g.translate(x, y);
-      g.beginPath();
-      g.arc(0, 0, r, Math.PI, 0);
-      g.closePath();
-      g.fillStyle = light ? '#f2ede1' : '#15161b';
-      g.fill();
-      g.strokeStyle = '#e0ab3c';
-      g.lineWidth = 6;
-      g.stroke();
-      g.clip();
-      g.lineWidth = 3.5;
-      for (let i = 1; i < 6; i++) {
-        const a = Math.PI + (i * Math.PI) / 6;
+    g.fillStyle = '#f1e8d3';
+    g.fillRect(0, n * 0.5, n, n * 0.1);
+    // 늘 같은 모양이 나오게 씨앗 난수
+    let seed = 7;
+    const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const colors = ['#ff3f82', '#35c6ff', '#ffc928', '#8a5bff', '#4be08a'];
+    const blob = (x: number, y: number, r: number, color: string): void => {
+      g.fillStyle = color;
+      // 둘레 방향으로 이어지게 양옆에도 그린다
+      for (const ox of [-n, 0, n]) {
         g.beginPath();
-        g.moveTo(Math.cos(a) * r * 0.34, Math.sin(a) * r * 0.34);
-        g.lineTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8);
+        for (let i = 0; i <= 40; i++) {
+          const a = (i / 40) * Math.PI * 2;
+          const k = r * (0.82 + 0.13 * Math.sin(a * 5 + x) + 0.08 * Math.sin(a * 8 + y));
+          g.lineTo(x + ox + Math.cos(a) * k, y + Math.sin(a) * k);
+        }
+        g.fill();
+      }
+    };
+    for (let i = 0; i < 15; i++) {
+      const [x, y, r, color] = [rnd() * n, ((i + 0.5) / 15) * n, 26 + rnd() * 34, colors[i % colors.length]!] as const;
+      blob(x, y, r, color);
+      // 흘러내린 줄
+      g.lineCap = 'round';
+      g.strokeStyle = color;
+      for (let k = 0; k < 3; k++) {
+        g.lineWidth = 7 + rnd() * 7;
+        const yy = y + (k - 1) * r * 0.5;
+        g.beginPath();
+        g.moveTo(x, yy);
+        g.lineTo(x + r * (1.2 + rnd()), yy);
         g.stroke();
       }
-      g.beginPath();
-      g.arc(0, 0, r * 0.3, 0, Math.PI * 2);
-      g.fillStyle = '#e0ab3c';
-      g.fill();
-      g.restore();
-    };
-    // 위 줄부터 아래로 겹친다(이어 붙여도 맞물리게 한 줄 더)
-    for (let row = 0; row <= 5; row++) {
-      for (let i = -1; i <= 2; i++) scale(i * 2 * r + (row % 2 ? r : 0) + r, row * r, row % 2 === 0);
+      for (let k = 0; k < 5; k++) blob(x + (rnd() - 0.5) * r * 3.4, y + (rnd() - 0.5) * r * 3.4, 4 + rnd() * 7, color);
     }
   }
   const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.wrapS = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  fanTexCache = tex;
+  paintTexCache = tex;
   return tex;
 }

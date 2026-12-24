@@ -1217,7 +1217,7 @@ function handle(e: MatchEvent): void {
       e.pellets.forEach((pl, i) => {
         for (const h of pl.holes) effects.addImpact(h.point, h.normal);
         if (pl.normal) effects.addImpact(pl.end, pl.normal);
-        if (e.weapon === 'blades') effects.addBlade(muzzle, pl.end);
+        if (e.weapon === 'blades') effects.addBlade(viewModel.muzzleWorld(view.camera, muzzle, i), pl.end);
         else if (e.tracer && i === 0) effects.addTracer(muzzle, pl.end, false, e.weapon === 'opus' ? 0xffd76a : skin.tracerColor);
       });
       break;

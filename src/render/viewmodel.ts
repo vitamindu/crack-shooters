@@ -11,6 +11,13 @@ import type { KarambitRig } from './models/karambit';
 const BASE = new THREE.Vector3(0.2, -0.2, -0.62);
 const ADS_BASE = new THREE.Vector3(0, -0.092, -0.41);
 const BOMB_BASE = new THREE.Vector3(0, -0.17, -0.5);
+/**
+ * 칼바람 칼날이 화면 둘레에 뜨는 자리: 가로·세로는 화면 반폭·반높이에 대한 비율, 기울기는 끝이 화면 안쪽을 보게.
+ * 뒤에서부터 던져지므로 남은 것이 되도록 고르게 남는 순서다. 가운데(조준하는 곳)와 지도·점수판 자리는 비우고, 오른쪽 아래는 손이 채운다
+ */
+const BLADE_RING = [[-0.37, 0.6], [0.37, 0.6], [-0.62, -0.42], [0.61, 0.14], [-0.6, 0.1]] as const;
+const BLADE_DEPTH = 0.62;
+const FORWARD = new THREE.Vector3(0, 0, -1);
 /** 모델 크기 배율(화면 전용) */
 const SCALE = 0.75;
 /**
@@ -245,6 +252,7 @@ export class ViewModel {
   private cycleT = -1;
   private cycleEjected = true;
   private orbitT = 0;
+  private readonly bladeDir = new THREE.Vector3();
   private casings: Casing[] = [];
   private casingNext = 0;
   private shellCasings: Casing[] = [];
@@ -375,7 +383,7 @@ export class ViewModel {
 
   fire(): void {
     this.kickTarget = 1;
-    this.flashLeft = this.flashStyle === 'neon_punk' ? 0.065 : 0.05;
+    if (!this.partOf('orbit')) this.flashLeft = this.flashStyle === 'neon_punk' ? 0.065 : 0.05;
     (this.flash.material as THREE.SpriteMaterial).rotation = Math.random() * Math.PI * 2;
     const rig = this.rig();
     if (!rig) return;
@@ -394,9 +402,10 @@ export class ViewModel {
     this.swing = 1e-6;
   }
 
-  /** 총구의 월드 위치(예광 시작점): 월드 카메라 기준으로 환산 */
-  muzzleWorld(worldCamera: THREE.Camera, out: THREE.Vector3): THREE.Vector3 {
-    const m = this.currentKey ? this.models.get(this.currentKey)?.getObjectByName('muzzle') : undefined;
+  /** 총구의 월드 위치(예광 시작점): 월드 카메라 기준으로 환산. 칼바람이면 이번에 던진 것 중 nth번째 칼날 자리 */
+  muzzleWorld(worldCamera: THREE.Camera, out: THREE.Vector3, nth = 0): THREE.Vector3 {
+    const left = this.partOf('orbit')?.children.filter((b) => b.visible) ?? [];
+    const m = left[left.length - 1 - nth] ?? this.partOf('muzzle');
     if (!m) return out.copy(worldCamera.position);
     this.camera.updateMatrixWorld(true);
     m.getWorldPosition(out);
@@ -548,16 +557,31 @@ export class ViewModel {
     const blade = this.partOf('blade');
     const r = pose.reloading ? pose.reloadProgress ?? 0 : 0;
 
-    // 칼바람: 칼날이 손 위에서 떠다니고, 꺼낼 때 펼쳐지고, 던지면 앞으로 튄다
+    // 칼바람: 칼날이 화면 둘레를 감싸고 떠다닌다. 꺼낼 때 손에서 퍼져 나가고, 던지면 앞으로 튄다
     const orbit = this.partOf('orbit');
     if (orbit) {
       this.orbitT += dt;
       const open = 1 - smooth(raise);
+      const t = this.orbitT;
+      // 손과 함께 흔들리지 않게 카메라 자리에 둔다
+      this.holder.updateMatrix();
+      orbit.matrixAutoUpdate = false;
+      orbit.matrix.copy(this.holder.matrix).invert();
+      orbit.matrixWorldNeedsUpdate = true;
+      const halfH = Math.tan((this.camera.fov * Math.PI) / 360) * BLADE_DEPTH;
       orbit.children.forEach((b, i) => {
-        const rest = (b.userData.rest ??= { p: b.position.clone(), r: b.rotation.z }) as { p: THREE.Vector3; r: number };
+        const [rx, ry] = BLADE_RING[i]!;
+        const sway = Math.sin(t * 1.7 + i * 1.3);
+        const x = rx * halfH * this.camera.aspect * (1 + 0.02 * Math.cos(t * 1.1 + i));
+        const y = ry * halfH + sway * 0.008;
         b.visible = i < (pose.rounds ?? 5);
-        b.position.set(rest.p.x * open, rest.p.y * (0.6 + 0.4 * open) + Math.sin(this.orbitT * 2.4 + i * 1.3) * 0.005, rest.p.z - this.kick * 0.09);
-        b.rotation.z = rest.r * open + (1 - open) * 5;
+        b.position.set(BASE.x + (x - BASE.x) * open, BASE.y + (y - BASE.y) * open - (1 - open) * 0.1, -BLADE_DEPTH - this.kick * 0.12);
+        // 끝은 앞을 보며 화면 가운데로 모이고, 면이 보이게 조금 돌아 있다
+        this.tmp.set(-x, -y, 0).normalize();
+        this.bladeDir.set(this.tmp.x * 0.62, this.tmp.y * 0.62, -0.78).normalize();
+        b.quaternion.setFromUnitVectors(FORWARD, this.bladeDir);
+        b.rotateZ(Math.atan2(y, x) + Math.PI / 2 + sway * 0.12 + (1 - open) * 7);
+        b.scale.setScalar(0.74);
       });
     }
     // 칼: 꺼내며 손잡이 축으로 한 바퀴
