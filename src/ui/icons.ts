@@ -88,8 +88,18 @@ const SCORES = `<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><rect x=
 const DASH = svg('0 0 48 48',
   '<path d="M20 8h9l15 16-15 16h-9l15-16z"/><path d="M6 13h14l4 4H6zM2 22h24l2 2-2 2H2zM6 31h18l-4 4H6z" opacity=".75"/>');
 
+/** 앵커: 받침 위 마름모 */
+const ANCHOR = svg('0 0 48 48', '<path d="M24 5l8 12-8 12-8-12z"/><path d="M21.5 31h5v6h-5z"/><path d="M12 38h24l3 5H9z" opacity=".8"/>');
+/** 앵커로 이동: 마름모로 들어가는 화살표 */
+const TELEPORT = svg('0 0 48 48', '<path d="M32 8l9 16-9 16-9-16z"/><path d="M4 20h10v-7l11 11-11 11v-7H4z" opacity=".8"/>');
+/** 회수: 되돌아오는 화살표 */
+const RECALL = svg('0 0 48 48', '<path d="M18 8v8h10a13 13 0 0 1 0 26H12v-7h16a6 6 0 0 0 0-12H18v8L5 19z"/>');
+
 export const ICON = {
   dash: DASH,
+  anchor: ANCHOR,
+  teleport: TELEPORT,
+  recall: RECALL,
   bullet: BULLET,
   reload: RELOAD,
   swap: SWAP,

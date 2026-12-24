@@ -63,7 +63,7 @@ interface Player extends RoomMember {
 function held(i: NetInput): NetInput {
   return {
     ...i, jump: false, reload: false, scope: false, switchWeapon: false, selectSlot: null, selectThrow: null, pick: null,
-    buy: null, sell: null, drop: false, dropBomb: false, pickup: false, dash: false,
+    buy: null, sell: null, drop: false, dropBomb: false, pickup: false, skill: false, recall: false,
   };
 }
 
@@ -84,7 +84,7 @@ function mergeOnce(into: NetInput, from: NetInput): NetInput {
     selectSlot: into.selectSlot ?? from.selectSlot, selectThrow: into.selectThrow ?? from.selectThrow, pick: into.pick ?? from.pick,
     buy: into.buy ?? from.buy, sell: into.sell ?? from.sell,
     drop: into.drop || from.drop, dropBomb: into.dropBomb || from.dropBomb, pickup: into.pickup || from.pickup,
-    dash: into.dash || from.dash,
+    skill: into.skill || from.skill, recall: into.recall || from.recall,
   };
 }
 
@@ -350,6 +350,7 @@ export class MatchRoom {
       fighters.push({
         id: b.id, x: b.p.x, y: b.p.y, z: b.p.z, yaw: b.p.yaw, pitch: b.p.pitch, vx: b.p.vx, vz: b.p.vz,
         crouched: b.p.crouched, alive: b.p.alive, grounded: b.p.grounded, weapon: currentWeapon(b.loadout).id, gait: b.p.gait,
+        ...(b.p.anchor ? { anchor: b.p.anchor.pos } : {}),
       });
     }
     return {
@@ -383,6 +384,7 @@ export class MatchRoom {
         return e.id === p.id;
       case 'botShot':
       case 'dash':
+      case 'anchor':
         return e.id !== p.id;
       case 'shot':
       case 'swing':

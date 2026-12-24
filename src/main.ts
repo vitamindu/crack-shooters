@@ -26,9 +26,10 @@ import { throughSmoke, type Bot } from './game/bots';
 import { EnemySpotter, type Watcher } from './game/spotting';
 import { BOT_NAMES, BOT, BOT_SKILL } from './data/bots';
 import { GRENADE } from './data/throwables';
+import { anchorDistance } from './game/anchor';
 import { worldFromMap, type MapData, type Vec3, type World } from './game/map';
 import {
-  NO_ITEM_INPUT, PLAYER_ID, canChooseWeapon, canShop, meFighter, canDefuse, createMatch, matchWorlds, plantableSite, stepMatch,
+  NO_ITEM_INPUT, PLAYER_ID, canChooseWeapon, canShop, meFighter, canDefuse, createMatch, fighters, matchWorlds, plantableSite, stepMatch,
   type KillEntry, type MatchEvent, type MatchState, type MatchWorlds, type RoundReason, spawnYawAt,
 } from './game/match';
 import { clampPitch, eyeHeight } from './game/player';
@@ -64,6 +65,7 @@ import { SlotBar } from './ui/slot-bar';
 import { Shop } from './ui/shop';
 import { ItemButtons } from './ui/item-buttons';
 import { DropsView } from './render/drops-view';
+import { AnchorsView, type ShownAnchor } from './render/anchors-view';
 import { HealsView } from './render/heals-view';
 import { agentFace } from './ui/agent-face';
 import { bindAvatar } from './ui/avatars';
@@ -145,7 +147,8 @@ const bombView = new BombView();
 const botsView = new BotsView();
 const dropsView = new DropsView();
 const healsView = new HealsView();
-view.scene.add(effects.group, dummiesView.group, bombView.group, botsView.group, dropsView.group, healsView.group);
+const anchorsView = new AnchorsView();
+view.scene.add(effects.group, dummiesView.group, bombView.group, botsView.group, dropsView.group, healsView.group, anchorsView.group);
 const controls = new TouchControls(input, hudRoot, () => fit);
 const slotBar = new SlotBar(hudRoot);
 const itemButtons = new ItemButtons(hudRoot);
@@ -423,6 +426,33 @@ let deadShown = 0;
 /** 내가 죽은 뒤 지난 시간(사망 연출 §H1-4) */
 let deathCam = 0;
 const deathFx = el('hud-death-fx');
+
+/** 요원 능력 버튼(§P): 지금 쓸 수 있으면 밝게, 아니면 흐리게 하고 아래에 남은 조건을 쓴다 */
+function updateSkillButtons(m: MatchState | null, p: PracticeState['player']): void {
+  const def = m ? AGENTS[meFighter(m).agent] : null;
+  const dash = def?.dash ?? null;
+  const anchor = def?.anchor ?? null;
+  controls.setButtonVisible('skill', p.alive && (dash !== null || anchor !== null));
+  controls.setButtonVisible('recall', p.alive && anchor !== null && p.anchor !== null);
+  let note = '';
+  if (dash) {
+    controls.setIcon('skill', ICON.dash);
+    if (!p.dashReady) note = `${p.dashKills}/${dash.kills}킬`;
+  } else if (anchor) {
+    controls.setIcon('skill', p.anchor ? ICON.teleport : ICON.anchor);
+    const far = anchorDistance(p);
+    if (p.anchorCool > 0) note = `${Math.ceil(p.anchorCool)}초`;
+    else if (p.anchor && far > anchor.range) note = `${Math.round(far)}m`;
+  }
+  const btn = controls.buttons.skill;
+  btn.classList.toggle('spent', note !== '');
+  if (btn.dataset.note !== note) btn.dataset.note = note;
+}
+
+/** 세워진 앵커들(§P P-8) */
+function anchorsOf(m: MatchState): ShownAnchor[] {
+  return fighters(m).flatMap((f) => (f.p.anchor && f.p.alive ? [{ pos: f.p.anchor.pos, team: f.team }] : []));
+}
 
 function snapBots(): void {
   const m = match();
@@ -900,7 +930,8 @@ function tick(dt: number): void {
     yaw: controls.yaw,
     pitch: controls.pitch,
     jump: controls.takePressed('jump'),
-    dash: controls.takePressed('dash'),
+    skill: controls.takePressed('skill'),
+    recall: controls.takePressed('recall'),
     crouch: controls.crouch,
     fire: controls.heldForTick('fire', 'fire2'),
     reload: controls.takePressed('reload'),
@@ -927,6 +958,11 @@ function tick(dt: number): void {
   for (const e of events) {
     if (e.type === 'step') continue; // 눈높이는 엔진(player.ts eyeStep)이 부드럽게 옮긴다
     if (e.type === 'roundStart' || e.type === 'respawn') resetView(false);
+    // 순간이동: 옛 자리에서 미끄러져 오지 않게
+    if (e.type === 'anchor' && e.act === 'teleport' && e.id === PLAYER_ID) {
+      const p = st.player;
+      prev = { x: p.x, y: p.y + eyeHeight(p), z: p.z };
+    }
     if (e.type === 'botRespawn') {
       const b = m?.bots.find((x) => x.id === e.id);
       if (b) prevBots.set(b.id, { x: b.p.x, y: b.p.y, z: b.p.z });
@@ -1020,6 +1056,30 @@ function handle(e: MatchEvent): void {
       }
       sound.dash(e.id === PLAYER_ID ? null : e.pos);
       break;
+    case 'anchor': {
+      const mine = e.id === PLAYER_ID;
+      const team = mine ? 'us' : (m?.bots.find((b) => b.id === e.id)?.team ?? 'them');
+      sound.anchor(e.act, mine ? null : e.pos);
+      if (e.act !== 'teleport') break;
+      // 떠난 자리에서도 들리고 보인다
+      if (!mine) sound.anchor(e.act, e.from);
+      anchorsView.pulse(e.from, team);
+      anchorsView.pulse(e.pos, team);
+      if (mine) {
+        sound.cancelFoley();
+        dashFx = DASH_FX.time;
+      }
+      break;
+    }
+    case 'anchorHit': {
+      const mine = e.id === PLAYER_ID;
+      const team = mine ? 'us' : (m?.bots.find((b) => b.id === e.id)?.team ?? 'them');
+      // 내 앵커가 부서지면 멀리서도 알 수 있게
+      sound.anchor(e.broken ? 'broken' : 'hit', e.broken && mine ? null : e.pos);
+      if (e.broken) anchorsView.pulse(e.pos, team);
+      if (e.by === PLAYER_ID) hud.hitMarker(false, false);
+      break;
+    }
     case 'swing':
       viewModel.melee();
       sound.swing();
@@ -1358,7 +1418,8 @@ function frame(now: number): void {
   const poses = new Map<number, BotPose>();
   if (m) {
     for (const b of m.bots) {
-      const pb = prevBots.get(b.id) ?? b.p;
+      let pb = prevBots.get(b.id) ?? b.p;
+      if (Math.hypot(b.p.x - pb.x, b.p.y - pb.y, b.p.z - pb.z) > 2) pb = b.p; // 순간이동
       poses.set(b.id, {
         x: pb.x + (b.p.x - pb.x) * a, y: pb.y + (b.p.y - pb.y) * a, z: pb.z + (b.p.z - pb.z) * a,
         speed: Math.hypot(b.p.vx, b.p.vz),
@@ -1487,13 +1548,7 @@ function frame(now: number): void {
   hud.update(elapsed);
   killBanner.update(elapsed);
   controls.setButtonVisible('scope', def.scopeZoom.length > 0 && !l.throwReady);
-  const dash = m ? AGENTS[meFighter(m).agent].dash : null;
-  controls.setButtonVisible('dash', dash !== null && p.alive);
-  if (dash) {
-    controls.buttons.dash.classList.toggle('spent', !p.dashReady);
-    // 다 썼으면 다시 쓰기까지 남은 킬
-    controls.buttons.dash.dataset.kills = p.dashReady ? '' : `${p.dashKills}/${dash.kills}킬`;
-  }
+  updateSkillButtons(m, p);
   // 투척물을 들면 발사 버튼이 그 투척물 그림으로 바뀐다(누르는 동안 조준, 떼면 던지기)
   const fireIcon = l.throwReady ? throwIcon(l.throwType) : ICON.bullet;
   controls.setIcon('fire', fireIcon);
@@ -1537,6 +1592,7 @@ function frame(now: number): void {
     );
     dropsView.update(m.drops, elapsed);
     healsView.update(m.heals, elapsed);
+    anchorsView.update(anchorsOf(m), elapsed);
   } else {
     controls.setButtonVisible('bomb', false);
     hud.setWeaponMenu(true, '연습용 무기 선택');
@@ -1544,6 +1600,7 @@ function frame(now: number): void {
     itemButtons.update(false, false, null);
     dropsView.update([], elapsed);
     healsView.update([], elapsed);
+    anchorsView.update([], elapsed);
   }
 
   const bombShown = m && (m.bomb.status === 'dropped' || m.bomb.status === 'planted') ? m.bomb.pos : null;
@@ -1561,7 +1618,7 @@ function frame(now: number): void {
   mapWait -= elapsed;
   if (mapWait <= 0.004) {
     mapWait = Math.max(0, mapWait) + 1 / 30;
-    mapOverlay.update({ player: { x: p.x, z: p.z, yaw: controls.yaw, alive: p.alive }, allies, enemies, bomb: bombShown });
+    mapOverlay.update({ player: { x: p.x, z: p.z, yaw: controls.yaw, alive: p.alive }, allies, enemies, bomb: bombShown, anchors: m ? anchorsOf(m).filter((x) => x.team === 'us').map((x) => x.pos) : [] });
   }
 
   healFx.update(elapsed);

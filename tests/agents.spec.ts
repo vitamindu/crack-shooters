@@ -6,7 +6,7 @@ test('GANGDU: 대쉬 버튼으로 미끄러지고, 킬로그·점수판에 요�
   await page.goto('/');
   await enter(page);
   await play(page, 'tdm', { agent: 'gangdu', difficulty: 'easy' });
-  const btn = page.locator('.btn-dash');
+  const btn = page.locator('.btn-skill');
   await expect(btn).toBeVisible();
   await expect(btn).not.toHaveClass(/spent/);
   const at = () => page.evaluate(() => ({ x: window.__cs!.player().x, z: window.__cs!.player().z }));
@@ -14,7 +14,7 @@ test('GANGDU: 대쉬 버튼으로 미끄러지고, 킬로그·점수판에 요�
   const box = (await btn.boundingBox())!;
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   await expect(btn).toHaveClass(/spent/);
-  await expect(btn).toHaveAttribute('data-kills', '0/2킬');
+  await expect(btn).toHaveAttribute('data-note', '0/2킬');
   await expect.poll(async () => {
     const b = await at();
     return Math.hypot(b.x - a.x, b.z - a.z);
@@ -35,4 +35,45 @@ test('GANGDU: 대쉬 버튼으로 미끄러지고, 킬로그·점수판에 요�
   await expect(page.locator('.score-panel .st-team.us .st-row.me .st-av')).toHaveAttribute('data-agent', 'gangdu');
   await expect(page.locator('.score-panel .st-team.them .st-av.flip')).toHaveCount(5);
   await page.screenshot({ path: 'test-results/agent-scores.png' });
+});
+
+test('LEE: 앵커를 설치하고 멀어졌다가 버튼으로 돌아온다. 회수 버튼은 앵커가 있을 때만 (§P P-8)', async ({ page }) => {
+  await page.goto('/');
+  await enter(page);
+  await play(page, 'tdm', { agent: 'lee', difficulty: 'easy' });
+  const btn = page.locator('.btn-skill');
+  const recall = page.locator('.btn-recall');
+  await expect(btn).toBeVisible();
+  await expect(recall).toBeHidden();
+  const press = async (b: typeof btn) => {
+    const box = (await b.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  const me = () => page.evaluate(() => {
+    const p = window.__cs!.match()!.player;
+    return { x: p.x, z: p.z, anchor: p.anchor?.pos ?? null, cool: p.anchorCool, alive: p.alive };
+  });
+  await press(btn);
+  await expect(recall).toBeVisible();
+  await expect.poll(async () => (await me()).cool).toBe(0);
+  // 앞으로 6m 옮겨 놓고 앵커 쪽을 돌아본다(걸어가는 대신)
+  await page.evaluate(() => {
+    const m = window.__cs!.match()!;
+    const p = m.player;
+    p.invulnerable = 999;
+    p.x -= Math.sin(p.yaw) * 6;
+    p.z -= Math.cos(p.yaw) * 6;
+    window.__cs!.controls.setView(p.yaw + Math.PI, -0.12);
+  });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'test-results/anchor.png' });
+  await press(btn);
+  await expect.poll(async () => {
+    const p = await me();
+    return Math.hypot(p.x - p.anchor![0], p.z - p.anchor![2]);
+  }).toBeLessThan(0.5);
+  await expect(btn).toHaveAttribute('data-note', /초$/);
+  await page.screenshot({ path: 'test-results/anchor-used.png' });
+  await press(recall);
+  await expect(recall).toBeHidden();
 });

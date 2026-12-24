@@ -9,6 +9,8 @@ export const LAG_COMP = {
   max: 0.25,
   /** 기록을 남기는 시간(초, J4-4) */
   keep: 0.3,
+  /** 한 틱에 이만큼(m) 넘게 움직였으면 순간이동 */
+  jump: 2,
 } as const;
 
 export interface LagFrame {
@@ -43,6 +45,8 @@ export function bodyAt(hist: readonly LagFrame[], id: number, t: number): Body |
   const nb = hist[i + 1];
   const b = nb?.bodies.get(id);
   if (!nb || !b || hist[i]!.t >= t) return { ...a };
+  // 순간이동한 틱: 사이를 훑지 않고 옮기기 전 자리
+  if (Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) > LAG_COMP.jump) return { ...a };
   const k = (t - hist[i]!.t) / (nb.t - hist[i]!.t);
   return { ...a, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k };
 }

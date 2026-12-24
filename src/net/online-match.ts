@@ -14,6 +14,7 @@ import {
   canChooseWeapon, canDefuse, createMatch, dashInput, meFighter, plantableSite,
   type MatchEvent, type MatchState, type MatchWorlds,
 } from '../game/match';
+import { useAnchor } from '../game/anchor';
 import type { MapData } from '../game/map';
 import { createPlayer, eyeHeight, stepPlayer, type DeathCause } from '../game/player';
 import { resolveFire, type GameEvent } from '../game/practice';
@@ -29,6 +30,8 @@ import type { FighterStats } from '../game/stats';
 /** 다른 사람을 몇 초 늦게 그리나(스냅샷 30Hz 기준 3장) */
 /** 다른 사람을 이만큼 늦게 그린다(초). 와이파이에서 스냅샷이 몰려 와도 끊기지 않게 30Hz 스냅샷 4~5개 여유(v0.10.2: 0.1 → 0.15) */
 export const INTERP_DELAY = 0.15;
+/** 스냅샷 사이에 이만큼(m) 넘게 움직였으면 순간이동으로 본다(대쉬는 33ms에 0.7m) */
+const INTERP_JUMP = 4;
 /** 내 위치 보정을 화면에서 녹이는 시간(초). 이보다 멀리(m) 어긋나면 바로 옮긴다(부활·순간이동) */
 export const CORRECTION = { smooth: 0.12, snap: 2 } as const;
 const BUFFER = 20;
@@ -176,6 +179,8 @@ export class NetMatch {
     const d = dashInput(p, st.loadout, AGENTS[meFighter(st).agent].dash, i, st.phase !== 'buy');
     i = d.inp;
     if (d.started && emit) out.push({ type: 'dash', id: 0, pos: [p.x, p.y, p.z] });
+    const an = useAnchor(this.worlds.world, p, st.loadout, AGENTS[meFighter(st).agent].anchor, i);
+    if (an && emit) out.push({ type: 'anchor', id: 0, ...an });
     if (i.bombHeld && (plantableSite(this.map, st) || canDefuse(st))) {
       st.loadout.throwArmed = false;
       i = {
@@ -267,6 +272,9 @@ export class NetMatch {
     for (const f of s.fighters) {
       const id = this.id(f.id)!;
       fighters.set(id, { ...f, id });
+      const b = st.bots.find((o) => o.id === id);
+      // 내구도는 서버만 안다
+      if (b) b.p.anchor = f.anchor ? { pos: f.anchor, hp: 1 } : null;
     }
     this.visibleIds = new Set(fighters.keys());
     // 안 보이는 상대는 멈춘 것으로(예전 위치에서 발소리가 나지 않게)
@@ -328,7 +336,10 @@ export class NetMatch {
       case 'sell':
       case 'heal':
       case 'dash':
+      case 'anchor':
         return [{ ...e, id: this.id(e.id)! }];
+      case 'anchorHit':
+        return [{ ...e, id: this.id(e.id)!, by: this.id(e.by)! }];
       case 'botShot':
         return [{ ...e, id: this.id(e.id)! }];
       case 'botRespawn': {
@@ -368,7 +379,9 @@ export class NetMatch {
       const from = a ?? c;
       if (!from) continue;
       const to = c ?? from;
-      const t = a && c && ct > at ? (rt - at) / (ct - at) : 1;
+      // 순간이동은 사이를 미끄러지지 않고 그 시각에 바로 옮긴다
+      const far = a && c && Math.hypot(c.x - a.x, c.y - a.y, c.z - a.z) > INTERP_JUMP;
+      const t = far ? 0 : a && c && ct > at ? (rt - at) / (ct - at) : 1;
       const p = b.p;
       p.x = from.x + (to.x - from.x) * t;
       p.y = from.y + (to.y - from.y) * t;

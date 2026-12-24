@@ -32,8 +32,9 @@ export const BUTTONS = {
   scope: { x: 985, y: 585, r: 38, label: '조준' },
   /** 칼 꺼내기, 한 번 더 누르면 들고 있던 총으로(오른쪽 조작 버튼들 아래에 작게) */
   knife: { x: 1146, y: 758, r: 31, label: '칼', icon: 'knife' },
-  /** 대쉬(§P): 대쉬가 있는 요원만 보인다 */
-  dash: { x: 1232, y: 512, r: 40, label: '대쉬', icon: 'dash' },
+  /** 요원 능력(§P): 대쉬, 앵커 설치·이동. 누르는 능력이 있는 요원만 보인다. 재장전 왼쪽 위(사용자). recall은 앵커 회수(그 왼쪽에 작게) */
+  skill: { x: 1148, y: 322, r: 40, label: '능력', icon: 'dash' },
+  recall: { x: 1080, y: 330, r: 24, label: '회수', icon: 'recall' },
   /** 폭탄 설치·해체(누르고 있기). 할 수 있을 때만 보인다 */
   bomb: { x: 915, y: 695, r: 46, label: '설치' },
 } as const;

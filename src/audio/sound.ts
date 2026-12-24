@@ -364,6 +364,27 @@ export class SoundEngine {
     this.impact('swing', pos, pos ? 0.9 : 0.5);
   }
 
+  /** 앵커: 설치·회수(짧은 전자음), 이동(휙 올라가는 소리), 맞음·부서짐 */
+  anchor(kind: 'place' | 'recall' | 'teleport' | 'hit' | 'broken', pos: Pos | null): void {
+    if (!this.ready) return;
+    const o = this.out(pos, 0.6, 4);
+    if (!o) return;
+    const t = this.ctx!.currentTime;
+    if (kind === 'place' || kind === 'recall') {
+      const up = kind === 'place';
+      this.tone(o, t, 0.12, 0.2, up ? 420 : 700, up ? 560 : 520, 'triangle');
+      this.tone(o, t + 0.1, 0.2, 0.2, up ? 700 : 420, up ? 720 : 400, 'triangle');
+    } else if (kind === 'teleport') {
+      this.tone(o, t, 0.28, 0.32, 240, 1500, 'sawtooth');
+      this.tone(o, t + 0.05, 0.4, 0.22, 1300, 500, 'sine');
+      this.noiseBurst(o, t, 0.35, 0.3, 'bandpass', 1800, 0.8);
+    } else {
+      const big = kind === 'broken';
+      this.tone(o, t, big ? 0.35 : 0.08, big ? 0.35 : 0.2, big ? 900 : 1400, big ? 120 : 1000, 'square');
+      if (big) this.noiseBurst(o, t, 0.4, 0.5, 'highpass', 2200);
+    }
+  }
+
   click(freq = 1800, gain = 0.25): void {
     if (!this.ready) return;
     const t = this.ctx!.currentTime;

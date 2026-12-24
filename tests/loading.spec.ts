@@ -17,6 +17,9 @@ test('경기 전 로딩 화면: 준비하는 동안 봇 경기는 멈춰 있고,
   await agents.locator('.ag-card[data-agent="soldier"]').tap();
   await expect(agents.locator('.ag-name')).toHaveText('대원');
   await page.screenshot({ path: 'test-results/agents-soldier.png' });
+  await agents.locator('.ag-card[data-agent="lee"]').tap();
+  await expect(agents.locator('.ag-name')).toHaveText('LEE');
+  await page.screenshot({ path: 'test-results/agents-lee.png' });
   // 뒤로 가면 메뉴, 다시 들어와 고른다
   await agents.locator('.ag-back').tap();
   await expect(agents).toBeHidden();

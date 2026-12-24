@@ -2,7 +2,7 @@
  * GANGDU의 머리: 가운데 가르마로 갈라 이마 양옆으로 내린 머리, 곧은 눈매, 도톰한 입술, 갸름한 턱(§P). 도구는 face-kit.ts.
  */
 import type * as THREE from 'three';
-import { Faces, HeadShape, ears, goggles, mole, neck, shadeOf, skull, v3, type P2, type V } from './face-kit';
+import { Faces, HeadShape, curtainHair, ears, edgeOf, goggles, mole, neck, nose, shadeOf, skull, v3, type P2, type V } from './face-kit';
 
 /** 얼굴 단위 → m(머리숱이 있어 조금 작게) */
 const SCALE = 0.09;
@@ -21,36 +21,6 @@ const collar = new HeadShape([[-1, 0.95, 1.02, 0.8], [0.2, 0.72, 0.92, 0.62]]);
 const face = (x: number, y: number, g = 0): V => shape.face(x, y, g);
 const shade = shadeOf(0xdca982);
 const HAIR = [0x19191d, 0x2d2d35, 0x212127] as const;
-
-function nose(f: Faces): void {
-  const bridge = face(0, 1.84);
-  const low = face(0, 1.5, 0.09);
-  const tip = v3(0, 1.21, 1.19);
-  const under = face(0, 1.035, 0.02);
-  for (const s of [-1, 1]) {
-    const side = face(s * 0.12, 1.66);
-    const wingTop = face(s * 0.19, 1.34, 0.01);
-    const ballTop = v3(s * 0.08, 1.31, 1.13);
-    const ball = v3(s * 0.12, 1.17, 1.15);
-    const wing = v3(s * 0.225, 1.16, 1.03);
-    const wingOut = face(s * 0.275, 1.12);
-    const base = face(s * 0.21, 1.04, 0.01);
-    f.tri(shade(0.025), bridge, side, low);
-    f.tri(shade(-0.015), side, wingTop, low);
-    f.tri(shade(0.01), low, wingTop, ballTop);
-    f.tri(shade(0.045), low, ballTop, tip);
-    f.tri(shade(0.03), ballTop, ball, tip);
-    f.tri(shade(0), ballTop, wingTop, wing);
-    f.tri(shade(0.005), ballTop, wing, ball);
-    f.tri(shade(-0.03), wingTop, wingOut, wing);
-    f.tri(shade(-0.07), wing, wingOut, base);
-    f.tri(shade(-0.07), ball, wing, base);
-    f.tri(shade(-0.07), ball, base, under);
-    f.tri(shade(-0.05), tip, ball, under);
-    const nz = (x: number, y: number): V => v3(s * x, y, 1.02 + (y - 1.05) * 0.95 + 0.045);
-    f.fan(0x5d3324, [nz(0.065, 1.075), nz(0.105, 1.105), nz(0.16, 1.11), nz(0.185, 1.085), nz(0.14, 1.065)]);
-  }
-}
 
 /** 곧고 또렷한 눈: 눈동자가 가운데 있고 양옆에 흰자가 보인다. 얕은 쌍꺼풀 선 */
 function eyes(f: Faces): void {
@@ -94,71 +64,21 @@ function mouth(f: Faces): void {
 const EDGE: readonly (readonly [number, number])[] = [
   [0, 2.86], [0.21, 2.72], [0.42, 2.5], [0.63, 2.24], [0.84, 1.94], [1.1, 1.72], [1.27, 1.36], [1.4, 1.62], [1.62, 1.76], [1.9, 1.5], [2.3, 1.0], [3.15, 0.82],
 ];
-function edge(a: number): number {
-  const t = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
-  let i = 0;
-  while (i < EDGE.length - 2 && t > EDGE[i + 1]![0]) i++;
-  const [a0, y0] = EDGE[i]!;
-  const [a1, y1] = EDGE[i + 1]!;
-  return y0 + ((y1 - y0) * (t - a0)) / (a1 - a0);
-}
 
-function hair(f: Faces): void {
-  const n = 30;
-  const rows = 6;
-  const ang = (j: number): number => ((j % n) * Math.PI * 2) / n;
-  const pt = (j: number, k: number): V => {
-    const a = ang(j);
-    const front = Math.max(0, Math.cos(a));
-    // 가르마: 앞 가운데 골이 정수리까지 이어진다
-    const part = j % n === 0 ? 1 : 0;
-    if (k === rows) return v3(0, 3.36, -0.12);
-    const y0 = edge(a) + (j % 2 ? 0.03 : -0.03) * (part ? 0 : 1);
-    const t = k / rows;
-    const p = volume.at(y0 + (3.46 - y0) * t ** 0.9, a, k === 0 ? -0.09 : ((j * 7 + k * 3) % 4) * 0.012);
-    if (part) {
-      p.y -= 0.17 * t;
-      p.z -= 0.03 + 0.1 * t;
-    } else p.y += 0.13 * t * front;
-    return p;
-  };
-  for (let j = 0; j < n; j++) {
-    for (let k = 0; k < rows; k++) {
-      const c = HAIR[(j * 2 + (k >> 2)) % 3]!;
-      f.tri(c, pt(j, k), pt(j + 1, k), pt(j + 1, k + 1));
-      if (k < rows - 1) f.tri(c, pt(j, k), pt(j + 1, k + 1), pt(j, k + 1));
-    }
-    // 아래 끝과 살 사이를 막는다
-    const inner = (q: number): V => {
-      const p = pt(q, 0);
-      return shape.at(Math.min(p.y + 0.1, 2.95), ang(q), -0.02);
-    };
-    f.strip(HAIR[0], [pt(j, 0), pt(j + 1, 0)], [inner(j), inner(j + 1)]);
-  }
-  // 이마로 흘러내린 가닥: [뿌리 x, y, 끝 x, y, 굵기]
-  const locks = [
-    [0.1, 2.74, 0.2, 2.1, 0.05], [0.24, 2.62, 0.42, 2.0, 0.07], [0.44, 2.4, 0.66, 1.86, 0.09], [0.64, 2.16, 0.84, 1.72, 0.09],
-    [-0.3, 2.56, -0.5, 2.06, 0.07], [-0.5, 2.32, -0.72, 1.86, 0.09], [-0.68, 2.12, -0.86, 1.7, 0.09],
-  ] as const;
-  locks.forEach(([x0, y0, x1, y1, w], i) => {
-    const root = face(x0, y0 + 0.28, 0.02);
-    const mid = face(x0 + (x1 - x0) * 0.6, y0 + (y1 - y0) * 0.5, 0.11);
-    const tip = face(x1, y1, 0.06);
-    const l = (p: V, d: number, z = 0): V => v3(p.x + d, p.y, p.z + z);
-    const c = HAIR[i % 3]!;
-    f.strip(c, [l(root, -w), l(mid, -w * 0.8), tip], [l(root, 0, 0.04), l(mid, 0, 0.04), tip]);
-    f.strip(c, [l(root, 0, 0.04), l(mid, 0, 0.04), tip], [l(root, w), l(mid, w * 0.8), tip]);
-  });
-}
+/** 이마로 흘러내린 가닥: [뿌리 x, y, 끝 x, y, 굵기] */
+const LOCKS = [
+  [0.1, 2.74, 0.2, 2.1, 0.05], [0.24, 2.62, 0.42, 2.0, 0.07], [0.44, 2.4, 0.66, 1.86, 0.09], [0.64, 2.16, 0.84, 1.72, 0.09],
+  [-0.3, 2.56, -0.5, 2.06, 0.07], [-0.5, 2.32, -0.72, 1.86, 0.09], [-0.68, 2.12, -0.86, 1.7, 0.09],
+] as const;
 
 /** GANGDU 머리 조각(머리 중심 기준 m, 앞 -z) */
 export function headGangdu(part: (color: number) => THREE.Material): THREE.Mesh[] {
   const f = new Faces();
   skull(f, shape, shade, 3.1, 0xe09a86);
-  nose(f);
+  nose(f, shape, shade);
   eyes(f);
   mouth(f);
-  hair(f);
+  curtainHair(f, { shape, volume, edge: edgeOf(EDGE), part: 0, colors: HAIR, locks: LOCKS });
   // 고글은 목에 건다(가르마가 보이게)
   goggles(f, collar, -2.78, 0);
   ears(f, 0xd08a72, 1.03, 1.42, 1.75);

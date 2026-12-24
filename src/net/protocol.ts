@@ -16,7 +16,7 @@ import type { MatchInput } from '../game/match';
 import type { FighterStats } from '../game/stats';
 import { SHOP_ITEMS, type ShopItem } from '../data/economy';
 
-export const PROTOCOL_VERSION = 16;
+export const PROTOCOL_VERSION = 17;
 
 /**
  * 프로필 사진(§J-7): 가운데를 정사각형으로 잘라 size px JPEG data URL로 보낸다.
@@ -150,7 +150,7 @@ export interface NetInput extends MatchInput {
 /**
  * 한 틱 입력을 짧은 배열로: [seq, moveX, moveY, yaw, pitch, 단추 비트, 칸, 투척물, 무기, 상점]
  * 비트: 1 점프, 2 앉기, 4 발사, 8 장전, 16 조준, 32 투척 누름, 64 설치·해체, 128 다음 무기,
- *       256 총 버리기, 512 폭탄 버리기, 1024 줍기, 2048 대쉬
+ *       256 총 버리기, 512 폭탄 버리기, 1024 줍기, 2048 능력, 4096 앵커 회수
  * 상점: 0 없음, n>0 SHOP_ITEMS[n-1] 사기, n<0 SHOP_ITEMS[-n-1] 되팔기
  * 본 시각: 그 입력 때 화면에 그린 서버 시각(초, 랙 보상 §J-4). 모르면 -1
  */
@@ -161,7 +161,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 export function encodeInput(seq: number, i: NetInput): WireInput {
   const bits = (i.jump ? 1 : 0) | (i.crouch ? 2 : 0) | (i.fire ? 4 : 0) | (i.reload ? 8 : 0) | (i.scope ? 16 : 0)
     | (i.throwHeld ? 32 : 0) | (i.bombHeld ? 64 : 0) | (i.switchWeapon ? 128 : 0)
-    | (i.drop ? 256 : 0) | (i.dropBomb ? 512 : 0) | (i.pickup ? 1024 : 0) | (i.dash ? 2048 : 0);
+    | (i.drop ? 256 : 0) | (i.dropBomb ? 512 : 0) | (i.pickup ? 1024 : 0) | (i.skill ? 2048 : 0) | (i.recall ? 4096 : 0);
   const shop = i.buy ? SHOP_ITEMS.indexOf(i.buy) + 1 : i.sell ? -(SHOP_ITEMS.indexOf(i.sell) + 1) : 0;
   return [
     seq, r3(i.moveX), r3(i.moveY), r3(i.yaw), r3(i.pitch), bits,
@@ -205,7 +205,7 @@ export function decodeInput(w: unknown): { seq: number; input: NetInput } | null
       selectSlot: SLOT_CODE[Math.trunc(slot!)] ?? null,
       selectThrow: (THROWABLE_ORDER[Math.trunc(thr!)] as ThrowableId | undefined) ?? null,
       pick: WEAPON_CODE[Math.trunc(pick!)] ?? null,
-      drop: (b & 256) !== 0, dropBomb: (b & 512) !== 0, pickup: (b & 1024) !== 0, dash: (b & 2048) !== 0,
+      drop: (b & 256) !== 0, dropBomb: (b & 512) !== 0, pickup: (b & 1024) !== 0, skill: (b & 2048) !== 0, recall: (b & 4096) !== 0,
       buy: shop > 0 ? item : null,
       sell: shop < 0 ? item : null,
       viewTime: view! >= 0 ? view : undefined,
@@ -269,6 +269,8 @@ export interface SnapFighter {
   weapon: WeaponId;
   /** 걷기·달리기 동작용 */
   gait: PlayerState['gait'];
+  /** 세워 둔 앵커 자리(§P P-8) */
+  anchor?: Vec3;
 }
 
 export interface SnapGame {

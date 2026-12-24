@@ -1,5 +1,6 @@
 /** 플레이어 이동 시뮬레이션(고정 틱). 서버와 클라이언트가 같은 코드를 쓴다. */
 import type { Dash, Regen } from '../data/agents';
+import type { Anchor } from './anchor';
 import { CAMERA_FX } from '../data/effects';
 import { MOVEMENT, PLAYER_SHAPE, PLAYER_STATS, fallDamage, jumpSpeed } from '../data/movement';
 import { isFree, moveVertical, slideHorizontal, touchingLadder } from './collision';
@@ -18,8 +19,9 @@ export interface PlayerInput {
   jump: boolean;
   /** 앉고 싶은 상태(토글 결과) */
   crouch: boolean;
-  /** 이번 틱에 대쉬 버튼이 눌렸는가(§P, 대쉬가 있는 요원만) */
-  dash?: boolean;
+  /** 이번 틱에 능력 버튼이 눌렸는가(§P: 대쉬, 앵커 설치·이동) / 앵커 회수 버튼 */
+  skill?: boolean;
+  recall?: boolean;
 }
 
 export interface PlayerState {
@@ -60,6 +62,9 @@ export interface PlayerState {
   dashZ: number;
   dashReady: boolean;
   dashKills: number;
+  /** 앵커(§P P-8): 세워 둔 앵커와, 설치·이동을 다시 할 수 있을 때까지 남은 시간(초) */
+  anchor: Anchor | null;
+  anchorCool: number;
 }
 
 export type Gait = 'idle' | 'walk' | 'run' | 'crouch';
@@ -88,6 +93,7 @@ export function createPlayer(spawn: Spawn): PlayerState {
     health: PLAYER_STATS.maxHealth, alive: true, gait: 'idle', invulnerable: 0, armor: 0,
     eyeCrouch: 0, eyeStep: 0, unhurt: 0,
     dashLeft: 0, dashX: 0, dashZ: 0, dashReady: true, dashKills: 0,
+    anchor: null, anchorCool: 0,
   };
 }
 
@@ -202,6 +208,7 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
   const r = PLAYER_SHAPE.radius;
   s.yaw = input.yaw;
   s.pitch = clampPitch(input.pitch);
+  if (s.anchorCool > 0) s.anchorCool = Math.max(0, s.anchorCool - dt);
   if (s.ladderLock > 0) s.ladderLock = Math.max(0, s.ladderLock - dt);
   if (s.invulnerable > 0) s.invulnerable = Math.max(0, s.invulnerable - dt);
 

@@ -2161,8 +2161,9 @@ html, body {
 .agent-face.flip { transform: scaleX(-1); background-color: rgb(92 36 44 / 90%); }
 .agent-face.st-av { width: 30px; height: 30px; }
 
-/* 대쉬 버튼(§P P-7): 다 쓰면 흐리게, 아래에 남은 킬 */
-.touch-btn.btn-dash { background: rgb(255 190 60 / 32%); border-color: rgb(255 214 120 / 85%); color: #ffe7a8; }
-.touch-btn.btn-dash.spent { background: rgb(20 26 36 / 40%); border-color: rgb(255 255 255 / 30%); color: rgb(255 255 255 / 45%); }
-.touch-btn.btn-dash.spent svg { width: 44%; height: 44%; transform: translateY(-7px); }
-.touch-btn.btn-dash.spent::after { content: attr(data-kills); position: absolute; left: 0; right: 0; bottom: 9px; text-align: center; font-size: 14px; font-weight: 700; color: #fff; }
+/* 능력 버튼(§P): 못 쓰면 흐리게, 아래에 남은 조건(킬·초·거리) */
+.touch-btn.btn-skill { background: rgb(255 190 60 / 32%); border-color: rgb(255 214 120 / 85%); color: #ffe7a8; }
+.touch-btn.btn-skill.spent { background: rgb(20 26 36 / 40%); border-color: rgb(255 255 255 / 30%); color: rgb(255 255 255 / 45%); }
+.touch-btn.btn-skill.spent svg { width: 44%; height: 44%; transform: translateY(-7px); }
+.touch-btn.btn-skill.spent::after { content: attr(data-note); position: absolute; left: 0; right: 0; bottom: 9px; text-align: center; font-size: 14px; font-weight: 700; color: #fff; }
+.touch-btn.btn-recall { background: rgb(20 26 36 / 45%); border-color: rgb(255 214 120 / 60%); color: #ffe7a8; }

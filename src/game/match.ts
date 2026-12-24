@@ -3,6 +3,9 @@
  * 사람 1명(id 0, 우리 팀) + 봇(우리 팀 빈자리와 상대 팀 전원). 사람과 봇은 같은 이동·무기·판정 코드를 쓴다.
  * 결정적(시드 난수).
  */
+import {
+  ANCHOR_SHAPE, anchorMeleeDamage, anchorShotDamage, hurtAnchor, useAnchor, type Anchor, type AnchorAct,
+} from './anchor';
 import { BOT, BOT_NAMES, BOT_WEAPONS, type BotDifficulty } from '../data/bots';
 import { DROPS, ECONOMY, type ShopItem } from '../data/economy';
 import { AGENTS, type AgentId, type Dash } from '../data/agents';
@@ -163,6 +166,10 @@ export type MatchEvent =
   | { type: 'heal'; id: number; pack: number }
   /** id가 대쉬했다(§P) */
   | { type: 'dash'; id: number; pos: Vec3 }
+  /** id가 앵커를 설치·회수했거나 앵커로 이동했다(§P P-8). from은 그때 서 있던 자리 */
+  | { type: 'anchor'; id: number; act: AnchorAct; pos: Vec3; from: Vec3 }
+  /** by가 id의 앵커를 맞혔다 */
+  | { type: 'anchorHit'; id: number; by: number; pos: Vec3; broken: boolean }
   /** 봇이 쐈다(화면: 총구 화염·예광·소리) */
   | { type: 'botShot'; id: number; weapon: WeaponId; origin: Vec3; pellets: Pellet[]; tracer: boolean }
   | { type: 'botRespawn'; id: number }
@@ -717,7 +724,7 @@ function frozenInput(input: MatchInput): MatchInput {
  * 서버와 화면 예측이 같이 쓴다. allowed: 폭파 구매 단계에는 못 쓴다
  */
 export function dashInput<T extends MatchInput>(p: PlayerState, l: Loadout, dash: Dash | null, inp: T, allowed: boolean): { inp: T; started: boolean } {
-  const started = dash !== null && allowed && inp.dash === true && startDash(p, inp, dash);
+  const started = dash !== null && allowed && inp.skill === true && startDash(p, inp, dash);
   if (started) {
     l.scopeLevel = 0;
     const w = l[l.current];
@@ -792,6 +799,8 @@ export function stepMatch(
     const d = dashInput(f.p, f.loadout, AGENTS[f.agent].dash, inp, st.phase !== 'buy');
     inp = d.inp;
     if (d.started) out.push({ type: 'dash', id: f.id, pos: [f.p.x, f.p.y, f.p.z] });
+    const an = useAnchor(worlds.world, f.p, f.loadout, AGENTS[f.agent].anchor, inp);
+    if (an) out.push({ type: 'anchor', id: f.id, ...an });
     const site = siteFor(map, st, f);
     const planting = site !== null && inp.bombHeld;
     const defusing = !planting && inp.bombHeld && defuser === null && defusableBy(st, f)
@@ -830,6 +839,17 @@ export function stepMatch(
   // 랙 보상 기록(온라인 서버): 이 틱 이동이 끝난 몸 = 이 시각 스냅샷에 보이는 몸
   if (remote) recordFrame((st.lagHistory ??= []), st.time, all);
 
+  /** 상대 앵커에 피해(주인과 아군은 부수지 못한다) */
+  const hitAnchors = (by: Fighter, damageTo: (a: Anchor) => number): void => {
+    for (const o of all) {
+      const def = AGENTS[o.agent].anchor;
+      const anchor = o.p.anchor;
+      if (!def || !anchor || o.team === by.team) continue;
+      const damage = damageTo(anchor);
+      if (damage > 0) out.push({ type: 'anchorHit', id: o.id, by: by.id, pos: anchor.pos, broken: hurtAnchor(o.p, def, damage) });
+    }
+  };
+
   // ── 3. 사격·칼·투척 판정(같은 팀은 맞지 않는다)
   for (const { f, actions } of acted) {
     const [ex, ey, ez] = eye(f.p);
@@ -849,6 +869,7 @@ export function stepMatch(
       if (!f.p.alive) break;
       if (a.type === 'fire') {
         const { pellets, hits } = resolveFire(worlds.world, st.rng, bodies, ex, ey, ez, a);
+        hitAnchors(f, (an) => anchorShotDamage(an, a.weapon, [ex, ey, ez], pellets));
         const tracer = a.shotNumber % SHOOTING.tracerEvery === 0;
         if (human) out.push({ type: 'shot', weapon: a.weapon, origin: [ex, ey, ez], pellets, tracer });
         else {
@@ -870,6 +891,7 @@ export function stepMatch(
         const def = WEAPONS[a.weapon];
         const m = meleeTrace(worlds.world, bodies, ex, ey, ez, a.yaw, a.pitch, def.range);
         if (human) out.push({ type: 'swing', weapon: a.weapon, hit: m !== null });
+        if (!m) hitAnchors(f, (an) => anchorMeleeDamage(worlds.world, an, a.weapon, [ex, ey, ez], dirFromAngles(a.yaw, a.pitch)));
         if (m) {
           const victim = foes[bodies.indexOf(m.body)]!;
           const damage = damageAt(def, m.t, m.zone);
@@ -894,6 +916,7 @@ export function stepMatch(
   stepThrown(worlds.world, st, dt, thrownEvents, {
     grenade: (pr) => {
       const owner = byId.get(pr.owner) ?? null;
+      if (owner) hitAnchors(owner, (an) => grenadeDamage(worlds.world.boxes, pr.x, pr.y, pr.z, an.pos[0], an.pos[1] + ANCHOR_SHAPE.height / 2, an.pos[2]));
       for (const f of all) {
         if (!f.p.alive) continue;
         if (owner && f !== owner && f.team === owner.team) continue;
@@ -943,6 +966,8 @@ export function stepMatch(
     b.seenAlive = b.p.alive;
   }
   for (const f of deaths) {
+    // 죽으면 앵커도 사라진다
+    f.p.anchor = null;
     const k: NonNullable<Fighter['killedBy']> = f.killedBy ?? { by: null, weapon: 'fall', head: false };
     f.killedBy = k;
     if (f.id === PLAYER_ID) st.playerKilledBy = k;

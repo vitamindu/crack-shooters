@@ -26,6 +26,8 @@ export interface MapMarkers {
   /** 보이는 적과 마지막으로 본 자리 */
   enemies: readonly Spot[];
   bomb: Vec3 | null;
+  /** 우리 팀 앵커(§P P-8) */
+  anchors: readonly Vec3[];
 }
 
 interface Viewport {
@@ -146,6 +148,21 @@ function drawMapMarks(canvas: HTMLCanvasElement, vp: Viewport, m: MapMarkers, mi
   if (!mini) {
     g.font = '700 14px "Noto Sans KR", sans-serif';
     g.textAlign = 'center';
+  }
+  for (const [x, , z] of m.anchors) {
+    const r = mini ? 9 : 7;
+    const [ax, az] = [px(vp, x), pz(vp, z)];
+    g.fillStyle = '#35e0ff';
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(ax, az - r);
+    g.lineTo(ax + r * 0.8, az);
+    g.lineTo(ax, az + r);
+    g.lineTo(ax - r * 0.8, az);
+    g.closePath();
+    g.fill();
+    g.stroke();
   }
   for (const a of m.allies) {
     const ax = px(vp, a.x);

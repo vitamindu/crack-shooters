@@ -1,5 +1,5 @@
 /** 캐릭터(§P). 체력·속도·히트박스는 모두 같고, 작은 능력 하나와 겉모습만 다르다 */
-export type AgentId = 'soldier' | 'h' | 'gangdu';
+export type AgentId = 'soldier' | 'h' | 'gangdu' | 'lee';
 
 /** 체력 자동 재생: 마지막 피해 뒤 delay초가 지나면 interval초마다 1씩. 방어구는 회복하지 않는다 */
 export interface Regen {
@@ -14,6 +14,20 @@ export interface Dash {
   kills: number;
 }
 
+/**
+ * 앵커: 발밑에 하나를 세워 두고, range(m) 안에서 버튼을 누르면 그 자리로 순간이동한다. 앵커는 남는다.
+ * 상대만 부술 수 있다(내구도 hp). arm·cooldown·broken은 설치한 뒤, 이동한 뒤, 부서진 뒤 다시 쓰기까지(초).
+ */
+export interface AnchorSkill {
+  range: number;
+  hp: number;
+  arm: number;
+  cooldown: number;
+  broken: number;
+  /** 이동한 직후 총을 못 쏘는 시간(초) */
+  settle: number;
+}
+
 export interface AgentDef {
   id: AgentId;
   name: string;
@@ -21,26 +35,36 @@ export interface AgentDef {
   skill: string;
   regen: Regen | null;
   dash: Dash | null;
+  anchor: AnchorSkill | null;
 }
 
 export const AGENTS: Readonly<Record<AgentId, AgentDef>> = {
-  soldier: { id: 'soldier', name: '대원', skill: '능력 없음', regen: null, dash: null },
+  soldier: { id: 'soldier', name: '대원', skill: '능력 없음', regen: null, dash: null, anchor: null },
   h: {
     id: 'h', name: 'AGENT H',
     skill: '10초 동안 피해를 받지 않으면 체력이 0.3초에 1씩 회복된다(방어구 제외)',
     regen: { delay: 10, interval: 0.3 },
     dash: null,
+    anchor: null,
   },
   gangdu: {
     id: 'gangdu', name: 'GANGDU',
     skill: '라운드마다 한 번 미는 방향으로 빠르게 대쉬한다. 대쉬 중에는 다른 행동을 할 수 없고, 쓴 뒤 2킬을 하면 다시 쓸 수 있다',
     regen: null,
     dash: { time: 0.25, speed: 20, kills: 2 },
+    anchor: null,
+  },
+  lee: {
+    id: 'lee', name: 'LEE',
+    skill: '발밑에 앵커를 설치하고, 15m 안에 있으면 그 자리로 순간이동한다(20초마다). 앵커는 상대가 부술 수 있고, 부서지면 30초 뒤에 다시 설치할 수 있다',
+    regen: null,
+    dash: null,
+    anchor: { range: 15, hp: 80, arm: 1, cooldown: 20, broken: 30, settle: 0.5 },
   },
 };
 
 /** 요원 선택 창에 나오는 순서. 처음에는 맨 앞이 골라져 있다 */
-export const AGENT_ORDER: readonly AgentId[] = ['h', 'gangdu', 'soldier'];
+export const AGENT_ORDER: readonly AgentId[] = ['h', 'gangdu', 'lee', 'soldier'];
 
 export function isAgentId(v: unknown): v is AgentId {
   return typeof v === 'string' && (AGENT_ORDER as readonly string[]).includes(v);

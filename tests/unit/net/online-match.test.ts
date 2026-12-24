@@ -157,7 +157,7 @@ describe('온라인 대쉬(§P P-7)', () => {
     const yaw = net.st.player.yaw;
     const mine: string[] = [];
     for (let i = 0; i < 24; i++) {
-      mine.push(...net.tick({ ...idle(), yaw, dash: i === 2 }).map((e) => e.type));
+      mine.push(...net.tick({ ...idle(), yaw, skill: i === 2 }).map((e) => e.type));
       r.input('a', net.takeOutbox());
       r.step();
     }
@@ -171,5 +171,61 @@ describe('온라인 대쉬(§P P-7)', () => {
     expect([net.st.player.dashReady, net.st.player.dashLeft]).toEqual([false, 0]);
     const events = (k: string) => inbox[k]!.flatMap((m) => (m.t === 'snap' ? m.s.events : [])).filter((e) => e.type === 'dash');
     expect([events('a').length, events('b').length]).toEqual([0, 1]);
+  });
+});
+
+describe('온라인 앵커(§P P-8)', () => {
+  it('예측과 서버가 같이 이동하고, 상대 화면에서는 미끄러지지 않고 옮겨지며, 부서진 것도 전해진다', () => {
+    const inbox: Record<string, ServerMsg[]> = { a: [], b: [] };
+    const r = new MatchRoom('tdm', [{ key: 'a', name: '나', team: 'us' }, { key: 'b', name: '너', team: 'them' }], 3, (k, m) => void inbox[k]!.push(m), TWINROOF_MAP);
+    r.select(9);
+    r.pickAgent('a', 'lee', true);
+    r.pickAgent('b', 'h', true);
+    r.step();
+    const netOf = (k: string) => new NetMatch(TWINROOF_MAP, matchWorlds(TWINROOF_MAP), (inbox[k]!.find((m) => m.t === 'start') as { t: 'start'; m: MatchStartInfo }).m);
+    const [a, b] = [netOf('a'), netOf('b')];
+    const last = (k: string) => (inbox[k]!.filter((m) => m.t === 'snap').at(-1) as { t: 'snap'; s: Snapshot }).s;
+    let t = 0;
+    let yaw = 0;
+    const mine: string[] = [];
+    const seen: string[] = [];
+    const path: number[][] = [];
+    const real = () => r.st.bots.find((x) => x.id === a.myId)!.p;
+    const shown = () => b.st.bots[0]!.p;
+    const go = (n: number, inp: Partial<ReturnType<typeof idle>> & { skill?: boolean } = {}): void => {
+      for (let i = 0; i < n; i++) {
+        mine.push(...a.tick({ ...idle(), yaw, ...inp }).flatMap((e) => (e.type === 'anchor' ? [e.act] : [])));
+        r.input('a', a.takeOutbox());
+        r.step();
+        t += 1 / 60;
+        a.applySnap(last('a'), t);
+        b.applySnap(last('b'), t);
+        b.interpolate(t);
+        path.push([shown().x, shown().z]);
+        seen.push(...b.takeEvents().flatMap((e) => (e.type === 'anchor' ? [e.act] : e.type === 'anchorHit' ? ['hit'] : [])));
+      }
+    };
+    a.applySnap(last('a'), 0);
+    yaw = a.st.player.yaw;
+    go(1, { skill: true });
+    go(100, { moveY: 1 });
+    const away = [real().x, real().z];
+    expect(shown().anchor).not.toBeNull();
+    go(1, { skill: true });
+    go(40);
+    expect(mine).toEqual(['place', 'teleport']);
+    expect([...new Set(seen)]).toEqual(['place', 'teleport']);
+    expect(Math.hypot(real().x - away[0]!, real().z - away[1]!)).toBeGreaterThan(5);
+    expect(a.st.player.x).toBeCloseTo(real().x, 2);
+    expect(shown().x).toBeCloseTo(real().x, 1);
+    // 옛 자리와 앵커 사이에 그려진 순간이 없다: 한 번에 건너뛴다
+    const jumps = path.slice(1).map((p, i) => Math.hypot(p[0]! - path[i]![0]!, p[1]! - path[i]![1]!)).filter((d) => d > 1);
+    expect(jumps.filter((d) => d < 100)).toHaveLength(1);
+    // 서버에서 부서지면 두 화면 모두에서 사라지고, 주인은 기다리는 시간을 안다
+    real().anchor = null;
+    real().anchorCool = 30;
+    go(4);
+    expect([shown().anchor, a.st.player.anchor]).toEqual([null, null]);
+    expect(a.st.player.anchorCool).toBeGreaterThan(29);
   });
 });
