@@ -10,7 +10,7 @@ import { firstBlock } from '../../../src/game/ray';
 import { flameSpots, inFire } from '../../../src/game/skills';
 import { launch, previewPath } from '../../../src/game/throwables';
 import type { Vec3 } from '../../../src/game/map';
-import { touchesWire, trapSpot, useTrap } from '../../../src/game/trap';
+import { dodgeOf, touchesWire, trapSpot, useTrap } from '../../../src/game/trap';
 import { DT } from './helpers';
 
 const REGEN = AGENTS.h.regen;
@@ -555,12 +555,17 @@ describe('MUSEONG: 와이어 트랩 (§P P-11)', () => {
   const hall = { boxes: [box([-10, -1, -20], [10, 0, 20]), box([-4, 0, -20], [-3, 4, 20]), box([3, 0, -20], [4, 4, 20])], ladders: [] };
   const man = (x: number, z: number, yaw = 0, pitch = 0) => ({ ...createPlayer({ pos: [x, 0, z], yaw }), pitch });
 
-  it('보는 벽에서 맞은편 벽까지 치고, 조준한 높이에 따라 낮은 줄과 높은 줄이 된다', () => {
+  it('보는 벽에서 맞은편 벽까지 치고, 줄 높이는 조준한 곳 그대로다', () => {
     const low = trapSpot(hall, man(1, 0, -Math.PI / 2, -0.45), def)!;
     expect(low.a[0]).toBeCloseTo(2.96);
     expect(low.b[0]).toBeCloseTo(-2.96);
-    expect(low.a[1]).toBeCloseTo(def.low);
-    expect(trapSpot(hall, man(1, 0, -Math.PI / 2, 0), def)!.a[1]).toBeCloseTo(def.high);
+    expect(low.a[1]).toBeCloseTo(1.62 - 2 * Math.tan(0.45), 3);
+    expect(low.b[1]).toBe(low.a[1]);
+    expect(trapSpot(hall, man(1, 0, -Math.PI / 2, 0), def)!.a[1]).toBeCloseTo(1.62, 3);
+    expect(trapSpot(hall, man(1, 0, -Math.PI / 2, -0.3), def)!.a[1]).toBeCloseTo(1.62 - 2 * Math.tan(0.3), 3);
+    // 너무 낮거나 높으면 범위 끝에
+    expect(trapSpot(hall, man(1, 0, -Math.PI / 2, -0.68), def)!.a[1]).toBeCloseTo(def.low);
+    expect(trapSpot(hall, man(1, 0, -Math.PI / 2, 0.8), def)!.a[1]).toBeCloseTo(def.high);
     // 바닥을 보거나, 벽이 멀거나, 맞은편이 너무 멀면 못 친다
     expect(trapSpot(hall, man(1, 0, -Math.PI / 2, -1.5), def)).toBeNull();
     expect(trapSpot(hall, man(-2.5, 0, -Math.PI / 2, 0), def)).toBeNull();
@@ -568,13 +573,14 @@ describe('MUSEONG: 와이어 트랩 (§P P-11)', () => {
   });
 
   it('낮은 줄은 점프로, 높은 줄은 숙여서 피한다', () => {
+    const [LOW, HIGH] = [0.5, 1.45];
     const wire = (y: number) => ({ a: [-3, y, 0] as Vec3, b: [3, y, 0] as Vec3 });
     const p = man(0, 0.1);
-    expect([touchesWire(wire(def.low), p), touchesWire(wire(def.high), p)]).toEqual([true, true]);
+    expect([touchesWire(wire(LOW), p), touchesWire(wire(HIGH), p)]).toEqual([true, true]);
     p.crouched = true;
-    expect([touchesWire(wire(def.low), p), touchesWire(wire(def.high), p)]).toEqual([true, false]);
-    expect(touchesWire(wire(def.low), { ...man(0, 0.1), y: 0.8 })).toBe(false);
-    expect(touchesWire(wire(def.low), man(0, 0.6))).toBe(false);
+    expect([touchesWire(wire(LOW), p), touchesWire(wire(HIGH), p)]).toEqual([true, false]);
+    expect(touchesWire(wire(LOW), { ...man(0, 0.1), y: 0.8 })).toBe(false);
+    expect(touchesWire(wire(LOW), man(0, 0.6))).toBe(false);
     // 실제 점프가 낮은 줄보다 높이 뜬다
     const j = man(0, 3);
     let top = 0;
@@ -582,7 +588,16 @@ describe('MUSEONG: 와이어 트랩 (§P P-11)', () => {
       stepPlayer(hall, j, { ...emptyInput(), jump: i === 0 }, DT);
       top = Math.max(top, j.y);
     }
-    expect(top).toBeGreaterThan(def.low + 0.3);
+    expect(top).toBeGreaterThan(LOW + 0.3);
+    // 그 사이 높이(1.0~1.3m)도 점프하면서 앉으면 넘는다
+    const c = man(0, 3);
+    let feet = 0;
+    for (let i = 0; i < 60; i++) {
+      stepPlayer(hall, c, { ...emptyInput(), jump: i === 0, crouch: i > 5 }, DT);
+      feet = Math.max(feet, c.y);
+    }
+    expect(feet).toBeGreaterThan(1.4);
+    expect([0.5, 1.1, 1.45, 2].map(dodgeOf).map((t) => t.slice(0, 3))).toEqual(['점프로', '점프하', '숙여서', '서서 ']);
   });
 
   /** 상대 봇 하나와 트랩을 친 나. 봇은 줄 위에 서 있다 */
@@ -592,7 +607,7 @@ describe('MUSEONG: 와이어 트랩 (§P P-11)', () => {
     const foe = st.bots.find((b) => b.team === 'them')!;
     const p = foe.p;
     p.invulnerable = 0;
-    st.player.traps = [{ id: 0, a: [p.x - 2, p.y + def.low, p.z], b: [p.x + 2, p.y + def.low, p.z], cool: 0 }];
+    st.player.traps = [{ id: 0, a: [p.x - 2, p.y + 0.5, p.z], b: [p.x + 2, p.y + 0.5, p.z], cool: 0 }];
     const go = (n = 1) => Array.from({ length: n }, () => stepMatch(TWINROOF_MAP, worlds, st, { ...emptyInput(), ...emptyCombatInput(), ...NO_ITEM_INPUT, bombHeld: false }, DT)).flat().filter((e) => e.type === 'trap');
     return { st, p, foe, go };
   }

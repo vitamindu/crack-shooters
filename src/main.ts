@@ -68,7 +68,7 @@ import { DropsView } from './render/drops-view';
 import { SkillView, type ShownFire } from './render/skill-view';
 import { launchMolotov } from './game/skills';
 import { TrapsView, type ShownTrap } from './render/traps-view';
-import { trapPlace, wireDistance, type Wire } from './game/trap';
+import { dodgeOf, trapPlace, wireDistance, type Wire } from './game/trap';
 import { AnchorsView, type ShownAnchor } from './render/anchors-view';
 import { HealsView } from './render/heals-view';
 import { agentFace } from './ui/agent-face';
@@ -1700,7 +1700,7 @@ function frame(now: number): void {
     trapsView.preview(wire);
     trapFx.hint(!trapDef || !p.alive || !p.trapHeld ? null
       : !wire ? `가까운 벽을 봐. 맞은편 벽이 ${trapDef.span}m 안에 있어야 해`
-        : wire.a[1] - p.y < (trapDef.low + trapDef.high) / 2 ? '낮은 줄 (점프로 피할 수 있음)' : '높은 줄 (숙여서 피할 수 있음)');
+        : `줄 높이 ${(wire.a[1] - p.y).toFixed(1)}m (${dodgeOf(wire.a[1] - p.y)})`);
   } else {
     controls.setButtonVisible('bomb', false);
     hud.setWeaponMenu(true, '연습용 무기 선택');

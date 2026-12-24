@@ -3,6 +3,7 @@
  * 트랩은 주인의 PlayerState에, 묶임과 뇌진탕은 걸린 사람의 PlayerState에 들어 있어서 스냅샷과 화면 예측이 그대로 쓴다.
  */
 import type { TrapSkill } from '../data/agents';
+import { MOVEMENT, PLAYER_SHAPE } from '../data/movement';
 import { freeHands, putsAway } from './anchor';
 import type { Aabb, Vec3, World } from './map';
 import { clampPitch, eyeHeight, playerHeight, type PlayerInput, type PlayerState } from './player';
@@ -52,8 +53,8 @@ function wallHit(world: World, o: Vec3, d: Vec3, max: number): { pos: Vec3; norm
 }
 
 /**
- * 줄이 놓일 자리: 보는 벽(reach 안)에서 맞은편 벽(span 안)까지 곧게. 조준한 높이에 따라 낮은 줄(점프로 넘는다)과
- * 높은 줄(숙여서 지난다) 중 가까운 쪽. 안 되면 null. 화면의 미리보기도 이 함수를 쓴다
+ * 줄이 놓일 자리: 보는 벽(reach 안)에서 맞은편 벽(span 안)까지 곧게. 높이는 조준한 곳 그대로(바닥에서 low~high).
+ * 안 되면 null. 화면의 미리보기도 이 함수를 쓴다
  */
 export function trapSpot(world: World, p: PlayerState, def: TrapSkill): Wire | null {
   const eye: Vec3 = [p.x, p.y + eyeHeight(p), p.z];
@@ -62,9 +63,9 @@ export function trapSpot(world: World, p: PlayerState, def: TrapSkill): Wire | n
   const n = aim.normal;
   const [x, z] = [aim.pos[0] + n[0] * OFF, aim.pos[2] + n[2] * OFF];
   const floor = aim.pos[1] - firstBlock(world.boxes, x, aim.pos[1], z, 0, -1, 0, 10, false);
-  const y = floor + (aim.pos[1] - floor < (def.low + def.high) / 2 ? def.low : def.high);
+  const y = floor + Math.max(def.low, Math.min(def.high, aim.pos[1] - floor));
   const a: Vec3 = [x, y, z];
-  // 고른 높이에도 벽이 있어야 한다(낮은 상자 위는 안 된다)
+  // 범위에 맞춰 옮긴 높이에도 벽이 있어야 한다(낮은 상자 위는 안 된다)
   if (!wallHit(world, a, [-n[0], 0, -n[2]], OFF * 2)) return null;
   const far = wallHit(world, a, n, def.span);
   if (!far || far.t < MIN_SPAN) return null;
@@ -113,6 +114,13 @@ export function wireDistance(w: Wire, x: number, z: number): number {
   const [dx, dz] = [w.b[0] - ax, w.b[2] - az];
   const k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / Math.max(1e-9, dx * dx + dz * dz)));
   return Math.hypot(x - ax - dx * k, z - az - dz * k);
+}
+
+/** 바닥에서 h(m) 높이의 줄을 피하는 법(화면 안내용) */
+export function dodgeOf(h: number): string {
+  if (h > PLAYER_SHAPE.standHeight) return '서서 지나가도 안 걸림';
+  if (h > PLAYER_SHAPE.crouchHeight) return '숙여서 피할 수 있음';
+  return h < MOVEMENT.jumpHeight - 0.1 ? '점프로 피할 수 있음' : '점프하면서 앉아야 피할 수 있음';
 }
 
 /** 몸이 줄에 닿았나: 발이 줄보다 높거나(점프) 머리가 줄보다 낮으면(숙이기) 안 닿는다 */

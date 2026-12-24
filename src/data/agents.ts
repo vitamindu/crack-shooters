@@ -62,7 +62,7 @@ export interface TrapSkill {
   count: number;
   reach: number;
   span: number;
-  /** 줄 높이(바닥에서 m): 낮은 줄은 점프로 넘고, 높은 줄은 숙여서 지난다 */
+  /** 줄 높이는 조준한 곳 그대로. 바닥에서 이 범위(m) 안 */
   low: number;
   high: number;
   hold: number;
@@ -129,9 +129,9 @@ export const AGENTS: Readonly<Record<AgentId, AgentDef>> = {
   },
   museong: {
     id: 'museong', name: 'MUSEONG',
-    skill: '벽과 벽 사이에 와이어 트랩을 친다(2개). 걸린 상대는 줄에 묶여 벽 너머로도 보이고, 1.5초 안에 벽의 장치를 못 부수면 뇌진탕에 걸린다. 낮은 줄은 점프로, 높은 줄은 숙여서 피할 수 있다',
+    skill: '벽과 벽 사이에 와이어 트랩을 친다(2개). 걸린 상대는 줄에 묶여 벽 너머로도 보이고, 1.5초 안에 벽의 장치를 못 부수면 뇌진탕에 걸린다. 줄 높이는 조준한 곳에 맞춰지고, 상대는 점프하거나 숙여서 피할 수 있다',
     regen: null, dash: null, anchor: null,
-    trap: { count: 2, reach: 4, span: 10, low: 0.5, high: 1.45, hold: 1.5, leash: 1, jump: 0.3, concuss: 3, move: 0.3, fire: 0.2, rearm: 5, near: 4, settle: 0.3 },
+    trap: { count: 2, reach: 4, span: 10, low: 0.15, high: 2.5, hold: 1.5, leash: 1, jump: 0.3, concuss: 3, move: 0.3, fire: 0.2, rearm: 5, near: 4, settle: 0.3 },
   },
 };
 
