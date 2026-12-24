@@ -6,6 +6,8 @@
 import type { SkinSoundPreset } from '../data/skins';
 import type { WeaponId } from '../data/weapons';
 import { createRng } from '../game/rng';
+import { renderBladeThrow } from './blades';
+import { renderOpusShot } from './opus';
 import { renderPrimeShot } from './prime';
 
 export type GunId = Exclude<WeaponId, 'knife'>;
@@ -33,6 +35,8 @@ export interface GunVoice {
   length: number;
   /** 재생 음량 */
   gain: number;
+  /** 층을 겹치지 않고 전용으로 굽는 총 */
+  special?: 'opus' | 'blades';
 }
 
 export const GUN_VOICES: Record<GunId, GunVoice> = {
@@ -51,9 +55,9 @@ export const GUN_VOICES: Record<GunId, GunVoice> = {
   longshot: { crack: 1.5, blast: 1.3, blastTime: 0.085, bright: 7000, dark: 300, boom: 1.35, boomHz: [130, 34], boomTime: 0.112, action: 0, actionAt: 0, tail: 0.42, tailTime: 0.5, drive: 5.5, length: 2, gain: 0.7 },
   falcon: { crack: 1.45, blast: 1.1, blastTime: 0.055, bright: 7800, dark: 420, boom: 1, boomHz: [155, 46], boomTime: 0.068, action: 0, actionAt: 0, tail: 0.32, tailTime: 0.36, drive: 4.6, length: 1.5, gain: 0.61 },
   // 명품: 롱샷보다 맑고 단단하게 울린다
-  opus: { crack: 1.6, blast: 1.05, blastTime: 0.062, bright: 9200, dark: 460, boom: 1.25, boomHz: [165, 42], boomTime: 0.095, action: 0.12, actionAt: 0.09, tail: 0.46, tailTime: 0.6, drive: 4.6, length: 2, gain: 0.68 },
+  opus: { crack: 1.6, blast: 1.05, blastTime: 0.062, bright: 9200, dark: 460, boom: 1.25, boomHz: [165, 42], boomTime: 0.095, action: 0.12, actionAt: 0.09, tail: 0.46, tailTime: 0.6, drive: 4.6, length: 2, gain: 0.74, special: 'opus' },
   // 칼바람: 날이 바람을 가르는 짧은 소리
-  blades: { crack: 0.5, blast: 0.7, blastTime: 0.05, bright: 9800, dark: 2600, boom: 0.05, boomHz: [600, 300], boomTime: 0.03, action: 0.3, actionAt: 0.012, tail: 0.12, tailTime: 0.14, drive: 1.6, length: 0.5, gain: 0.34 },
+  blades: { crack: 0.5, blast: 0.7, blastTime: 0.05, bright: 9800, dark: 2600, boom: 0.05, boomHz: [600, 300], boomTime: 0.03, action: 0.3, actionAt: 0.012, tail: 0.12, tailTime: 0.14, drive: 1.6, length: 0.5, gain: 0.5, special: 'blades' },
   // 물감포: 굵은 통이 '퉁'
   rocket: { crack: 0.35, blast: 1, blastTime: 0.09, bright: 2400, dark: 260, boom: 1.6, boomHz: [190, 48], boomTime: 0.13, action: 0, actionAt: 0, tail: 0.3, tailTime: 0.4, drive: 3.6, length: 1.3, gain: 0.62 },
   // 샷건: 파열보다 넓은 폭압
@@ -71,6 +75,8 @@ export const GUNSHOT_RATE = 32000;
 
 /** 한 발을 굽는다. 같은 인자면 늘 같은 소리 */
 export function renderGunshot(voice: GunVoice, preset: SkinSoundPreset, rate: number, seed: number): Float32Array<ArrayBuffer> {
+  if (voice.special === 'blades') return renderBladeThrow(1, rate, seed);
+  if (voice.special === 'opus') return renderOpusShot(rate, seed);
   if (preset === 'prime') return renderPrimeShot(rate, seed);
   // 스킨 총성은 덧입히지 않고 몸통을 갈아 끼운다(기본과 확실히 다르게, 사용자 요청)
   const neon = preset === 'funky_cyber';

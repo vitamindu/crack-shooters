@@ -3,6 +3,7 @@ import { FlashFx } from './screen-fx';
 import { DESIGN_HEIGHT } from '../config';
 import { DUMMY } from '../data/practice';
 import type { SkinAdsReticle } from '../data/skins';
+import { opusScopeSvg } from './opus-scope';
 import { WEAPONS, WEAPON_GROUPS, type WeaponId } from '../data/weapons';
 import type { DesignFit } from './layout';
 import { Crosshair } from './crosshair';
@@ -84,7 +85,7 @@ export class Hud {
   private hitLeft = 0;
   private scope: HTMLDivElement;
   private scopeHolo: HTMLDivElement;
-  private scopeReticle: SkinAdsReticle = 'default';
+  private scopeReticle = 'default';
   private flash: HTMLDivElement;
   private flashFx: FlashFx;
   private nums: FloatNum[] = [];
@@ -210,14 +211,16 @@ export class Hud {
   }
 
   /** 스코프 원 위의 조준선(원 크기는 화면 높이 비율). null이면 숨긴다 */
-  setScope(style: 'sniper' | 'full' | null, size: number, reticle: SkinAdsReticle = 'default'): void {
+  setScope(style: 'sniper' | 'full' | null, size: number, reticle: SkinAdsReticle = 'default', opus: { rounds: number; level: number } | null = null): void {
     this.scope.classList.toggle('hidden', style === null);
     if (!style) return;
     this.scope.dataset.style = style;
-    this.scope.dataset.reticle = reticle;
-    if (reticle !== this.scopeReticle) {
-      this.scopeReticle = reticle;
-      this.scopeHolo.innerHTML = ADS_RETICLE_SVG[reticle];
+    this.scope.dataset.reticle = opus ? 'opus' : reticle;
+    this.scope.dataset.level = String(opus?.level ?? 0);
+    const want = opus ? `opus${opus.rounds}` : reticle;
+    if (want !== this.scopeReticle) {
+      this.scopeReticle = want;
+      this.scopeHolo.innerHTML = opus ? opusScopeSvg(opus.rounds) : ADS_RETICLE_SVG[reticle];
     }
     this.scope.style.width = this.scope.style.height = `${(size * 100).toFixed(2)}vh`;
   }

@@ -9,7 +9,7 @@ import type { FoleyKind } from './foley';
 const TAU = 2 * Math.PI;
 
 /** 높은 음에서 순식간에 감겨 내려와 버티는 저음. 살짝 눌러 작은 스피커에서도 들리는 배음을 만든다 */
-function punch(out: Float32Array, rate: number, at: number, dur: number, from: number, to: number, fall: number, gain: number, env: (t: number) => number): void {
+export function punch(out: Float32Array, rate: number, at: number, dur: number, from: number, to: number, fall: number, gain: number, env: (t: number) => number): void {
   const start = Math.floor(at * rate);
   const len = Math.min(out.length - start, Math.floor(dur * rate));
   let phase = 0;

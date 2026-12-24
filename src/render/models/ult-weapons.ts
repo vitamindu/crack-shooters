@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { decoTexture, paintTexture } from '../textures';
-import { anchorHoldHand, supportHand } from './arms';
+import { sealHand, supportHand } from './arms';
 import { box, cylZ, ejectionPort, gripAndTrigger, part, type Built } from './weapons';
 
 const BLACK = new THREE.MeshStandardMaterial({ color: 0x17181c, metalness: 0.4, roughness: 0.34 });
@@ -112,7 +112,10 @@ let bladeGeo: THREE.BufferGeometry | null = null;
 /** 손 위에 부채꼴로 떠 있는 자리(가운데부터 바깥으로): x, y, 기울기 */
 const BLADE_SPOTS = [[0, 0.135, 0], [-0.058, 0.118, 0.34], [0.058, 0.118, -0.34], [-0.104, 0.074, 0.72], [0.104, 0.074, -0.72]] as const;
 
-/** 칼바람: 편 손과 칼날 다섯. 1인칭에서는 viewmodel이 orbit 자식을 화면 둘레로 옮기고 남은 수만큼만 보인다(여기 자리는 무기 사진용) */
+/** 칼바람 양손 자리(모델 좌표, 화면에서는 좌우 대칭) */
+export const SEAL_AT = { right: [0.04, 0.03, 0.06], left: [-0.573, 0.03, 0.06] } as const;
+
+/** 칼바람: 두 손가락을 세운 양손과 칼날 다섯. 1인칭에서는 viewmodel이 orbit 자식을 화면 둘레로 옮기고 남은 수만큼만 보인다(여기 자리는 무기 사진용) */
 export function buildBlades(g: THREE.Group): Built {
   bladeGeo ??= bladeGeometry();
   const orbit = new THREE.Group();
@@ -127,7 +130,15 @@ export function buildBlades(g: THREE.Group): Built {
   }
   orbit.position.set(-0.05, 0.03, 0.02);
   g.add(orbit);
-  anchorHoldHand(g);
+  // 두 손가락을 세운 양손. 던질 때 viewmodel이 앞으로 뻗는다
+  for (const left of [false, true]) {
+    const seal = new THREE.Group();
+    seal.name = left ? 'sealL' : 'sealR';
+    sealHand(seal, left);
+    const [x, y, z] = SEAL_AT[left ? 'left' : 'right'];
+    seal.position.set(x, y, z);
+    g.add(seal);
+  }
   return { muzzleZ: -0.2, muzzleY: 0.12, cycle: 'none', travel: 0 };
 }
 

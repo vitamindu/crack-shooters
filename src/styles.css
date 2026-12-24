@@ -361,6 +361,20 @@ html, body {
 .scope-overlay[data-style='full'] .scope-holo { display: block; }
 .scope-overlay[data-style='full'] .scope-line { display: none; }
 .scope-overlay[data-style='sniper'] .scope-dot { display: none; }
+/* 명품: 금테, 호박색 렌즈, 돌며 열리는 팔각 조리개 */
+.scope-overlay[data-reticle='opus'] { background: radial-gradient(circle, transparent 58%, rgb(255 184 60 / 20%)); box-shadow: inset 0 0 0 0.45vh #d9a039, inset 0 0 5vh rgb(60 34 0 / 60%), 0 0 0 0.5vh #d9a039, 0 0 0 200vmax rgb(6 5 3 / 94%); }
+.scope-overlay[data-reticle='opus'] .scope-line { display: none; }
+.scope-overlay[data-reticle='opus'] .scope-holo { display: block; filter: none; }
+.os-ring, .os-oct, .os-iris { transform-origin: 200px 200px; }
+.os-ring { transform: rotate(0deg); transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.2); animation: os-ring 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.1); }
+.os-oct { transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.2); animation: os-oct 0.32s ease-out; }
+.scope-overlay[data-level='2'] .os-ring { transform: rotate(90deg); }
+.scope-overlay[data-level='2'] .os-oct { transform: scale(0.66) rotate(45deg); }
+.os-iris { fill: #0b0a08; stroke: #f0bd48; stroke-width: 4; vector-effect: non-scaling-stroke; animation: os-iris 0.24s cubic-bezier(0.3, 0.1, 0.3, 1) both; }
+.os-pip { fill: #f0bd48; stroke: #14110a; stroke-width: 1.4; }
+@keyframes os-iris { 0% { transform: rotate(-80deg) scale(0.06); } 100% { transform: rotate(0deg) scale(1); } }
+@keyframes os-ring { 0% { transform: rotate(-120deg); } }
+@keyframes os-oct { 0% { transform: scale(1.5) rotate(90deg); opacity: 0; } }
 .scope-overlay[data-reticle='neon_punk'] .scope-holo {
   filter: drop-shadow(0 0 3px rgb(44 242 255 / 70%)) drop-shadow(0 0 6px rgb(240 50 210 / 45%));
 }

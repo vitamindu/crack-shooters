@@ -113,6 +113,10 @@ test('GANGDU: 칼바람을 톡 치면 하나, 꾹 누르면 남은 것 전부 �
   await expect(btn).toHaveAttribute('data-note', '5발');
   await page.waitForTimeout(700);
   await shot(page, 'gangdu-hold');
+  // 대쉬: 왼손이 바람을 가른다
+  await tap(page, '.btn-skill');
+  await shot(page, 'gangdu-dash');
+  await page.waitForTimeout(600);
   await fire(page);
   await expect(btn).toHaveAttribute('data-note', '4발');
   await shot(page, 'gangdu-throw');
@@ -143,9 +147,19 @@ test('LEE: 명품을 들고, 처치한 자리에 둔화 장판이 생긴다', as
   const [u, sc] = [await at('.btn-ult'), await at('.btn-scope')];
   expect(u.y + u.height).toBeLessThan(sc.y + 4);
   expect(Math.abs(u.x - sc.x)).toBeLessThan(12);
+  // 줌: 팔각 조리개와 금색 눈금, 남은 총알 수만큼 마름모
+  const lens = page.locator('.scope-overlay[data-reticle="opus"]');
   await tap(page, '.btn-scope');
-  await page.waitForTimeout(300);
+  await expect(lens).toBeVisible();
+  await expect(lens.locator('.os-pip')).toHaveCount(5);
+  await page.waitForTimeout(500);
+  await shot(page, 'lee-zoom');
+  await tap(page, '.btn-scope');
+  await expect(lens).toHaveAttribute('data-level', '2');
+  await page.waitForTimeout(500);
+  await shot(page, 'lee-zoom2');
   await fire(page);
+  await expect(lens).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.__cs!.match()!.fields.length)).toBe(1);
   await page.waitForTimeout(700);
   await shot(page, 'lee-field');

@@ -6,6 +6,7 @@ import { WEAPONS, type WeaponId } from '../data/weapons';
 import type { PlayerState } from '../game/player';
 import { currentWeapon, type Loadout } from '../game/weapons';
 import { buildBombViewModel, buildCasing, buildViewModel, type GunRig } from './models/weapons';
+import { SEAL_AT } from './models/ult-weapons';
 import type { KarambitRig } from './models/karambit';
 
 const BASE = new THREE.Vector3(0.2, -0.2, -0.62);
@@ -13,9 +14,9 @@ const ADS_BASE = new THREE.Vector3(0, -0.092, -0.41);
 const BOMB_BASE = new THREE.Vector3(0, -0.17, -0.5);
 /**
  * 칼바람 칼날이 화면 둘레에 뜨는 자리: 가로·세로는 화면 반폭·반높이에 대한 비율, 기울기는 끝이 화면 안쪽을 보게.
- * 뒤에서부터 던져지므로 남은 것이 되도록 고르게 남는 순서다. 가운데(조준하는 곳)와 지도·점수판 자리는 비우고, 오른쪽 아래는 손이 채운다
+ * 뒤에서부터 던져지므로 남은 것이 되도록 고르게 남는 순서다. 가운데(조준하는 곳)와 지도·점수판 자리, 아래쪽 두 손 자리는 비운다
  */
-const BLADE_RING = [[-0.37, 0.6], [0.37, 0.6], [-0.62, -0.42], [0.61, 0.14], [-0.6, 0.1]] as const;
+const BLADE_RING = [[-0.37, 0.6], [0.37, 0.6], [-0.76, -0.3], [0.61, 0.14], [-0.6, 0.1]] as const;
 const BLADE_DEPTH = 0.62;
 const FORWARD = new THREE.Vector3(0, 0, -1);
 /** 모델 크기 배율(화면 전용) */
@@ -200,6 +201,8 @@ export interface ViewModelPose {
   /** LEE(§P P-8): 앵커를 든 중 / 튕겨 이동하기까지 남은 시간(초) */
   anchorHeld?: boolean;
   anchorSnap?: number;
+  /** GANGDU(§P P-7): 대쉬하는 중 */
+  dashing?: boolean;
   /** DR. WOO(§P P-10): 화염병을 든 중 / 이미 던졌는가 */
   trapHeld?: boolean;
   molotovHeld?: boolean;
@@ -252,6 +255,10 @@ export class ViewModel {
   private cycleT = -1;
   private cycleEjected = true;
   private orbitT = 0;
+  /** 칼바람: 손마다 던진 뒤 지난 시간(초), 지난 프레임에 남아 있던 칼날 수 */
+  private readonly flick = { left: 9, right: 9 };
+  private bladesShown = 0;
+  private dashTilt = 0;
   private readonly bladeDir = new THREE.Vector3();
   private casings: Casing[] = [];
   private casingNext = 0;
@@ -486,6 +493,12 @@ export class ViewModel {
       0.06 * (1 - this.adsBlend) + sw.ry,
       this.reloadBlend * 0.45 + sw.rz + downS * 0.25,
     );
+    // 대쉬: 왼손이 바람을 가르는 동안 든 것은 오른쪽으로 기울인다
+    this.anchorHands.updateDash(pose.visible && (pose.dashing ?? false), dt);
+    this.dashTilt += ((this.anchorHands.dashing ? 1 : 0) - this.dashTilt) * k(0.05);
+    h.position.x += this.dashTilt * 0.035;
+    h.position.y -= this.dashTilt * 0.03;
+    h.rotation.z -= this.dashTilt * 0.28;
     const kr = this.shown()?.userData.karambit as KarambitRig | undefined;
     if (kr) this.animateKarambit(kr, lowering, dt);
     this.animateParts(pose, lowering ? 0 : down, dt);
@@ -536,6 +549,7 @@ export class ViewModel {
     kr.setGrip(1 - (spinning ? Math.min(1, su * 10, (1 - su) * 8) : 0));
     kr.animate(dt);
     if (kr.left) {
+      kr.left.visible = !this.anchorHands.dashing;
       // 왼손은 휘두르는 칼을 따라가지 않게 카메라 자리에 둔다. 꺼낼 때 아래에서 올라온다
       const up = lowering ? 0 : smooth(t / 0.35);
       this.leftM.makeScale(SCALE, SCALE, SCALE).setPosition(
@@ -583,6 +597,25 @@ export class ViewModel {
         b.rotateZ(Math.atan2(y, x) + Math.PI / 2 + sway * 0.12 + (1 - open) * 7);
         b.scale.setScalar(0.74);
       });
+    }
+    // 칼바람 손: 칼날이 빠진 쪽 손이 두 손가락을 앞으로 뻗는다(왼쪽·오른쪽이 번갈아). 한꺼번에 던지면 양손
+    if (orbit) {
+      const rounds = pose.rounds ?? 5;
+      const gone = this.bladesShown - rounds;
+      this.bladesShown = rounds;
+      const leftBlade = (BLADE_RING[rounds]?.[0] ?? 0) < 0;
+      if (gone > 1 || (gone === 1 && leftBlade)) this.flick.left = 0;
+      if (gone > 1 || (gone === 1 && !leftBlade)) this.flick.right = 0;
+      for (const side of ['left', 'right'] as const) {
+        const t = (this.flick[side] += dt);
+        const seal = this.partOf(side === 'left' ? 'sealL' : 'sealR')!;
+        const out = smooth(t / 0.07) * (1 - smooth((t - 0.12) / 0.26));
+        const [x, y, z] = SEAL_AT[side];
+        const s = side === 'left' ? -1 : 1;
+        seal.visible = side === 'right' || !this.anchorHands.dashing;
+        seal.rotation.set(-out * 0.78, 0, out * 0.18 * s);
+        seal.position.set(x - out * 0.05 * s, y + out * 0.035, z - out * 0.13);
+      }
     }
     // 칼: 꺼내며 손잡이 축으로 한 바퀴
     if (blade) blade.rotation.x = -smooth(raise) * Math.PI * 2;
@@ -671,6 +704,7 @@ export class ViewModel {
       mag.rotation.x = magY * 0.75;
     }
     if (left) {
+      left.visible = !this.anchorHands.dashing;
       const rest = left.userData.rest as THREE.Vector3;
       left.position.set(rest.x + reach.x, rest.y + reach.y, rest.z + reach.z);
       left.rotation.set(magY * 0.45, 0, -handGrip * 0.16);
@@ -791,7 +825,7 @@ function swingPose(u: number, side: number): { x: number; y: number; z: number; 
 }
 
 export interface ViewModelSource {
-  p: Pick<PlayerState, 'alive' | 'vx' | 'vz' | 'grounded'> & Partial<Pick<PlayerState, 'anchorHeld' | 'trapHeld' | 'anchorSnap' | 'molotovHeld' | 'skillUsed' | 'riftHeld'>>;
+  p: Pick<PlayerState, 'alive' | 'vx' | 'vz' | 'grounded'> & Partial<Pick<PlayerState, 'anchorHeld' | 'trapHeld' | 'anchorSnap' | 'dashLeft' | 'molotovHeld' | 'skillUsed' | 'riftHeld'>>;
   loadout: Loadout;
   plantingProgress: number | null;
 }
@@ -829,6 +863,7 @@ export function resolveViewModelPose(
     trapHeld: isSelf && (self.p.trapHeld ?? false),
     riftHeld: isSelf && (self.p.riftHeld ?? false),
     rounds: w.mag,
+    dashing: isSelf && (self.p.dashLeft ?? 0) > 0,
     molotovHeld: isSelf && (self.p.molotovHeld ?? false),
     molotovThrown: isSelf && (self.p.skillUsed ?? false),
     plantingProgress: src ? src.plantingProgress : null,

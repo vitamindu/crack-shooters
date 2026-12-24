@@ -1211,7 +1211,7 @@ function handle(e: MatchEvent): void {
     case 'shot': {
       const skin = equippedSkinFor(equippedSkins, e.weapon);
       viewModel.fire();
-      sound.shot(e.weapon, null, skin.soundPreset);
+      sound.shot(e.weapon, null, skin.soundPreset, e.pellets.length);
       sound.cycleAction(e.weapon, WEAPONS[e.weapon].mode);
       viewModel.muzzleWorld(view.camera, muzzle);
       e.pellets.forEach((pl, i) => {
@@ -1427,9 +1427,9 @@ function handle(e: MatchEvent): void {
       const enemy = m?.bots.find((b) => b.id === e.id)?.team === 'them';
       if (isSpectated) {
         viewModel.fire();
-        sound.shot(e.weapon, null);
+        sound.shot(e.weapon, null, 'default', e.pellets.length);
       } else {
-        sound.shot(e.weapon, e.origin);
+        sound.shot(e.weapon, e.origin, 'default', e.pellets.length);
         effects.addMuzzleFlash(e.origin, enemy);
       }
       muzzle.set(e.origin[0], e.origin[1], e.origin[2]);
@@ -1797,7 +1797,7 @@ function frame(now: number): void {
   const hw = ally ? currentWeapon(ally.loadout) : w;
   hud.setWeapon(hw.id, ally && net ? null : hw.mag, hw.reserve, hw.reloading);
   hud.setSpread(currentSpread(l, p), fov, p.alive && !scoped && def.cls !== 'knife');
-  hud.setScope(zoom ? def.scopeStyle : null, def.scopeSize, equippedSkinFor(equippedSkins, w.id).adsReticle);
+  hud.setScope(zoom ? def.scopeStyle : null, def.scopeSize, equippedSkinFor(equippedSkins, w.id).adsReticle, w.id === 'opus' ? { rounds: w.mag, level: l.scopeLevel } : null);
   hud.setFlash(Math.min(1, st.flashLeft / 0.7));
   hud.update(elapsed);
   killBanner.update(elapsed);

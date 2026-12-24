@@ -57,6 +57,14 @@ const POINT: HandPose = {
   thumb: [[-0.043, 0.05, -0.02], [-0.044, 0.076, -0.042], [-0.022, 0.09, -0.052]],
 };
 
+/** 검지와 중지를 모아 세우고 나머지는 접는다: 바람과 칼날을 부리는 손(GANGDU) */
+const SEAL: HandPose = {
+  index: [6, 7, 4],
+  middle: [7, 8, 5],
+  ring: [80, 94, 52],
+  pinky: [82, 94, 52],
+  thumb: [[-0.043, 0.048, -0.024], [-0.036, 0.07, -0.05], [-0.008, 0.08, -0.06]],
+};
 /** 힘을 뺀 빈손 */
 const OPEN: HandPose = {
   index: [12, 24, 16],
@@ -200,6 +208,12 @@ export function openLeftHand(g: THREE.Object3D): void {
 /** 앵커 받침을 아래에서 쥔 오른손. g 원점 = 받침 바닥 */
 export function anchorHoldHand(g: THREE.Object3D): void {
   attach(g, 'cradle', CRADLE, { aim: [-0.62, 0.3, -0.72], back: [0.35, -0.9, 0.2], at: [0, 0.074, -0.018], to: [0, 0.006, 0], elbow: [0.24, -0.2, 0.3] });
+}
+
+/** 두 손가락을 세운 손(GANGDU): 손등이 화면을 본다. g 원점 = 손바닥 가운데. 왼손은 대쉬, 오른손은 칼바람 */
+export function sealHand(g: THREE.Object3D, left: boolean): void {
+  const s = left ? -1 : 1;
+  attach(g, 'seal', SEAL, { left, aim: [-0.3 * s, 0.86, -0.42], back: [0.3 * s, 0.36, 0.88], at: [0, 0.06, -0.01], to: [0, 0, 0], elbow: [0.13 * s, -0.27, 0.16], shoulder: [0.27 * s, -0.56, 0.3] });
 }
 
 /** 화염병 몸통을 쥔 오른손. g 원점 = 병 몸통 가운데 */

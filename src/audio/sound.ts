@@ -8,6 +8,7 @@ import { createRng } from '../game/rng';
 import { FOLEY, renderFoley, type FoleyKind } from './foley';
 import { PRIME_FOLEY_GAIN, renderPrimeAce, renderPrimeFoley, renderPrimeKill } from './prime';
 import { renderImpact, type ImpactKind } from './impacts';
+import { renderBladeThrow } from './blades';
 import { GUN_VOICES, GUNSHOT_RATE, renderGunshot, type GunId } from './gunshot';
 
 type Pos = readonly [number, number, number];
@@ -253,6 +254,19 @@ export class SoundEngine {
     return buf;
   }
 
+  /** 칼바람을 한꺼번에 던지는 소리(개수별) */
+  private volleyBuffer(count: number): AudioBuffer {
+    const key = `volley:${count}`;
+    let buf = this.shots.get(key);
+    if (!buf) {
+      const data = renderBladeThrow(count, GUNSHOT_RATE, 7300 + count);
+      buf = this.ctx!.createBuffer(1, data.length, GUNSHOT_RATE);
+      buf.copyToChannel(data, 0);
+      this.shots.set(key, buf);
+    }
+    return buf;
+  }
+
   /** 아직 굽지 않은 소리(경기에 먼저 쓰이는 순서) */
   private bakeJobs: (() => void)[] = [];
   private bakeTotal = 0;
@@ -277,6 +291,7 @@ export class SoundEngine {
     for (const gun of Object.keys(GUN_VOICES) as GunId[]) {
       for (let i = 0; i < SHOT_VARIANTS; i++) jobs.push(() => void this.shotBuffer(gun, 'default', i));
     }
+    for (let n = 2; n <= 5; n++) jobs.push(() => void this.volleyBuffer(n));
     for (let i = 0; i < SHOT_VARIANTS; i++) jobs.push(() => void this.shotBuffer('viper', 'funky_cyber', i), () => void this.shotBuffer('viper', 'prime', i));
     for (const k of Object.keys(FOLEY) as FoleyKind[]) jobs.push(() => void this.foleyBuffer(k, true));
     for (let n = 1; n <= PRIME_ACE; n++) jobs.push(() => void this.primeKillBuffer(n));
@@ -288,8 +303,8 @@ export class SoundEngine {
     setTimeout(next, 200);
   }
 
-  /** 총성. pos가 없으면 내 총. 멀리서 쏘면 작을 뿐 아니라 먹먹하게 들린다 */
-  shot(weapon: WeaponId, pos: Pos | null, preset: SkinSoundPreset = 'default'): void {
+  /** 총성. count = 한꺼번에 던진 칼날 수(칼바람). pos가 없으면 내 총. 멀리서 쏘면 작을 뿐 아니라 먹먹하게 들린다 */
+  shot(weapon: WeaponId, pos: Pos | null, preset: SkinSoundPreset = 'default', count = 1): void {
     if (!this.ready || weapon === 'knife') return;
     const ctx = this.ctx!;
     if (pos) {
@@ -299,7 +314,7 @@ export class SoundEngine {
     }
     const t = ctx.currentTime;
     this.shotCount++;
-    const buf = this.shotBuffer(weapon, preset, this.shotCount % SHOT_VARIANTS);
+    const buf = weapon === 'blades' && count > 1 ? this.volleyBuffer(Math.min(5, count)) : this.shotBuffer(weapon, preset, this.shotCount % SHOT_VARIANTS);
     const d = this.out(pos, buf.duration * 1.05);
     if (!d) return;
     const src = ctx.createBufferSource();

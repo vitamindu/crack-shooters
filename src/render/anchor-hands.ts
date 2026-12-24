@@ -1,5 +1,5 @@
 /**
- * 능력을 쓰는 1인칭 오른손(§P): LEE의 앵커 들기와 튕기기, DR. WOO의 화염병 들기와 던지기. 카메라에 붙는다.
+ * 능력을 쓰는 1인칭 오른손(§P): LEE의 앵커 들기와 튕기기, DR. WOO의 화염병 들기와 던지기, GANGDU의 대쉬(왼손). 카메라에 붙는다.
  * 튕기는 동작: 올리기 → 엄지와 가운뎃손가락을 대고 있다가 snap초에 튕김 → 내리기
  */
 import * as THREE from 'three';
@@ -8,7 +8,7 @@ import { AGENTS } from '../data/agents';
 import { buildHeldAnchor } from './anchors-view';
 import { buildHeldOrb } from './ult-view';
 import { buildHeldTrap } from './traps-view';
-import { anchorHoldHand, bottleHand, snapHand } from './models/arms';
+import { anchorHoldHand, bottleHand, sealHand, snapHand } from './models/arms';
 import { buildThrowableMesh } from './models/weapons';
 
 const SNAP_AT = AGENTS.lee.anchor!.snap;
@@ -22,10 +22,30 @@ const BOTTLE_POS = new THREE.Vector3(0.16, -0.12, -0.46);
 /** 던지는 동작(초): 앞으로 뻗었다 내려간다 */
 const THROW_TIME = 0.32;
 
+/** 대쉬(초): 왼손 두 손가락으로 바람을 가르고 내려간다 */
+const DASH_TIME = 0.48;
+
 const smooth = (t: number): number => {
   const k = Math.min(1, Math.max(0, t));
   return k * k * (3 - 2 * k);
 };
+
+/** 끝으로 갈수록 가늘어지는 납작한 호(XY 평면) */
+function windArc(r: number, len: number, w: number): THREE.BufferGeometry {
+  const n = 18;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * len;
+    const half = (w / 2) * Math.sin((i / n) * Math.PI) ** 0.6;
+    for (const k of [r - half, r + half]) pos.push(Math.cos(a) * k, Math.sin(a) * k, 0);
+    if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
 
 export class AnchorHands {
   readonly group = new THREE.Group();
@@ -42,6 +62,10 @@ export class AnchorHands {
   private hadBottle = false;
   /** 던진 뒤 지난 시간(음수면 쉬는 중) */
   private throwT = -1;
+  private readonly dash = new THREE.Group();
+  private readonly wind: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private dashT = -1;
+  private wasDashing = false;
   private raise = 0;
   /** 튕기기를 시작한 뒤 지난 시간(음수면 쉬는 중) */
   private snapT = -1;
@@ -68,6 +92,15 @@ export class AnchorHands {
       new THREE.MeshBasicMaterial({ color: 0x8fe0ff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
     );
     this.snap.add(this.spark);
+    // 대쉬: 손끝이 지나간 자리에 남는 바람 줄기 셋(가늘어지는 호)
+    this.wind = new THREE.Mesh(
+      mergeGeometries([0, 1, 2].map((i) => windArc(0.2 + i * 0.045, 1.5 - i * 0.28, 0.011 - i * 0.002)))!,
+      new THREE.MeshBasicMaterial({ color: 0xbdf3ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
+    );
+    sealHand(this.dash, true);
+    this.dash.scale.setScalar(scale);
+    this.dash.visible = this.wind.visible = false;
+    this.group.add(this.dash, this.wind);
     this.hold.scale.setScalar(scale);
     this.snap.scale.setScalar(scale);
     this.bottle.scale.setScalar(scale);
@@ -84,7 +117,36 @@ export class AnchorHands {
   warm(on: boolean): void {
     this.warming = on;
     this.group.position.z = on ? 8 : 0;
-    this.hold.visible = this.snap.visible = this.bottle.visible = on;
+    this.hold.visible = this.snap.visible = this.bottle.visible = this.dash.visible = this.wind.visible = on;
+  }
+
+  /** 대쉬하는 왼손이 화면에 있는가(총을 받치던 왼손을 숨긴다) */
+  get dashing(): boolean {
+    return this.dashT >= 0;
+  }
+
+  updateDash(active: boolean, dt: number): void {
+    if (this.warming) return;
+    if (active && !this.wasDashing) this.dashT = 0;
+    this.wasDashing = active;
+    if (this.dashT < 0) return;
+    this.dashT += dt;
+    const u = this.dashT / DASH_TIME;
+    if (u >= 1) {
+      this.dashT = -1;
+      this.dash.visible = this.wind.visible = false;
+      return;
+    }
+    this.dash.visible = this.wind.visible = true;
+    // 왼쪽 아래에서 올라와 가운데로 가르며 손끝을 앞으로 뻗고, 옆으로 내려간다
+    const cut = smooth(u / 0.32);
+    const fall = smooth((u - 0.58) / 0.42);
+    this.dash.position.set(-0.3 + cut * 0.15 - fall * 0.1, -0.3 + cut * 0.19 - fall * 0.34, -0.42 - cut * 0.08);
+    this.dash.rotation.set(0.35 - cut * 0.85, 0, 0.75 - cut * 0.95 + fall * 0.3);
+    this.wind.position.set(-0.24, -0.2, -0.5);
+    this.wind.rotation.set(-0.5, 0.25, 1.1 - cut * 1.35);
+    this.wind.scale.setScalar(0.8 + u * 0.5);
+    this.wind.material.opacity = 0.75 * smooth(u / 0.16) * (1 - smooth((u - 0.3) / 0.45));
   }
 
   /** 화염병: held 들고 있는가, thrown 이미 던졌는가(놓은 것이 던진 것인지 도로 넣은 것인지) */
