@@ -1,5 +1,5 @@
 /** 플레이어 이동 시뮬레이션(고정 틱). 서버와 클라이언트가 같은 코드를 쓴다. */
-import type { Dash, Regen } from '../data/agents';
+import type { AgentDef, Dash, Regen } from '../data/agents';
 import type { Anchor } from './anchor';
 import { CAMERA_FX } from '../data/effects';
 import { MOVEMENT, PLAYER_SHAPE, PLAYER_STATS, fallDamage, jumpSpeed } from '../data/movement';
@@ -61,7 +61,7 @@ export interface PlayerState {
   dashX: number;
   dashZ: number;
   dashReady: boolean;
-  dashKills: number;
+  skillKills: number;
   /** 앵커(§P P-8): 세워 둔 앵커와, 설치·이동을 다시 할 수 있을 때까지 남은 시간(초) */
   anchor: Anchor | null;
   anchorCool: number;
@@ -101,7 +101,7 @@ export function createPlayer(spawn: Spawn): PlayerState {
     peakY: spawn.pos[1],
     health: PLAYER_STATS.maxHealth, alive: true, gait: 'idle', invulnerable: 0, armor: 0,
     eyeCrouch: 0, eyeStep: 0, unhurt: 0,
-    dashLeft: 0, dashX: 0, dashZ: 0, dashReady: true, dashKills: 0,
+    dashLeft: 0, dashX: 0, dashZ: 0, dashReady: true, skillKills: 0,
     anchor: null, anchorCool: 0, anchorHeld: false, anchorSnap: 0,
     skillUsed: false, shieldLeft: 0, molotovHeld: false,
   };
@@ -196,17 +196,19 @@ export function startDash(s: PlayerState, input: PlayerInput, dash: Dash): boole
   s.dashZ = ((-cos * my - sin * mx) / mag) * dash.speed;
   s.dashLeft = dash.time;
   s.dashReady = false;
-  s.dashKills = 0;
+  s.skillKills = 0;
   return true;
 }
 
-/** 킬 하나: 대쉬를 쓴 뒤 정한 만큼 킬하면 다시 쓸 수 있다 */
-export function dashKill(s: PlayerState, dash: Dash | null): void {
-  if (!dash || s.dashReady || !s.alive) return;
-  s.dashKills++;
-  if (s.dashKills < dash.kills) return;
+/** 킬 하나: 능력(대쉬·보호막·화염병)을 쓴 뒤 정한 만큼 킬하면 다시 쓸 수 있다. 앵커는 시간으로만 돌아온다 */
+export function skillKill(s: PlayerState, agent: Pick<AgentDef, 'dash' | 'shield' | 'molotov'>): void {
+  const need = (agent.dash ?? agent.shield ?? agent.molotov)?.kills;
+  if (!need || !s.alive || (s.dashReady && !s.skillUsed)) return;
+  s.skillKills++;
+  if (s.skillKills < need) return;
   s.dashReady = true;
-  s.dashKills = 0;
+  s.skillUsed = false;
+  s.skillKills = 0;
 }
 
 /** 한 틱 진행. 상태를 직접 바꾸고 이벤트를 돌려준다. */

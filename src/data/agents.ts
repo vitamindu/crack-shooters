@@ -34,10 +34,14 @@ export interface AnchorSkill {
 /** 보호막: 라운드(부활)마다 한 번. time초 안에 받는 상대 공격 한 번을 막고 사라진다(낙하·설치 폭탄은 못 막는다) */
 export interface ShieldSkill {
   time: number;
+  /** 쓴 뒤 이만큼 킬하면 다시 쓸 수 있다 */
+  kills: number;
 }
 
 /** 화염병: 라운드(부활)마다 한 번. 바닥에 닿으면 radius(m) 불길이 duration초 동안 tick초마다 상대를 damage만큼 태우고, 던진 사람은 heal만큼 회복한다 */
 export interface MolotovSkill {
+  /** 던진 뒤 이만큼 킬하면 다시 쓸 수 있다 */
+  kills: number;
   radius: number;
   duration: number;
   tick: number;
@@ -84,15 +88,15 @@ export const AGENTS: Readonly<Record<AgentId, AgentDef>> = {
   },
   pig: {
     id: 'pig', name: 'MR. PIG',
-    skill: '라운드마다 한 번 보호막을 두른다. 10초 안에 받는 상대 공격 한 번을 완전히 막아 준다(낙하·설치 폭탄 제외)',
+    skill: '라운드마다 한 번 보호막을 두른다. 10초 안에 받는 상대 공격 한 번을 완전히 막아 준다(낙하·설치 폭탄 제외). 2킬하면 다시 쓸 수 있다',
     regen: null, dash: null, anchor: null,
-    shield: { time: 10 },
+    shield: { time: 10, kills: 2 },
   },
   woo: {
     id: 'woo', name: 'DR. WOO',
-    skill: '라운드마다 한 번 화염병을 꺼내 던진다. 불길은 5초 동안 상대를 태우고, 던진 자신은 그 안에서 체력을 회복한다(방어구 제외)',
+    skill: '라운드마다 한 번 화염병을 꺼내 던진다. 불길은 5초 동안 상대를 태우고, 던진 자신은 그 안에서 체력을 회복한다(방어구 제외). 2킬하면 다시 쓸 수 있다',
     regen: null, dash: null, anchor: null,
-    molotov: { radius: 1.8, duration: 5, tick: 0.25, damage: 5, heal: 3, settle: 0.3 },
+    molotov: { kills: 2, radius: 1.8, duration: 5, tick: 0.25, damage: 5, heal: 3, settle: 0.3 },
   },
 };
 

@@ -445,7 +445,7 @@ function updateSkillButtons(m: MatchState | null, p: PracticeState['player']): v
   let note = '';
   if (dash) {
     controls.setIcon('skill', ICON.dash);
-    if (!p.dashReady) note = `${p.dashKills}/${dash.kills}킬`;
+    if (!p.dashReady) note = `${p.skillKills}/${dash.kills}킬`;
   } else if (anchor) {
     controls.setIcon('skill', p.anchor ? ICON.teleport : ICON.anchor);
     const far = anchorDistance(p);
@@ -453,7 +453,7 @@ function updateSkillButtons(m: MatchState | null, p: PracticeState['player']): v
     else if (p.anchor && far > anchor.range) note = `${Math.round(far)}m`;
   } else if (oneShot) {
     controls.setIcon('skill', def?.shield ? ICON.shield : ICON.molotov);
-    if (p.skillUsed) note = p.shieldLeft > 0 ? `${Math.ceil(p.shieldLeft)}초` : '사용함';
+    if (p.skillUsed) note = p.shieldLeft > 0 ? `${Math.ceil(p.shieldLeft)}초` : `${p.skillKills}/${(def?.shield ?? def?.molotov)!.kills}킬`;
   }
   const btn = controls.buttons.skill;
   btn.classList.toggle('spent', note !== '');

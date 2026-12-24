@@ -1,5 +1,5 @@
 /**
- * MR. PIG의 보호막과 DR. WOO의 화염병(§P P-9, P-10). 둘 다 라운드(부활)마다 한 번. 서버와 화면 예측이 같이 쓴다.
+ * MR. PIG의 보호막과 DR. WOO의 화염병(§P P-9, P-10). 둘 다 라운드(부활)마다 한 번, 쓴 뒤 2킬하면 다시. 서버와 화면 예측이 같이 쓴다.
  */
 import type { MolotovSkill, ShieldSkill } from '../data/agents';
 import { PLAYER_STATS } from '../data/movement';
@@ -25,6 +25,7 @@ export interface Fire {
 export function useShield(p: PlayerState, def: ShieldSkill | undefined, inp: PlayerInput, allowed: boolean): boolean {
   if (!def || !allowed || !p.alive || p.skillUsed || !inp.skill) return false;
   p.skillUsed = true;
+  p.skillKills = 0;
   p.shieldLeft = def.time;
   return true;
 }
@@ -54,7 +55,10 @@ export function useMolotov(p: PlayerState, l: Loadout, def: MolotovSkill | undef
   }
   p.molotovHeld = false;
   l.equipLeft = Math.max(l.equipLeft, def.settle);
-  if (thrown) p.skillUsed = true;
+  if (thrown) {
+    p.skillUsed = true;
+    p.skillKills = 0;
+  }
   return thrown;
 }
 

@@ -17,7 +17,7 @@ import { SHOOTING, WEAPONS, damageAt, type WeaponId } from '../data/weapons';
 import { botFired, botMuzzle, createBrain, hearSound, resetBrain, thinkBot, type Bot, type BotContext, type Fighter } from './bots';
 import type { BombSite, MapData, MapBox, MatchLayout, Side, SiteId, Spawn, Vec3, World } from './map';
 import { buildNav, nearestNode, nodeIndex, type Nav } from './nav';
-import { createPlayer, damagePlayer, dashKill, eyeHeight, regenPlayer, startDash, stepPlayer, type DeathCause, type PlayerState } from './player';
+import { createPlayer, damagePlayer, eyeHeight, regenPlayer, skillKill, startDash, stepPlayer, type DeathCause, type PlayerState } from './player';
 import {
   meleeTrace, resolveFire, stepThrown, type GameEvent, type Pellet, type PracticeInput, type PracticeState,
 } from './practice';
@@ -1011,7 +1011,7 @@ export function stepMatch(
       type: 'kill', victimId: f.id, pos: [f.p.x, f.p.y, f.p.z],
       entry: { killer: killer ? killer.name : f.name, victim: f.name, killerTeam: killer ? killer.team : null, victimTeam: f.team, weapon: k.weapon, head: k.head, ...(k.pen ? { pen: true } : {}), ...(killer ? { killerAgent: killer.agent } : {}), victimAgent: f.agent },
     });
-    if (killer && killer.team !== f.team) dashKill(killer.p, AGENTS[killer.agent].dash);
+    if (killer && killer.team !== f.team) skillKill(killer.p, AGENTS[killer.agent]);
     // 킬 보상(E2-3)과 무기 떨어뜨리기(§E-2-1): 주무기, 없으면 기본이 아닌 권총
     if (st.mode === 'bomb' && killer && killer.team !== f.team) earn(killer.wallet, ECONOMY.killReward);
     if (st.mode === 'bomb') deathDrop(worlds.world, st, f);

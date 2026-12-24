@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AGENTS } from '../../../src/data/agents';
 import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
 import { NO_ITEM_INPUT, createMatch, matchWorlds, startRound, stepMatch, type MatchEvent, type MatchInput } from '../../../src/game/match';
-import { createPlayer, damagePlayer, emptyInput, eyeHeight, regenPlayer, type PlayerState } from '../../../src/game/player';
+import { createPlayer, damagePlayer, emptyInput, eyeHeight, regenPlayer, skillKill, type PlayerState } from '../../../src/game/player';
 import { emptyCombatInput } from '../../../src/game/weapons';
 import { anchorShotDamage, anchorSpot, hurtAnchor } from '../../../src/game/anchor';
 import { isFree } from '../../../src/game/collision';
@@ -142,9 +142,9 @@ describe('GANGDU: 대쉬', () => {
     kill(0);
     go({ skill: true });
     kill(1);
-    expect([st.player.dashReady, st.player.dashKills]).toEqual([false, 1]);
+    expect([st.player.dashReady, st.player.skillKills]).toEqual([false, 1]);
     kill(2);
-    expect([st.player.dashReady, st.player.dashKills]).toEqual([true, 0]);
+    expect([st.player.dashReady, st.player.skillKills]).toEqual([true, 0]);
   });
 
   it('폭파 구매 단계에는 못 쓰고, 라운드가 바뀌면 다시 찬다. 다른 요원은 못 쓴다', () => {
@@ -392,6 +392,39 @@ describe('MR. PIG·DR. WOO: 라운드마다 한 번 쓰는 능력', () => {
     expect(p.shieldLeft).toBe(0);
     expect(go({ skill: true }).some((e) => e.type === 'shield')).toBe(false);
     expect(st.player.skillUsed).toBe(true);
+  });
+
+  it('보호막도 화염병도 쓴 뒤 2킬하면 다시 쓸 수 있다. 쓰기 전 킬은 치지 않는다', () => {
+    for (const agent of ['pig', 'woo'] as const) {
+      const { p, foe, go } = setup(agent, 3);
+      const kill = (): void => {
+        Object.assign(foe.p, { health: 1, armor: 0, invulnerable: 0, alive: true });
+        foe.seenAlive = true;
+        go({ fire: true, pitch: -0.05 });
+        expect(foe.p.alive).toBe(false);
+        go({}, 40);
+      };
+      go({}, 60);
+      kill();
+      expect(p.skillKills).toBe(0);
+      go({ skill: true });
+      if (agent === 'woo') go({ skill: true, pitch: 1 });
+      expect(p.skillUsed).toBe(true);
+      go({}, 40);
+      kill();
+      expect([p.skillUsed, p.skillKills]).toEqual([true, 1]);
+      kill();
+      expect([p.skillUsed, p.skillKills]).toEqual([false, 0]);
+      go({ skill: true });
+      expect(agent === 'pig' ? p.shieldLeft > 9.9 : p.molotovHeld).toBe(true);
+    }
+  });
+
+  it('LEE의 앵커는 킬해도 기다리는 시간이 그대로다', () => {
+    const p = createPlayer({ pos: [0, 0, 0], yaw: 0 });
+    p.anchorCool = 15;
+    for (let i = 0; i < 3; i++) skillKill(p, AGENTS.lee);
+    expect([p.anchorCool, p.skillKills]).toEqual([15, 0]);
   });
 
   it('폭파 구매 단계에는 못 켜고, 새 라운드에는 다시 쓸 수 있다. 낙하 피해는 막지 않는다', () => {

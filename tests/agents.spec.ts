@@ -128,7 +128,7 @@ for (const agent of ['pig', 'woo'] as const) {
       await page.waitForTimeout(400);
       await page.screenshot({ path: 'test-results/shield.png' });
       await page.evaluate(() => (window.__cs!.match()!.player.shieldLeft = 0));
-      await expect(btn).toHaveAttribute('data-note', '사용함');
+      await expect(btn).toHaveAttribute('data-note', '0/2킬');
       await expect(page.locator('.shield-fx')).toBeHidden();
     } else {
       await expect(btn).toHaveClass(/armed/);
@@ -136,7 +136,7 @@ for (const agent of ['pig', 'woo'] as const) {
       await page.waitForTimeout(500);
       await page.screenshot({ path: 'test-results/molotov-hold.png' });
       await press();
-      await expect(btn).toHaveAttribute('data-note', '사용함');
+      await expect(btn).toHaveAttribute('data-note', '0/2킬');
       await expect.poll(() => page.evaluate(() => window.__cs!.match()!.fires.length)).toBe(1);
       await page.waitForTimeout(700);
       await page.screenshot({ path: 'test-results/molotov-fire.png' });
