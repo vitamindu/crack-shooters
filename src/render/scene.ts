@@ -5,6 +5,22 @@ import type { MapData } from '../game/map';
 import { buildMapView } from './map-view';
 import { SUN_POS, SunBaker, setSunShade, syncSunLights } from './sun-bake';
 
+/** 화면 색감: 밝기·그늘·채도·대비를 물체를 칠할 때 함께 계산한다(화면을 한 번 더 그리지 않는다) */
+interface Look { exposure: number; ambient: number; fill: number; sun: number; sky: number; haze: number; sat: number; contrast: number }
+const LOOKS: Record<string, Look> = {
+  now: { exposure: 1, ambient: 1, fill: 1, sun: 1, sky: 1, haze: 1, sat: 1, contrast: 0 },
+  a: { exposure: 0.84, ambient: 0.8, fill: 0.85, sun: 1.05, sky: 0.8, haze: 1.35, sat: 1.18, contrast: 0.3 },
+  b: { exposure: 0.7, ambient: 0.66, fill: 0.75, sun: 1.12, sky: 0.6, haze: 1.6, sat: 1.3, contrast: 0.5 },
+};
+const LOOK = LOOKS[new URLSearchParams(location.search).get('look') ?? 'now']!;
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(/vec3 CustomToneMapping\( vec3 color \) \{[^}]*\}/, `vec3 CustomToneMapping( vec3 color ) {
+  color = ACESFilmicToneMapping( color );
+  color = max( mix( vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), color, ${LOOK.sat.toFixed(3)} ), 0.0 );
+  vec3 c = sqrt( min( color, 1.0 ) );
+  c = mix( c, c * c * ( 3.0 - 2.0 * c ), ${LOOK.contrast.toFixed(3)} );
+  return c * c;
+}`);
+
 export interface CameraPose {
   x: number;
   y: number;
@@ -52,8 +68,8 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
   // 2560×1600 화면에서 픽셀비 2 그대로는 무겁다. 상한을 두고 3단계에서 측정해 조정한다.
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMapping = THREE.CustomToneMapping;
+  renderer.toneMappingExposure = 1.06 * LOOK.exposure;
   lightenShadows();
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -151,17 +167,17 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
 
   const applyAtmosphere = (id: string): void => {
     const a = MAP_ATMO[id] ?? DEFAULT_ATMO;
-    bgColor.setHex(a.sky);
-    fog.color.setHex(a.fog);
-    fog.near = a.fogNear;
-    fog.far = a.fogFar;
+    bgColor.setHex(a.sky).multiplyScalar(LOOK.sky);
+    fog.color.setHex(a.fog).multiplyScalar(LOOK.sky);
+    fog.near = a.fogNear * LOOK.haze;
+    fog.far = a.fogFar * LOOK.haze;
     hemi.color.setHex(a.hemiSky);
     hemi.groundColor.setHex(a.hemiGround);
-    hemi.intensity = a.hemiInt;
+    hemi.intensity = a.hemiInt * LOOK.ambient;
     sun.color.setHex(a.sunColor);
-    sun.intensity = a.sunInt;
+    sun.intensity = a.sunInt * LOOK.sun;
     fill.color.setHex(a.fillColor);
-    fill.intensity = a.fillInt;
+    fill.intensity = a.fillInt * LOOK.fill;
     syncSunLights({ sun, fill, hemi });
   };
   applyAtmosphere(map.id);
