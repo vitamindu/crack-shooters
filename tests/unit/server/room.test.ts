@@ -60,7 +60,7 @@ describe('서버 경기 방(§J-3)', () => {
     r.input('a0', [encodeInput(1, idle({ jump: true, moveY: 1 }))]);
     r.step();
     const b = r.st.bots[0]!;
-    for (let i = 0; i < 90; i++) r.step();
+    for (let i = 0; i < 55; i++) r.step();
     expect(b.p.grounded).toBe(true);
     expect(b.p.gait).not.toBe('idle');
   });
@@ -239,6 +239,103 @@ describe('서버 경기 방(§J-3)', () => {
     const { r, results } = room(1);
     r.leave('b0');
     expect(results[0]!.r.rank).toBeUndefined();
+  });
+});
+
+describe('재접속(§J-1)', () => {
+  const run = (r: MatchRoom, sec: number) => { for (let i = 0; i < sec * NET.tickRate; i++) r.step(); };
+
+  it('끊기면 자리가 남고 가만히 선다. 돌아오면 하던 경기를 처음부터 다시 받고 입력 번호도 새로 센다', () => {
+    const { r, inbox, last } = room(1, 'tdm');
+    const b = r.st.bots[0]!;
+    r.input('a0', [1, 2, 3].map((s) => encodeInput(s, idle({ moveY: 1, yaw: b.p.yaw, fire: true }))));
+    run(r, 0.1);
+    r.lose('a0');
+    run(r, 0.5);
+    const at = [b.p.x, b.p.z];
+    const ammo = b.loadout.secondary!.mag;
+    run(r, 5);
+    expect([b.p.x, b.p.z]).toEqual(at);
+    expect(b.loadout.secondary!.mag).toBe(ammo);
+    expect(b.gone).toBeFalsy();
+    expect(r.has('a0')).toBe(true);
+    const away = inbox.get('b0')!.filter((m) => m.t === 'away');
+    expect(away).toEqual([{ t: 'away', list: [{ name: '우리0', left: 60 }] }]);
+
+    const from = inbox.get('a0')!.length;
+    r.resume('a0');
+    const got = inbox.get('a0')!.slice(from);
+    expect(got.map((m) => m.t)).toEqual(['start', 'snap', 'stats', 'away']);
+    expect(got[0]!.t === 'start' && [got[0]!.m.resume, got[0]!.m.you]).toEqual([true, 1]);
+    expect(got[3]).toEqual({ t: 'away', list: [] });
+    r.input('a0', [encodeInput(1, idle({ moveY: 1, yaw: b.p.yaw }))]);
+    run(r, 0.1);
+    expect(last('a0').ack).toBe(1);
+  });
+
+  it('60초가 지나면 탈주로 치고 상대가 이긴다', () => {
+    const { r, results, last } = room(1, 'tdm');
+    r.lose('a0');
+    run(r, 59.5);
+    expect(results).toEqual([]);
+    run(r, 1);
+    expect(r.has('a0')).toBe(false);
+    expect(last('b0').game.winner).toBe('them');
+    expect(results.find((x) => x.key === 'a0')!.r.result).toBe('loss');
+  });
+
+  it('기다리는 동안 데스매치에서 죽으면 돌아올 때까지 부활하지 않는다', () => {
+    const { r } = room(1, 'tdm');
+    const b = r.st.bots[0]!;
+    r.lose('a0');
+    b.p.alive = false;
+    b.p.health = 0;
+    b.killedBy = { by: 2, weapon: 'spark', head: false };
+    run(r, TDM.respawnDelay + 5);
+    expect(b.p.alive).toBe(false);
+    r.resume('a0');
+    run(r, 0.5);
+    expect(b.p.alive).toBe(true);
+  });
+
+  it('폭탄을 들고 끊기면 내려놓는다', () => {
+    const { r } = room(2, 'bomb');
+    while (r.st.phase !== 'live') r.step();
+    const key = r.st.bomb.carrier! <= 2 ? `a${r.st.bomb.carrier! - 1}` : `b${r.st.bomb.carrier! - 3}`;
+    const who = r.st.bomb.carrier;
+    r.lose(key);
+    run(r, 2);
+    expect(r.st.bomb.status).toBe('dropped');
+    expect(r.st.bomb.carrier).not.toBe(who);
+  });
+
+  it('입력이 1초 넘게 안 오면 달리던 것을 멈춘다', () => {
+    const { r } = room(1, 'tdm');
+    const b = r.st.bots[0]!;
+    r.input('a0', [encodeInput(1, idle({ moveX: 1, yaw: b.p.yaw }))]);
+    run(r, 1.5);
+    expect(Math.hypot(b.p.vx, b.p.vz)).toBeLessThan(0.01);
+  });
+
+  it('요원을 고르는 중에 끊기면 취소되지 않고, 돌아오면 고르던 창을 다시 받는다', () => {
+    const inbox = new Map<string, ServerMsg[]>();
+    const r = new MatchRoom('tdm', [{ key: 'a0', name: '가', team: 'us' }, { key: 'b0', name: '나', team: 'them' }], 7, (k, m) => inbox.set(k, [...(inbox.get(k) ?? []), m]));
+    r.select(20);
+    r.pickAgent('a0', 'lee', false);
+    r.lose('a0');
+    run(r, 2);
+    expect(r.closed).toBe(false);
+    r.resume('a0');
+    const sel = inbox.get('a0')!.filter((m) => m.t === 'select').at(-1);
+    expect(sel?.t === 'select' && sel.m.team[0]!.agent).toBe('lee');
+    // 고르는 시간 안에 못 돌아오면 취소한다. 모두 확정했어도 끊긴 사람이 있으면 기다린다
+    r.pickAgent('a0', 'lee', true);
+    r.pickAgent('b0', 'h', true);
+    r.lose('a0');
+    run(r, 1);
+    expect(r.closed).toBe(false);
+    run(r, 20);
+    expect(inbox.get('b0')!.at(-1)).toEqual({ t: 'end', why: 'dodge' });
   });
 });
 

@@ -84,6 +84,8 @@ import { ICON, throwIcon, ultIcon } from './ui/icons';
 import { OnlineScreen } from './ui/online';
 import { NetClient } from './net/client';
 import { NetMatch } from './net/online-match';
+import { REJOIN_SEC } from './net/protocol';
+import { NetLost } from './ui/net-lost';
 import { GameChat } from './ui/game-chat';
 import type { AgentSelectInfo, MatchStartInfo } from './net/protocol';
 import { setText } from './ui/dom';
@@ -285,18 +287,25 @@ matchHud.setFaces((s) => {
 });
 matchHud.setTableSource(() => ({ list: Object.values(match()?.stats.byId ?? {}), myId: PLAYER_ID }));
 
+// 연결이 끊겨도 자리가 남아 있는 동안 다시 잇는다(§J-1)
+const netLost = new NetLost(hudRoot, REJOIN_SEC);
+/** 돌아온 뒤 첫 스냅샷에서 서버가 아는 방향으로 시점을 맞춘다(앱을 새로 켰을 때) */
+let faceServer = false;
+
 // 온라인: 서버 연결과 로비 화면
 const netClient = new NetClient({
   status: (s) => {
     onlineScreen.setStatus(s);
-    if (s === 'closed' && net) endOnline('연결이 끊겨 경기에서 나갔습니다(탈주 처리)');
-    else if (s === 'closed' && selecting) cancelSelect('연결이 끊겨 경기가 취소됐습니다');
+    if (s === 'closed' && (net || selecting)) netLost.begin();
   },
   session: (loggedIn) => {
     onlineScreen.setSession(loggedIn);
     if (loggedIn && pendingLogout) netClient.logout();
     else if (!loggedIn) {
       pendingLogout = false;
+      // 다른 기기에서 같은 계정으로 들어왔다
+      if (selecting) cancelSelect(null);
+      endOnline(null);
       // 온라인 화면에서 로그아웃했거나 다른 기기에서 같은 계정으로 들어왔다: 다시 로그인 화면으로
       if (!gate && !net && (onlineScreen.visible || rankedScreen.visible)) {
         rankedScreen.hide();
@@ -315,10 +324,35 @@ const netClient = new NetClient({
     const onlineCnt = s.friends.filter((f) => f.status !== 'offline').length;
     menu.setFriendBadge(onlineCnt, s.invites.length + s.friends.reduce((n, f) => n + f.unread, 0));
     if (gate && !pendingLogout && netClient.loggedIn) finishGate();
+    // 하던 경기가 남아 있으면 상태보다 먼저 온다. 안 왔으면 그 경기는 끝났다
+    if (netLost.lost) {
+      if (selecting) cancelSelect('끊긴 사이에 경기가 취소됐습니다');
+      else endOnline('끊긴 사이에 경기가 끝났습니다');
+    }
   },
-  select: (m) => selectOnline(m),
-  start: (m) => startOnline(m),
-  snap: (s) => net?.applySnap(s, performance.now() / 1000),
+  select: (m) => {
+    if (pendingLogout) return;
+    if (gate) finishGate();
+    netLost.end();
+    selectOnline(m);
+  },
+  start: (m) => {
+    if (pendingLogout) return;
+    if (gate) finishGate();
+    netLost.end();
+    if (m.resume && net?.info.seed === m.seed) resumeOnline(m);
+    else startOnline(m);
+  },
+  snap: (s) => {
+    if (!net) return;
+    netLost.heard();
+    net.applySnap(s, performance.now() / 1000);
+    if (faceServer) {
+      faceServer = false;
+      controls.setView(net.st.player.yaw, net.st.player.pitch);
+    }
+  },
+  away: (list) => netLost.setAway(list),
   stats: (s) => {
     net?.applyStats(s);
     matchHud.refreshTable();
@@ -333,7 +367,10 @@ const netClient = new NetClient({
     else notice(`경기를 나가 랭크 점수가 바뀌었습니다: ${signed(r.after - r.before)}점`);
   },
   end: (why) => (selecting ? cancelSelect(why === 'dodge' ? '요원을 고르는 중에 나간 사람이 있어 경기가 취소됐습니다' : null) : endOnline(null)),
-  error: (c) => onlineScreen.showCode(c),
+  error: (c) => {
+    if (c === 'version') endOnline(null);
+    onlineScreen.showCode(c);
+  },
 });
 const onlineScreen = new OnlineScreen(netClient, {
   onBack: () => {
@@ -882,6 +919,10 @@ function finishGate(): void {
 const IDLE_DISCONNECT_MS = 120_000;
 let idleTimer = 0;
 let idleDropped = false;
+// 와이파이가 돌아오면 기다리지 않고 바로 잇는다
+window.addEventListener('online', () => {
+  if (netLost.lost) netClient.reconnect();
+});
 document.addEventListener('visibilitychange', () => {
   clearTimeout(idleTimer);
   if (document.hidden) {
@@ -891,6 +932,8 @@ document.addEventListener('visibilitychange', () => {
       idleDropped = true;
       netClient.disconnect();
     }, IDLE_DISCONNECT_MS);
+  } else if (netLost.lost) {
+    netClient.reconnect();
   } else if (idleDropped) {
     idleDropped = false;
     netClient.connect();
@@ -966,6 +1009,7 @@ function selectOnline(info: AgentSelectInfo): void {
 /** 고르는 중에 경기가 취소됐다: 오던 화면으로 */
 function cancelSelect(message: string | null): void {
   selecting = false;
+  netLost.end();
   agentScreen.hide();
   if (matched) openRanked();
   else openOnline();
@@ -1008,9 +1052,15 @@ function startOnline(info: MatchStartInfo): void {
   matched = info.matched;
   matchHud.setRankChange(null);
   paused = false;
+  faceServer = info.resume === true;
+  netLost.setAway([]);
   const n = info.roster.length / 2;
   const ranked = info.ranked ? '랭크전 · ' : '';
   void prepareMatch(`${ranked}${m.mode === 'bomb' ? '폭파' : '팀 데스매치'} · ${n}대${n}`, loadingTeams(m, null, new Map(info.roster.map((x) => [x.name, x.rank]))), () => {
+    if (info.resume) {
+      matchHud.showBanner('재접속', '하던 경기로 돌아왔습니다', 'info', 2);
+      return;
+    }
     matchHud.showBanner(
       `${ranked}${m.mode === 'bomb' ? '라운드 1' : '팀 데스매치'}`,
       m.mode === 'bomb' ? sideHint(m) : `${n}대${n} · 먼저 ${TDM.killTarget}킬`,
@@ -1018,6 +1068,17 @@ function startOnline(info: MatchStartInfo): void {
     );
     sound.roundStart();
   });
+}
+
+/** 잠깐 끊겼다가 같은 화면에서 다시 이어졌다: 준비한 것은 그대로 두고 경기 상태만 서버 것으로 새로 만든다 */
+function resumeOnline(info: MatchStartInfo): void {
+  net = new NetMatch(map, worlds!, info);
+  st = net.st;
+  queued = [];
+  ultView.clear();
+  resetView(true);
+  faceServer = true;
+  matchHud.showBanner('재접속', '하던 경기로 돌아왔습니다', 'info', 2);
 }
 
 /** 내가 경기에서 나간다(탈주) */
@@ -1031,6 +1092,8 @@ function endOnline(message: string | null): void {
   if (!net) return;
   stopLoading();
   net = null;
+  netLost.end();
+  netLost.setAway([]);
   paused = true;
   killStreak = 0;
   killBanner.clear();
@@ -1073,6 +1136,8 @@ function tick(dt: number): void {
   prev = { x: p.x, y: p.y + eyeHeight(p), z: p.z };
   prevDummies = st.dummies.map((d) => ({ x: d.x, z: d.z }));
   snapBots();
+  // 끊긴 동안은 멈춰 있는다. 그동안 누른 버튼은 돌아올 때 resetView가 비운다
+  if (netLost.lost) return;
   const mm = match();
   // 폭파 모드에서 죽은 뒤: 관전 문구를 누르면 다른 아군으로 바꾼다
   if (mm && mm.mode === 'bomb' && !p.alive && hud.takeSpectateTap()) spectateTarget(mm, true);
@@ -1582,6 +1647,18 @@ settings.subscribe((s) => {
 
 function frame(now: number): void {
   const elapsed = Math.min(0.25, (now - last) / 1000);
+  if (net || netLost.lost) {
+    // 멈칫한 프레임을 끊김으로 세지 않게 한 프레임은 0.1초까지만
+    const act = netLost.update(netLost.lost ? elapsed : Math.min(0.1, elapsed));
+    if (act === 'expired') {
+      const text = '연결이 끊겨 경기에서 나갔습니다(탈주 처리)';
+      if (selecting) cancelSelect(text);
+      else endOnline(text);
+    } else if (act === 'reconnect') {
+      netLost.begin();
+      netClient.reconnect();
+    }
+  }
   last = now;
   if (paused) {
     acc = 0;
@@ -1968,6 +2045,8 @@ declare global {
       pushKillFeed: (entry: KillEntry, streak?: number) => void;
       /** 발로란트 스타일 경기 종료 엔딩 화면 확인용 */
       showEnding: (outcome: EndingOutcome, scoreText?: string) => void;
+      /** 연결 끊김 확인용: 지금 연결을 버린다 */
+      dropNet: () => void;
       /** 화면 효과 확인용: 이벤트를 다음 프레임에 처리한다(판정은 바뀌지 않는다) */
       emit: (e: MatchEvent) => void;
     };
@@ -1984,6 +2063,10 @@ window.__cs = {
   reset: () => startSession(lastChoice, lastOptions),
   showKill: (kills, head = false) => killBanner.show(kills, head),
   showAce: (hero) => matchHud.showAce(hero),
+  dropNet: () => {
+    netLost.begin();
+    netClient.reconnect();
+  },
   pushKillFeed: (entry, streak = 0) => matchHud.kill(entry, streak),
   showEnding: (outcome, scoreText = '13 : 9 라운드') => {
     const title = outcome === 'draw' ? '무승부' : outcome === 'win' ? '승리' : '패배';

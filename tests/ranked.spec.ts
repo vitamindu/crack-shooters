@@ -70,7 +70,8 @@ test('랭크전: 1대1 자동 매칭 → 탈주 → 이긴 쪽 점수 상승 →
   await expect(b.locator('#agents')).toBeVisible({ timeout: 20_000 });
   await expect(b.locator('.ag-back')).toBeHidden();
   await a.close();
-  await expect(b.locator('#agents')).toBeHidden({ timeout: 15_000 });
+  // 잠깐 끊긴 것일 수 있어서 고르는 시간(20초)이 끝날 때까지는 기다린다(§J-1)
+  await expect(b.locator('#agents')).toBeHidden({ timeout: 30_000 });
   await expect(b.locator('#ranked')).toBeVisible();
   await expect(b.locator('.rk-note')).toContainText('취소');
   await expect(b.locator('.rk-into')).toHaveText('75 / 100점');

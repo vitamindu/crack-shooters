@@ -18,7 +18,7 @@ import type { MatchInput } from '../game/match';
 import type { FighterStats } from '../game/stats';
 import { SHOP_ITEMS, type ShopItem } from '../data/economy';
 
-export const PROTOCOL_VERSION = 22;
+export const PROTOCOL_VERSION = 23;
 
 /**
  * 프로필 사진(§J-7): 가운데를 정사각형으로 잘라 size px JPEG data URL로 보낸다.
@@ -245,6 +245,15 @@ export interface AgentSelectInfo {
   team: { id: number; name: string; agent: AgentId; locked: boolean }[];
 }
 
+/** 연결이 끊긴 사람의 자리를 남겨 두는 시간(초, §J-1) */
+export const REJOIN_SEC = 60;
+
+/** 재접속을 기다리는 사람 */
+export interface AwayInfo {
+  name: string;
+  left: number;
+}
+
 export interface MatchStartInfo {
   mode: MatchMode;
   map: string;
@@ -258,6 +267,8 @@ export interface MatchStartInfo {
   ranked: boolean;
   /** 자동 매칭으로 잡힌 경기인가(끝나면 랭크전 화면으로) */
   matched: boolean;
+  /** 하던 경기로 돌아왔다(연결이 끊겼다가 다시 이어짐) */
+  resume?: true;
 }
 
 /** 다른 선수(보이는 것만, §J-3 visibility) */
@@ -556,6 +567,8 @@ export type ServerMsg =
   | { t: 'rank'; r: RankChange }
   /** 경기 방이 닫혔다. dodge: 요원을 고르는 중에 누가 나가 경기가 취소됐다 */
   | { t: 'end'; why?: 'dodge' }
+  /** 재접속을 기다리는 사람들(바뀔 때마다) */
+  | { t: 'away'; list: AwayInfo[] }
   | { t: 'pong'; c: number };
 
 export type { KillEntry };

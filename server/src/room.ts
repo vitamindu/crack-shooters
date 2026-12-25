@@ -18,7 +18,7 @@ import { sellableItems } from '../../src/game/economy';
 import { performance, rankDelta, type RankResult } from '../../src/game/rank';
 import { mvpOf } from '../../src/game/stats';
 import {
-  decodeInput, type MatchDetail, type MatchRecord, type MatchStartInfo, type NetInput, type ServerMsg, type SnapFighter, type Snapshot,
+  REJOIN_SEC, decodeInput, type MatchDetail, type MatchRecord, type MatchStartInfo, type NetInput, type ServerMsg, type SnapFighter, type Snapshot,
 } from '../../src/net/protocol';
 
 export const NET = {
@@ -33,6 +33,8 @@ export const NET = {
    * (같은 움직임을 두 번 하지 않게: 이게 없으면 늦게 온 입력이 한꺼번에 더해져 서버 위치가 앞서 나가고, 화면이 뒤로 튄다)
    */
   maxDebt: 15,
+  /** 입력이 이만큼(틱) 안 오면 이어 쓰던 이동·사격을 멈춘다(연결이 막힌 사람이 계속 달리지 않게) */
+  maxHold: 60,
   /** 경기가 끝나고 방을 닫기까지(초) */
   closeAfter: 8,
 } as const;
@@ -55,7 +57,12 @@ interface Player extends RoomMember {
   /** 건너뛴 입력의 한 번짜리 동작(다음에 처리할 입력에 더한다) */
   carry: NetInput | null;
   events: MatchEvent[];
+  /** 아직 이 경기 사람인가(탈주하면 false) */
   connected: boolean;
+  /** 연결이 끊겨 재접속을 기다리는 남은 시간(초). null이면 이어져 있다 */
+  away: number | null;
+  /** 입력이 안 온 틱 수 */
+  starved: number;
   agent: AgentId;
   locked: boolean;
 }
@@ -125,7 +132,7 @@ export class MatchRoom {
     ordered.forEach((m, i) => {
       const id = i + 1;
       const b = this.bot(id)!;
-      this.players.set(m.key, { ...m, id, queue: [], last: idle(b.p.yaw, 0), ack: -1, debt: 0, carry: null, events: [], connected: true, agent: AGENT_ORDER[0]!, locked: false });
+      this.players.set(m.key, { ...m, id, queue: [], last: idle(b.p.yaw, 0), ack: -1, debt: 0, carry: null, events: [], connected: true, away: null, starved: 0, agent: AGENT_ORDER[0]!, locked: false });
     });
   }
 
@@ -164,13 +171,62 @@ export class MatchRoom {
   start(): void {
     this.pickLeft = null;
     for (const p of this.players.values()) this.bot(p.id)!.agent = p.agent;
-    const roster = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, rank: p.rank, agent: p.agent }));
-    for (const p of this.players.values()) {
-      const m: MatchStartInfo = { mode: this.mode, map: this.map.id, startSide: this.st.startSide, seed: this.seed, you: p.id, roster, ranked: this.ranked, matched: this.matched };
-      this.send(p.key, { t: 'start', m });
-    }
+    for (const p of this.players.values()) this.sendStart(p);
     this.broadcast();
     this.sendStats();
+  }
+
+  private sendStart(p: Player, resume = false): void {
+    const roster = [...this.players.values()].map((q) => ({ id: q.id, name: q.name, team: q.team, rank: q.rank, agent: q.agent }));
+    const m: MatchStartInfo = {
+      mode: this.mode, map: this.map.id, startSide: this.st.startSide, seed: this.seed, you: p.id, roster, ranked: this.ranked, matched: this.matched,
+      ...(resume ? { resume: true as const } : {}),
+    };
+    this.send(p.key, { t: 'start', m });
+  }
+
+  /** 연결이 끊겼다(§J-1): 자리를 REJOIN_SEC초 남겨 둔다. 그동안 가만히 서 있고, 데스매치에서는 죽으면 부활하지 않는다 */
+  lose(key: string): void {
+    const p = this.players.get(key);
+    if (!p || !p.connected || p.away !== null) return;
+    this.settle(p);
+    p.away = REJOIN_SEC;
+    this.sendAway();
+  }
+
+  /** 다시 이어졌다: 하던 경기(또는 요원 선택 창)를 처음부터 다시 보낸다 */
+  resume(key: string): void {
+    const p = this.players.get(key);
+    if (this.closed || !p || !p.connected) return;
+    this.settle(p);
+    p.away = null;
+    if (this.pickLeft !== null) this.sendSelect(p);
+    else {
+      this.sendStart(p, true);
+      this.send(p.key, { t: 'snap', s: this.snapshot(p) });
+      this.send(p.key, { t: 'stats', s: Object.values(this.st.stats.byId) });
+    }
+    this.sendAway();
+  }
+
+  /** 입력을 비우고 보던 쪽을 보고 선다. 입력 번호도 처음부터 */
+  private settle(p: Player): void {
+    const { yaw, pitch } = this.bot(p.id)!.p;
+    Object.assign(p, { queue: [], last: idle(yaw, pitch), ack: -1, debt: 0, carry: null, events: [], starved: 0 });
+  }
+
+  private sendAway(): void {
+    const list = [...this.players.values()].flatMap((p) => (p.connected && p.away !== null ? [{ name: p.name, left: p.away }] : []));
+    for (const p of this.players.values()) if (p.connected && p.away === null) this.send(p.key, { t: 'away', list });
+  }
+
+  /** 자리를 기다려 주는 시간을 센다. 다 되면 탈주 */
+  private countAway(dt: number): void {
+    for (const p of this.players.values()) {
+      if (!p.connected || p.away === null) continue;
+      p.away -= dt;
+      if (p.away <= 0) this.leave(p.key);
+    }
   }
 
   has(key: string): boolean {
@@ -218,13 +274,17 @@ export class MatchRoom {
     }
   }
 
-  /** 나감(탈주, J7): 다시 들어오지 못한다 */
+  /** 나감(탈주, J7. 직접 나갔거나 재접속 시간이 지났다): 다시 들어오지 못한다 */
   leave(key: string): void {
     const p = this.players.get(key);
     if (!p || !p.connected) return;
     p.connected = false;
     p.queue = [];
     removeFighter(this.st, p.id);
+    if (p.away !== null) {
+      p.away = null;
+      this.sendAway();
+    }
     if (this.pickLeft !== null) {
       // 고르는 중에 나가면 경기를 취소한다. 랭크전이면 나간 사람만 탈주로 친다
       if (this.ranked) this.record(p, 'loss');
@@ -283,9 +343,15 @@ export class MatchRoom {
   /** 한 틱 */
   step(dt = 1 / NET.tickRate): void {
     if (this.closed) return;
+    this.countAway(dt);
+    if (this.closed) return;
     if (this.pickLeft !== null) {
       this.pickLeft -= dt;
-      if (this.pickLeft <= 0 || [...this.players.values()].every((p) => p.locked)) this.start();
+      const all = [...this.players.values()];
+      const away = all.filter((p) => p.away !== null);
+      // 끊긴 사람은 고르는 시간 안에 돌아와야 한다. 못 돌아오면 나간 것으로 보고 취소한다(P-4)
+      if (this.pickLeft <= 0 && away.length > 0) for (const p of away) this.leave(p.key);
+      else if (this.pickLeft <= 0 || (away.length === 0 && all.every((p) => p.locked))) this.start();
       return;
     }
     const remote = new Map<number, MatchInput>();
@@ -297,6 +363,15 @@ export class MatchRoom {
         inp = next.input;
         p.ack = next.seq;
         p.last = inp;
+        p.starved = 0;
+      } else if (p.away !== null || ++p.starved > NET.maxHold) {
+        inp = idle(p.last.yaw, p.last.pitch);
+        if (p.away !== null) {
+          // 폭탄은 팀원이 주울 수 있게 내려놓고, 데스매치에서는 돌아올 때까지 부활을 미룬다
+          inp.dropBomb = true;
+          const b = this.bot(p.id)!;
+          if (!b.p.alive && b.respawnLeft > 0) b.respawnLeft = Math.max(b.respawnLeft, dt * 2);
+        }
       } else {
         // 입력이 아직 안 왔다: 지난 입력을 이어 쓰고, 나중에 그 틱 몫의 입력을 건너뛴다
         inp = held(p.last);

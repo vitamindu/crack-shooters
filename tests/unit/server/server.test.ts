@@ -104,7 +104,8 @@ describe('서버 통합(WebSocket)', () => {
     const ra = await a.req({ t: 'signup', username: 'player_a', password: 'secret1', nickname: '에이' });
     expect(ra.ok).toBe(true);
     expect(ra.token).toBeTruthy();
-    expect((await b.req({ t: 'signup', username: 'player_b', password: 'secret1', nickname: '비이' })).ok).toBe(true);
+    const tb = (await b.req({ t: 'signup', username: 'player_b', password: 'secret1', nickname: '비이' })).token!;
+    expect(tb).toBeTruthy();
     await a.stateWhere((s) => s.nickname === '에이' && s.lobby.members.length === 1);
 
     expect((await a.req({ t: 'invite', nickname: '비이' })).err).toBe('not_friends');
@@ -149,11 +150,24 @@ describe('서버 통합(WebSocket)', () => {
     const snap = await a.until<Extract<ServerMsg, { t: 'snap' }>>((m) => m.t === 'snap' && m.s.ack === 10);
     expect(snap.s.game.phase).toBe('live');
 
-    // b가 끊기면(탈주) a 팀이 이기고 방이 닫힌다
+    // b의 연결이 끊겨도 자리가 남고, 같은 토큰으로 다시 이으면 하던 경기가 상태보다 먼저 온다(§J-1)
     b.close();
+    await a.until((m) => m.t === 'away' && m.list.length === 1);
+    expect(a.state()!.lobby.members).toHaveLength(2);
+    const b2 = new Client();
+    await b2.open(tb);
+    const back = await b2.until<Extract<ServerMsg, { t: 'start' }>>((m) => m.t === 'start');
+    expect([back.m.resume, back.m.seed]).toEqual([true, start.m.seed]);
+    await b2.until((m) => m.t === 'state');
+    expect(b2.got.findIndex((m) => m.t === 'start')).toBeLessThan(b2.got.findIndex((m) => m.t === 'state'));
+    await a.until((m) => m.t === 'away' && m.list.length === 0);
+
+    // b가 직접 나가면(탈주) 바로 a 팀이 이기고 방이 닫힌다
+    b2.send({ t: 'leaveMatch' });
     const over = await a.until<Extract<ServerMsg, { t: 'snap' }>>((m) => m.t === 'snap' && m.s.game.winner !== null);
     expect(over.s.game.winner).toBe('us');
     a.close();
+    b2.close();
   }, 20_000);
 
   it('토큰으로 다시 접속하면 로그인 상태, 다른 기기에서 들어오면 예전 연결은 끊긴다', async () => {

@@ -3,7 +3,7 @@
  * 서버 주소: VITE_SERVER_URL → 로컬 개발이면 ws://localhost:8787 → 배포 서버.
  */
 import {
-  PROTOCOL_VERSION, type AccountState, type AgentSelectInfo, type ChatMsg, type ClientMsg, type ClientRequest, type ErrorCode, type MatchStartInfo, type ProfileInfo, type AvatarInfo, type RankChange,
+  PROTOCOL_VERSION, type AccountState, type AwayInfo, type AgentSelectInfo, type ChatMsg, type ClientMsg, type ClientRequest, type ErrorCode, type MatchStartInfo, type ProfileInfo, type AvatarInfo, type RankChange,
   type ServerMsg, type Snapshot, type WireInput,
 } from './protocol';
 import type { AgentId } from '../data/agents';
@@ -50,6 +50,8 @@ export interface NetHandlers {
   rank(r: RankChange): void;
   end(why?: 'dodge'): void;
   error(code: ErrorCode): void;
+  /** 재접속을 기다리는 사람들(§J-1) */
+  away(list: AwayInfo[]): void;
 }
 
 export class NetClient {
@@ -59,6 +61,8 @@ export class NetClient {
   private wanted = false;
   private retry = 0;
   private retryTimer = 0;
+  /** 경기에서 나가는 중(서버가 답할 때까지). 연결이 끊긴 채 나가도 다시 이어지면 알린다 */
+  private leaving = false;
   status: NetStatus = 'idle';
   loggedIn = false;
   account: AccountState | null = null;
@@ -118,6 +122,20 @@ export class NetClient {
       this.setStatus('closed');
       if (this.wanted) this.scheduleRetry();
     };
+  }
+
+  /** 지금 연결을 버리고 새로 잇는다(와이파이가 끊기면 브라우저는 한참 동안 모른다) */
+  reconnect(): void {
+    const ws = this.ws;
+    this.ws = null;
+    if (ws) {
+      ws.onopen = ws.onmessage = ws.onclose = null;
+      ws.close();
+    }
+    for (const r of this.pending.values()) r({ ok: false, err: 'bad_request' });
+    this.pending.clear();
+    this.retry = 0;
+    this.connect();
   }
 
   /** 접속을 끊는다(메뉴로 돌아갈 때) */
@@ -192,6 +210,7 @@ export class NetClient {
   }
 
   leaveMatch(): void {
+    this.leaving = true;
     this.raw({ t: 'leaveMatch' });
   }
 
@@ -210,6 +229,7 @@ export class NetClient {
         if (m.token) this.setToken(m.token);
         this.loggedIn = m.token !== null;
         if (!this.loggedIn) this.account = null;
+        if (this.loggedIn && this.leaving) this.raw({ t: 'leaveMatch' });
         this.h.session(this.loggedIn);
         break;
       case 'res': {
@@ -225,10 +245,10 @@ export class NetClient {
         this.h.state(m.s);
         break;
       case 'select':
-        this.h.select(m.m);
+        if (!this.leaving) this.h.select(m.m);
         break;
       case 'start':
-        this.h.start(m.m);
+        if (!this.leaving) this.h.start(m.m);
         break;
       case 'snap':
         this.h.snap(m.s);
@@ -242,8 +262,12 @@ export class NetClient {
       case 'rank':
         this.h.rank(m.r);
         break;
+      case 'away':
+        this.h.away(m.list);
+        break;
       case 'end':
-        this.h.end(m.why);
+        if (this.leaving) this.leaving = false;
+        else this.h.end(m.why);
         break;
     }
   }

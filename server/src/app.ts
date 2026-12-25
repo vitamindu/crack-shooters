@@ -47,6 +47,8 @@ export interface RunningServer {
 const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
 /** 연결 하나가 1초에 보낼 수 있는 메시지 수(입력은 60개 정도) */
 const MSG_PER_SEC = 240;
+/** 생존 확인 간격(ms) */
+const HEARTBEAT_MS = 5000;
 
 interface Conn {
   ws: WebSocket;
@@ -56,6 +58,8 @@ interface Conn {
   hello: boolean;
   msgs: number;
   msgWindow: number;
+  /** 답이 없는 생존 확인 횟수 */
+  quiet: number;
 }
 
 function clientIp(req: IncomingMessage): string {
@@ -178,6 +182,15 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     return true;
   };
 
+  /** 경기에서 빠졌는데 접속도 없는 사람: 남겨 뒀던 로비 자리를 비운다 */
+  const clearOffline = (key: string): void => {
+    if (connOf.has(key)) return;
+    const l = lobbies.disconnect(key);
+    syncInMatch(l);
+    touchLobby(l);
+    touch(key);
+  };
+
   const startRoom = (mode: MatchMode, map: MatchMapId, ranked: boolean, sides: { us: string[]; them: string[] }, matched = false): void => {
     const members = (['us', 'them'] as const).flatMap((team) => sides[team].map((key) => ({ key, name: accounts.nickname(key) ?? '?', team, rank: accounts.rankOf(key) })));
     const room = new MatchRoom(mode, members, randomInt(1, 2 ** 31), sendKey, matchMapById(map), (k, r, delta) => {
@@ -214,15 +227,23 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     connOf.set(key, c);
     lobbies.ensure(key);
     send(c, { t: 'session', token });
+    // 하던 경기가 남아 있으면 이어서(§J-1). 상태보다 먼저 보내야 화면이 '경기가 끝났다'로 알지 않는다
+    roomOf(key)?.resume(key);
     touch(key);
   };
 
-  /** 연결이 끊기거나 로그아웃: 경기에서 빠지고(탈주) 로비에서 나간다 */
-  const unbind = (c: Conn): void => {
+  /** 로그아웃하면 경기에서 빠지고(탈주) 로비에서 나간다. 연결만 끊겼으면(lost) 하던 경기와 로비 자리를 남겨 둔다(§J-1) */
+  const unbind = (c: Conn, lost = false): void => {
     const key = c.key;
     if (!key) return;
     c.key = null;
     if (connOf.get(key) === c) connOf.delete(key);
+    const room = lost ? roomOf(key) : null;
+    if (room) {
+      room.lose(key);
+      touch(key);
+      return;
+    }
     leaveRoom(key);
     dropQueue(lobbies.get(key));
     const l = lobbies.disconnect(key);
@@ -495,10 +516,9 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
           roomOf(key)?.pickAgent(key, msg.agent, msg.lock);
           return;
         case 'leaveMatch': {
-          if (leaveRoom(key)) {
-            send(c, { t: 'end' });
-            touch(key);
-          }
+          const left = leaveRoom(key);
+          send(c, { t: 'end' });
+          if (left) touch(key);
           return;
         }
         default:
@@ -530,7 +550,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   });
 
   wss.on('connection', (ws, req) => {
-    const c: Conn = { ws, ip: clientIp(req), key: null, token: null, hello: false, msgs: 0, msgWindow: Date.now() };
+    const c: Conn = { ws, ip: clientIp(req), key: null, token: null, hello: false, msgs: 0, msgWindow: Date.now(), quiet: 0 };
     conns.add(c);
     ws.on('message', (data) => {
       const now = Date.now();
@@ -553,7 +573,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     });
     ws.on('close', () => {
       conns.delete(c);
-      unbind(c);
+      unbind(c, true);
+    });
+    ws.on('pong', () => {
+      c.quiet = 0;
     });
     ws.on('error', () => ws.close());
   });
@@ -570,14 +593,32 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       acc -= dt;
       for (const r of rooms) {
         r.step(dt);
+        for (const k of r.keys()) {
+          // 재접속 시간이 지나 탈주가 됐다
+          if (r.closed || r.has(k) || playing.get(k) !== r) continue;
+          playing.delete(k);
+          syncInMatch(lobbies.get(k));
+          clearOffline(k);
+        }
         if (!r.closed) continue;
         rooms.delete(r);
         for (const k of r.keys()) if (playing.get(k) === r) playing.delete(k);
         for (const k of r.keys()) syncInMatch(lobbies.get(k));
         for (const k of r.keys()) if (connOf.has(k)) touch(k);
+        for (const k of r.keys()) if (!playing.has(k)) clearOffline(k);
       }
     }
   }, 4);
+  // 와이파이가 끊기면 닫힘 신호가 오지 않는다: 생존 확인에 두 번 답이 없으면 끊긴 것으로 본다
+  const beat = setInterval(() => {
+    for (const c of conns) {
+      if (c.quiet >= 2) c.ws.terminate();
+      else {
+        c.quiet++;
+        c.ws.ping();
+      }
+    }
+  }, HEARTBEAT_MS);
   const sweep = setInterval(() => {
     limiter.sweep();
     chat.sweep();
@@ -595,6 +636,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     close: async () => {
       clearInterval(loop);
       clearInterval(sweep);
+      clearInterval(beat);
       for (const c of conns) c.ws.terminate();
       await new Promise<void>((resolve) => wss.close(() => resolve()));
       await new Promise<void>((resolve) => http.close(() => resolve()));

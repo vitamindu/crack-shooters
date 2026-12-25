@@ -175,3 +175,91 @@ test('온라인: 가입 → 친구 추가 → 로비 초대·수락 → 1대1 �
   await a.context().close();
   await b.context().close();
 });
+
+/** 테스트에서 연결을 끊고 막을 수 있게 WebSocket을 감싼다 */
+async function cuttable(page: Page): Promise<{ cut(): Promise<void>; restore(): Promise<void> }> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __cut: boolean; WebSocket: typeof WebSocket };
+    const Real = w.WebSocket;
+    w.__cut = false;
+    w.WebSocket = class extends Real {
+      constructor(url: string | URL) {
+        // 막힌 동안은 아무도 받지 않는 포트로 잇는다
+        super(w.__cut ? 'ws://127.0.0.1:9' : url);
+      }
+    } as typeof WebSocket;
+  });
+  return {
+    cut: () => page.evaluate(() => { (window as unknown as { __cut: boolean }).__cut = true; window.__cs!.dropNet(); }),
+    restore: () => page.evaluate(() => { (window as unknown as { __cut: boolean }).__cut = false; }),
+  };
+}
+
+test('재접속(§J-1): 끊겨도 자리가 남고 저절로 돌아온다. 앱을 새로 켜도 하던 경기로 들어간다', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const tag = String(Date.now() % 100000);
+  const [nickA, nickB] = [`시이${tag.slice(-4)}`, `디이${tag.slice(-4)}`];
+  const [a, b] = await Promise.all([join(browser, `ec${tag}`, nickA), join(browser, `ed${tag}`, nickB)]);
+  await a.locator('#online .on-add input').fill(nickB);
+  await a.locator('#online .on-add .on-btn').tap();
+  await a.locator(`#online .on-friend[data-nick="${nickB}"] .on-invite-btn`).tap();
+  await b.locator('#online .on-invite .on-primary').tap();
+  await expect(a.locator('#online .on-team-list .on-member')).toHaveCount(2);
+  await a.locator('#online .on-mode[data-mode="tdm"]').tap();
+  await a.locator('#online .on-start').tap();
+  await lockAgent(a, 'h');
+  await lockAgent(b, 'lee');
+  const alive = (p: Page) => expect.poll(() => p.evaluate(() => window.__cs!.match()?.player.alive), { timeout: 30_000 }).toBe(true);
+  await alive(a);
+  await alive(b);
+  await expect(b.locator('#loading')).toBeHidden({ timeout: 30_000 });
+
+  // 끊김: 안내가 뜨고 화면은 경기에 남는다. 상대에게는 기다리는 중으로 보인다
+  const net = await cuttable(b);
+  await net.cut();
+  await expect(b.locator('.net-lost')).toBeVisible();
+  await expect(a.locator('.net-away')).toContainText(`${nickB} 재접속 기다리는 중`);
+  await b.waitForTimeout(1500);
+  await b.screenshot({ path: 'test-results/rejoin-lost.png' });
+  await a.screenshot({ path: 'test-results/rejoin-away.png' });
+  await expect(b.locator('#online')).toBeHidden();
+  await net.restore();
+  await expect(b.locator('.net-lost')).toBeHidden({ timeout: 15_000 });
+  await expect(a.locator('.net-away')).toBeHidden();
+  await alive(b);
+  // 다시 움직일 수 있다: 서버가 처리한 자리가 상대 화면에도 온다
+  const seen = () => a.evaluate(() => { const p = window.__cs!.match()!.bots[0]!.p; return [p.x, p.z] as const; });
+  const from = await seen();
+  await b.evaluate(() => { window.__cs!.controls.moveY = 1; });
+  await expect.poll(async () => { const [x, z] = await seen(); return Math.hypot(x - from[0], z - from[1]); }, { timeout: 10_000 }).toBeGreaterThan(0.5);
+
+  // 앱을 껐다 켰다: 로그인 화면 대신 하던 경기로 바로 들어간다
+  await b.reload();
+  await expect(a.locator('.net-away')).toBeVisible({ timeout: 15_000 });
+  await b.locator('#boot').tap();
+  await alive(b);
+  await expect(b.locator('#loading')).toBeHidden({ timeout: 30_000 });
+  await expect(b.locator('#menu')).toBeHidden();
+  await expect(b.locator('#online')).toBeHidden();
+  await expect(a.locator('.net-away')).toBeHidden();
+  expect(await b.evaluate(() => window.__cs!.match()!.bots.map((x) => x.agent))).toEqual(['h']);
+  await b.screenshot({ path: 'test-results/rejoin-back.png' });
+
+  // 끊긴 채로 나가면, 다시 이어졌을 때 탈주로 처리된다(경기로 끌려 들어가지 않는다)
+  const again = await cuttable(b);
+  await again.cut();
+  await expect(b.locator('.net-lost')).toBeVisible();
+  const exit = (await b.locator('.exit-btn').boundingBox())!;
+  await expect(async () => {
+    if (!(await b.locator('#online').isVisible())) {
+      await b.touchscreen.tap(exit.x + exit.width / 2, exit.y + exit.height / 2);
+      await b.touchscreen.tap(exit.x + exit.width / 2, exit.y + exit.height / 2);
+    }
+    await expect(b.locator('#online')).toBeVisible({ timeout: 4_000 });
+  }).toPass({ timeout: 25_000 });
+  await again.restore();
+  await expect(a.locator('.match-result')).toContainText('승리', { timeout: 20_000 });
+  await expect(b.locator('#online')).toBeVisible();
+  await a.context().close();
+  await b.context().close();
+});
