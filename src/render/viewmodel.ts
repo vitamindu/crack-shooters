@@ -547,7 +547,7 @@ export class ViewModel {
     h.rotation.z += flick * 0.5;
     kr.spin.rotation.x = (1 - Math.pow(1 - su, 3)) * Math.PI * 2 + catchK * 0.3;
     kr.setGrip(1 - (spinning ? Math.min(1, su * 10, (1 - su) * 8) : 0));
-    kr.animate(dt);
+    kr.animate(dt, this.camera);
     if (kr.left) {
       kr.left.visible = !this.anchorHands.dashing;
       // 왼손은 휘두르는 칼을 따라가지 않게 카메라 자리에 둔다. 꺼낼 때 아래에서 올라온다

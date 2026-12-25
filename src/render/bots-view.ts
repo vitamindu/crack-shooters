@@ -6,9 +6,10 @@
  */
 import * as THREE from 'three';
 import { HITBOX } from '../data/hitbox';
+import { ULT } from '../data/ults';
 import type { Bot } from '../game/bots';
 import type { Cover } from './ally-cover';
-import { buildOperator, disposeOperator, setHitFlash, setOutline, setSilhouette, setThermal, type OperatorRig, type OutlineColor, type RigMaterial } from './models/operator';
+import { buildGhost, buildOperator, disposeOperator, setHitFlash, setOutline, setSilhouette, setThermal, type Ghost, type OperatorRig, type OutlineColor, type RigMaterial } from './models/operator';
 
 const ALLY_TEXT = '#8fbaff';
 const FALL_TIME = 0.3;
@@ -51,6 +52,8 @@ interface Entry {
   hitZ: number;
   flinch: number;
   fallTime: number;
+  /** 위치 추출로 드러난 모습(상대만) */
+  ghost: Ghost | null;
 }
 
 export interface CrouchLegPose {
@@ -110,6 +113,7 @@ export class BotsView {
   readonly group = new THREE.Group();
   private entries = new Map<number, Entry>();
   private outline: OutlineColor = 'red';
+  private revealLeft = 0;
 
   /** 적 테두리 빛 색을 바꾼다(설정) */
   setEnemyOutline(color: OutlineColor): void {
@@ -131,8 +135,35 @@ export class BotsView {
       root.add(tag);
     }
 
+    const ghost = team === 'them' ? buildGhost(rig) : null;
+    if (ghost) this.group.add(ghost.mesh);
     this.group.add(root);
-    return { rig, root, body, upper, headGroup, arms, legL, legR, mats, tag, flash: 0, walk: 0, idle: bot.id * 1.3, crouch: 0, dead: 0, team, hitX: 0, hitZ: 0, flinch: 0, fallTime: FALL_TIME };
+    return { rig, root, body, upper, headGroup, arms, legL, legR, mats, tag, flash: 0, walk: 0, idle: bot.id * 1.3, crouch: 0, dead: 0, team, hitX: 0, hitZ: 0, flinch: 0, fallTime: FALL_TIME, ghost };
+  }
+
+  /** 위치 추출: 그 순간의 자리와 자세 그대로 실루엣을 벽 너머로 남긴다 */
+  reveal(spots: readonly { id: number; pos: readonly [number, number, number]; yaw: number }[]): void {
+    this.revealLeft = ULT.scan.show;
+    for (const e of this.entries.values()) if (e.ghost) e.ghost.mesh.visible = false;
+    for (const s of spots) {
+      const g = this.entries.get(s.id)?.ghost;
+      if (!g) continue;
+      g.freeze();
+      g.mesh.position.set(...s.pos);
+      g.mesh.rotation.y = s.yaw;
+      g.mesh.visible = true;
+    }
+  }
+
+  private fadeGhosts(dt: number): void {
+    if (this.revealLeft <= 0) return;
+    this.revealLeft -= dt;
+    const o = 0.72 * Math.max(0, Math.min(1, this.revealLeft / 0.6));
+    for (const { ghost } of this.entries.values()) {
+      if (!ghost) continue;
+      ghost.mesh.material.opacity = o;
+      if (o <= 0) ghost.mesh.visible = false;
+    }
   }
 
   flashHit(id: number): void {
@@ -171,6 +202,7 @@ export class BotsView {
    * hidden(b)면 몸을 숨긴다(1인칭으로 관전 중인 봇, 다른 차원에 있는 사람). 모델은 지우지 않는다.
    */
   update(bots: readonly Bot[], poses: ReadonlyMap<number, BotPose>, dt: number, coverOf: (b: Bot) => Cover, hidden: (b: Bot) => boolean): void {
+    this.fadeGhosts(dt);
     const seen = new Set<number>();
     const legTop = HITBOX.leg.max[1];
     const legH = HITBOX.leg.max[1] - HITBOX.leg.min[1];
@@ -271,6 +303,10 @@ export class BotsView {
   /** 봇을 빼고 이 봇만 쓰던 재질·이름표를 지운다 */
   private drop(e: Entry): void {
     this.group.remove(e.root);
+    if (e.ghost) {
+      this.group.remove(e.ghost.mesh);
+      e.ghost.mesh.material.dispose();
+    }
     disposeOperator(e.rig);
     e.tag?.material.map?.dispose();
     e.tag?.material.dispose();

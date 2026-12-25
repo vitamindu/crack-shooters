@@ -41,6 +41,14 @@ async function tap(page: Page, cls: string): Promise<void> {
 }
 const ult = (page: Page) => tap(page, '.btn-ult');
 const fire = (page: Page) => tap(page, '.btn-fire');
+/** 짧은 화면 연출을 at(ms) 시점에 멈춰 세운다(느린 테스트 기기에서 지나가 버리지 않게) */
+const hold = (page: Page, at: number) => page.evaluate((ms) => {
+  for (const a of document.getAnimations()) {
+    if (!(a.effect as KeyframeEffect).target?.classList.contains('ult-flash')) continue;
+    a.pause();
+    a.currentTime = ms;
+  }
+}, at);
 const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/ult-${name}.png` });
 
 test('궁극기 버튼: %가 보이고, 덜 찼으면 이유를 알려 준다', async ({ page }) => {
@@ -59,7 +67,11 @@ test('궁극기 버튼: %가 보이고, 덜 찼으면 이유를 알려 준다', 
 test('AGENT H: 표식을 남기고, 죽으면 그 자리에서 되살아나며 킬 배너 없이 킬로그만 남는다', async ({ page }) => {
   const grown = await setup(page, 'h');
   await ult(page);
+  await expect(page.locator('.ult-flash.ignite')).toBeVisible({ timeout: 3000 });
+  await hold(page, 180);
+  await shot(page, 'h-use');
   await expect(page.locator('.ult-bar.undying')).toBeVisible();
+  await expect(page.locator('.undying-edge')).toBeVisible();
   const mark = await page.evaluate(() => ({ ...window.__cs!.player().undying! }));
   // 뒤로 물러나 표식을 본다
   await page.evaluate(() => {
@@ -77,6 +89,9 @@ test('AGENT H: 표식을 남기고, 죽으면 그 자리에서 되살아나며 �
     m.playerKilledBy = { by: m.bots.find((b) => b.team === 'them')!.id, weapon: 'longshot', head: true };
   });
   await expect(page.locator('.kf-item .kf-undying')).toBeVisible();
+  await expect(page.locator('.ult-flash.life')).toBeVisible({ timeout: 3000 });
+  await hold(page, 140);
+  await shot(page, 'h-fall');
   await page.waitForTimeout(250);
   await shot(page, 'h-down');
   const p = await page.evaluate(() => ({ x: window.__cs!.player().x, z: window.__cs!.player().z, alive: window.__cs!.player().alive, them: window.__cs!.match()!.score.them }));
@@ -84,6 +99,7 @@ test('AGENT H: 표식을 남기고, 죽으면 그 자리에서 되살아나며 �
   expect(p.them).toBe(0);
   expect(Math.hypot(p.x - mark.x, p.z - mark.z)).toBeLessThan(0.3);
   await expect(page.locator('.ult-flash')).toBeHidden();
+  await expect(page.locator('.undying-edge')).toBeHidden();
 
   // 상대 AGENT H가 되살아나는 모습
   await page.evaluate(() => {
@@ -101,7 +117,9 @@ test('AGENT H: 표식을 남기고, 죽으면 그 자리에서 되살아나며 �
     foe.p.health = 0;
     foe.killedBy = { by: 0, weapon: 'viper', head: false };
   });
-  await page.waitForTimeout(450);
+  await page.waitForTimeout(120);
+  await shot(page, 'h-foe-fall');
+  await page.waitForTimeout(300);
   await shot(page, 'h-foe-back');
   expect(await grown()).toEqual([]);
 });
@@ -162,6 +180,8 @@ test('LEE: 명품을 들고, 처치한 자리에 둔화 장판이 생긴다', as
   await expect(lens).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.__cs!.match()!.fields.length)).toBe(1);
   await page.waitForTimeout(700);
+  await page.evaluate(() => window.__cs!.emit({ type: 'hit', targetId: 1, zone: 'body', damage: 150, killed: true, point: [0, -9, 0], source: 'opus' } as never));
+  await expect(page.locator('.kill-banner[data-skin="opus"]')).toBeVisible();
   await shot(page, 'lee-field');
   expect(await grown()).toEqual([]);
 });
@@ -174,9 +194,8 @@ test('MR. PIG: 파동에 맞은 상대와 결투장으로 가고, 이기면 원�
   await shot(page, 'pig-aim');
   const home = await page.evaluate(() => ({ x: window.__cs!.player().x, z: window.__cs!.player().z }));
   await fire(page);
-  await expect.poll(() => page.evaluate(() => window.__cs!.match()!.waves.length), { intervals: [20] }).toBe(1);
-  await shot(page, 'pig-wave');
   await expect.poll(() => page.evaluate(() => window.__cs!.player().duel !== null)).toBe(true);
+  await expect(page.locator('.ult-flash.rift')).toBeVisible({ timeout: 3000 });
   await expect(page.locator('.ult-bar.duel')).toBeVisible();
   await expect(page.locator('.ult-flash')).toBeHidden();
   await shot(page, 'pig-duel');
@@ -192,6 +211,19 @@ test('MR. PIG: 파동에 맞은 상대와 결투장으로 가고, 이기면 원�
   await expect.poll(() => page.evaluate(() => window.__cs!.player().duel)).toBeNull();
   const back = await page.evaluate(() => ({ x: window.__cs!.player().x, z: window.__cs!.player().z }));
   expect(Math.hypot(back.x - home.x, back.z - home.z)).toBeLessThan(0.5);
+  // 빗나간 파동도 전 구간에 한꺼번에 보인다(찍는 동안 안 사라지게 오래 둔다)
+  await page.evaluate(() => {
+    const m = window.__cs!.match()!;
+    const { x, y, z, yaw } = m.player;
+    m.waves.push({ id: 989, owner: 0, pos: [x, y, z], yaw, left: 0.45 });
+    m.waves[0]!.left = 0.45;
+    const w = m.waves[0]!;
+    Object.defineProperty(w, 'left', { get: () => 0.45, set: () => undefined, configurable: true });
+    window.__cs!.controls.setView(yaw, -0.1);
+  });
+  await page.waitForTimeout(150);
+  await shot(page, 'pig-wave');
+  await page.evaluate(() => { window.__cs!.match()!.waves.length = 0; });
   // 남의 결투: 원래 자리에 표식만 남는다
   await page.evaluate(() => {
     const m = window.__cs!.match()!;
@@ -220,6 +252,9 @@ test('DR. WOO: 물감포 한 방에 쓰러지고 물감 자국이 남는다', as
   await page.waitForTimeout(1300);
   await shot(page, 'woo-paint');
   await expect.poll(() => page.evaluate(() => window.__cs!.state().loadout.ult)).toBeNull();
+  // 물감 자국은 7.5초 뒤 사라진다
+  await page.waitForTimeout(7500);
+  await shot(page, 'woo-dry');
   expect(await grown()).toEqual([]);
 });
 
@@ -241,6 +276,19 @@ test('MUSEONG: 쓰러진 자리를 조준해 업로드하면 적 위치가 벽 �
   await page.waitForTimeout(900);
   await shot(page, 'museong-scan');
   await expect(page.locator('.uu-label')).toContainText('2/2', { timeout: 10_000 });
+  // 드러난 순간의 자세 그대로 찍힌다: 한 명은 앉고 한 명은 옆을 본다. 그 뒤에 움직여도 실루엣은 그 자리다
+  await page.evaluate(() => {
+    const m = window.__cs!.match()!;
+    const { x, y, z, yaw } = m.player;
+    m.bots.filter((b) => b.team === 'them').forEach((b, i) => {
+      const [d, s] = [7 + i * 1.5, -2.4 + i * 1.7];
+      Object.assign(b.p, { x: x - Math.sin(yaw) * d + Math.cos(yaw) * s, y, z: z - Math.cos(yaw) * d - Math.sin(yaw) * s, yaw: yaw + 1.2 * i, crouched: i % 2 === 0, invulnerable: 99 });
+    });
+  });
+  await expect(page.locator('.ult-upload')).toBeHidden({ timeout: 15_000 });
+  await page.evaluate(() => {
+    for (const b of window.__cs!.match()!.bots) if (b.team === 'them') b.p.x += 1.1;
+  });
   await page.waitForTimeout(250);
   await shot(page, 'museong-reveal');
   await page.evaluate(() => {

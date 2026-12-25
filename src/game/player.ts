@@ -236,21 +236,6 @@ export function skillKill(s: PlayerState, agent: Pick<AgentDef, 'dash' | 'shield
   s.skillKills = 0;
 }
 
-/** 줄에 묶였다: 묶인 자리에서 leash보다 멀어지면 당겨지고, 바깥으로 가던 속도는 없어진다 */
-function leash(world: World, s: PlayerState, snare: Snare, h: number): void {
-  const [dx, dz] = [s.x - snare.x, s.z - snare.z];
-  const d = Math.hypot(dx, dz);
-  if (d <= TRAP.leash) return;
-  const [ux, uz] = [dx / d, dz / d];
-  const back = d - TRAP.leash;
-  [s.x, s.z] = slideHorizontal(world.boxes, s.x, s.y, s.z, PLAYER_SHAPE.radius, h, -ux * back, -uz * back);
-  const out = s.vx * ux + s.vz * uz;
-  if (out > 0) {
-    s.vx -= ux * out;
-    s.vz -= uz * out;
-  }
-}
-
 /** 한 틱 진행. 상태를 직접 바꾸고 이벤트를 돌려준다. */
 /** speedMul: 든 무기에 따른 이동 속도 배율(칼 1, 무거운 총일수록 작다, §F-1 F1-15) */
 export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt: number, speedMul = 1): PlayerEvent[] {
@@ -272,8 +257,10 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
     }
   }
   if (s.concuss > 0) speedMul *= TRAP.move;
-  /** 점프 초속: 묶이면 높이가 jump배(높이는 속도의 제곱에 비례) */
-  const leap = jumpSpeed() * (s.snare ? Math.sqrt(TRAP.jump) : 1);
+  // 줄에 묶이면 발이 붙는다: 걷기·점프·대쉬가 안 되고, 공중이면 그대로 떨어진다
+  const tied = s.snare !== null;
+  if (tied) s.vx = s.vz = s.dashLeft = 0;
+  const leap = jumpSpeed();
   if (s.ladderLock > 0) s.ladderLock = Math.max(0, s.ladderLock - dt);
   if (s.invulnerable > 0) s.invulnerable = Math.max(0, s.invulnerable - dt);
 
@@ -294,7 +281,7 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
     my /= mag;
     mag = 1;
   }
-  const moving = mag > MOVEMENT.stickDeadzone;
+  const moving = !tied && mag > MOVEMENT.stickDeadzone;
   const sin = Math.sin(s.yaw);
   const cos = Math.cos(s.yaw);
   // 앞 = (-sin, -cos), 오른쪽 = (cos, -sin)
@@ -318,7 +305,7 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
   }
 
   if (s.onLadder && ladder) {
-    if (input.jump) {
+    if (input.jump && !tied) {
       s.vx = ladder.normal[0] * MOVEMENT.ladderJumpOffSpeed;
       s.vz = ladder.normal[1] * MOVEMENT.ladderJumpOffSpeed;
       s.vy = leap * 0.5;
@@ -339,7 +326,7 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
     if (s.grounded || moving) {
       [s.vx, s.vz] = approach(s.vx, s.vz, wishX * speed, wishZ * speed, accel * dt);
     }
-    if (s.grounded && input.jump) {
+    if (s.grounded && input.jump && !tied) {
       s.vy = leap;
       s.grounded = false;
       events.push({ type: 'jump' });
@@ -395,7 +382,6 @@ export function stepPlayer(world: World, s: PlayerState, input: PlayerInput, dt:
     s.vx = (nx - startX) / dt;
     s.vz = (nz - startZ) / dt;
   }
-  if (s.snare) leash(world, s, s.snare, h);
 
   if (dashing) {
     s.dashLeft -= dt;

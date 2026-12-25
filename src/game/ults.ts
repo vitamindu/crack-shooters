@@ -27,13 +27,13 @@ export interface Corpse {
   left: number;
 }
 
-/** MR. PIG의 파동: 출발 자리와 지금까지 간 거리 */
+/** MR. PIG의 파동: 앞쪽 긴 직사각형 전체를 한꺼번에 덮는다. left = 보이는 시간(초) */
 export interface Wave {
   id: number;
   owner: number;
   pos: Vec3;
   yaw: number;
-  d: number;
+  left: number;
 }
 
 /** 결투장에 간 사람의 상태. (x, y, z)는 원래 자리 */
@@ -341,11 +341,10 @@ function settle(p: PlayerState): void {
   p.onLadder = false;
 }
 
-/** 파동을 한 틱 보낸다. 지나간 구간에 처음 닿은 사람을 돌려준다(벽은 뚫는다) */
-export function stepWave(w: Wave, foes: readonly { id: number; p: PlayerState }[], dt: number): number | null {
-  const d0 = w.d;
-  w.d = Math.min(ULT.rift.range, w.d + ULT.rift.speed * dt);
+/** 파동이 덮은 곳(벽도 뚫는다)에 있는 상대 중 가장 가까운 사람. 없으면 null */
+export function waveTarget(w: Wave, foes: readonly { id: number; p: PlayerState }[]): number | null {
   const [sin, cos] = [Math.sin(w.yaw), Math.cos(w.yaw)];
+  const r = PLAYER_SHAPE.radius;
   let best: number | null = null;
   let bestD = Infinity;
   for (const f of foes) {
@@ -353,11 +352,9 @@ export function stepWave(w: Wave, foes: readonly { id: number; p: PlayerState }[
     const [dx, dz] = [f.p.x - w.pos[0], f.p.z - w.pos[2]];
     const ahead = -dx * sin - dz * cos;
     const side = dx * cos - dz * sin;
-    if (ahead < d0 - PLAYER_SHAPE.radius || ahead > w.d + PLAYER_SHAPE.radius || Math.abs(side) > ULT.rift.half || Math.abs(f.p.y - w.pos[1]) > ULT.rift.height) continue;
-    if (ahead < bestD) {
-      best = f.id;
-      bestD = ahead;
-    }
+    if (ahead < -r || ahead > ULT.rift.range + r || Math.abs(side) > ULT.rift.half || Math.abs(f.p.y - w.pos[1]) > ULT.rift.height) continue;
+    const d = Math.hypot(dx, dz);
+    if (d < bestD) [best, bestD] = [f.id, d];
   }
   return best;
 }

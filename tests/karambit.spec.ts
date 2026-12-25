@@ -21,5 +21,19 @@ test('어둠 카람빗: 칼 버튼을 누르면 카람빗을 돌리며 꺼낸다
     await page.waitForTimeout(ms);
     await page.screenshot({ path: `test-results/karambit-draw-${n}.png` });
   }
+  // 휘둘러도 새로 준비하는 것이 없고, 손 화면은 적은 횟수로 그린다
+  const swing = await page.evaluate(async () => {
+    const cs = window.__cs!;
+    const raf = () => new Promise<number>((res) => requestAnimationFrame(res));
+    const before = cs.gpu();
+    for (let i = 0; i < 4; i++) {
+      cs.emit({ type: 'swing', weapon: 'knife', hit: false } as never);
+      for (let k = 0; k < 12; k++) await raf();
+    }
+    const after = cs.gpu();
+    return { programs: after.programs - before.programs, geometries: after.geometries - before.geometries, textures: after.textures - before.textures };
+  });
+  await page.screenshot({ path: 'test-results/karambit-swing.png' });
+  expect(swing).toEqual({ programs: 0, geometries: 0, textures: 0 });
   expect(errors).toEqual([]);
 });

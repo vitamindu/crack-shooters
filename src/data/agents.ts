@@ -57,7 +57,7 @@ export interface MolotovSkill {
 
 /**
  * 와이어 트랩: 목숨마다 count개. reach(m) 안의 벽에서 맞은편 벽까지 span(m)을 넘지 않게 친다. 킬로 돌아오지 않는다.
- * 상대가 닿으면 hold초 동안 leash(m) 안에 묶이고 점프 높이가 jump배가 된다. 그 안에 장치를 못 부수면 concuss초 동안 뇌진탕(이동 move배, 연사 fire배).
+ * 상대가 닿으면 hold초 동안 그 자리에 묶여 걷기·점프·대쉬를 못 한다(보기·쏘기·앉기는 된다). 그 안에 장치를 못 부수면 concuss초 동안 뇌진탕(이동 move배, 연사 fire배).
  */
 export interface TrapSkill {
   count: number;
@@ -67,8 +67,6 @@ export interface TrapSkill {
   low: number;
   high: number;
   hold: number;
-  leash: number;
-  jump: number;
   concuss: number;
   move: number;
   fire: number;
@@ -139,7 +137,7 @@ export const AGENTS: Readonly<Record<AgentId, AgentDef>> = {
     id: 'museong', name: 'MUSEONG',
     skill: '벽과 벽 사이에 와이어 트랩을 친다(2개). 걸린 상대는 줄에 묶여 벽 너머로도 보이고, 1.5초 안에 벽의 장치를 못 부수면 뇌진탕에 걸린다. 줄 높이는 조준한 곳에 맞춰지고, 상대는 점프하거나 숙여서 피할 수 있다',
     regen: null, dash: null, anchor: null,
-    trap: { count: 2, reach: 4, span: 10, low: 0.15, high: 2.5, hold: 1.5, leash: 1, jump: 0.3, concuss: 3, move: 0.3, fire: 0.2, rearm: 5, near: 4, settle: 0.3 },
+    trap: { count: 2, reach: 4, span: 15, low: 0.15, high: 2.5, hold: 1.5, concuss: 3, move: 0.3, fire: 0.2, rearm: 5, near: 4, settle: 0.3 },
     ult: { id: 'scan', name: '업로드', text: '가까운 적 시체 표식을 조준하고 쓴다. 2초 뒤와 다시 4초 뒤에 모든 적의 위치가 드러난다' },
   },
 };

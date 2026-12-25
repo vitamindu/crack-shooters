@@ -1269,6 +1269,10 @@ function handle(e: MatchEvent): void {
       const mine = e.id === PLAYER_ID;
       if (e.act !== 'equip') sound.ult(e.act === 'ready' ? 'aim' : e.act, mine ? null : e.pos);
       else if (id === 'blades' || id === 'opus' || id === 'rocket') sound.ult(id, mine ? null : e.pos);
+      if (e.act === 'mark') {
+        ultView.ignite(e.pos, mine ? 'us' : (m?.bots.find((b) => b.id === e.id)?.team ?? 'them'));
+        if (mine) ultHud.play('ignite');
+      }
       if (!mine) break;
       if (e.act === 'mark') ultHud.notice('15초 동안 죽어도 이 자리에서 되살아나', 2.5);
       else if (e.act === 'equip' && id === 'blades') ultHud.notice('톡 누르면 하나 · 꾹 누르면 남은 것 전부', 2.5);
@@ -1305,7 +1309,7 @@ function handle(e: MatchEvent): void {
       break;
     case 'reveal':
       if (e.team === 'us') {
-        ultView.reveal(e.spots);
+        botsView.reveal(e.spots);
         revealed = e.spots.map((s) => ({ id: s.id, x: s.pos[0], z: s.pos[2], seen: true }));
         revealLeft = ULT.scan.show;
       }
@@ -1337,7 +1341,7 @@ function handle(e: MatchEvent): void {
         // 5킬부터(오버킬 포함)는 킬마다 에이스 소리가 처음부터 다시 난다
         sound.hit(head, killStreak < ACE_KILLS, killStreak, activeSkin.killSound, e.source === 'knife');
         if (killStreak >= ACE_KILLS) sound.ace(activeSkin.killSound);
-        killBanner.setSkin(activeSkin.killBanner);
+        killBanner.setSkin(e.source === 'opus' ? 'opus' : activeSkin.killBanner);
         killBanner.show(killStreak, head);
       } else {
         sound.hit(head, false, 1, 'default', e.source === 'knife');

@@ -170,6 +170,35 @@ function posedMesh(rig: Pick<OperatorRig, 'root' | 'joints'>, geo: THREE.BufferG
   return mesh;
 }
 
+/** 드러난 순간의 모습(MUSEONG 궁극기): 그때 자세 그대로 굳은 실루엣. 처음에 만들어 두고 freeze로 자세를 옮겨 담는다 */
+export interface Ghost {
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  freeze(): void;
+}
+
+export function buildGhost(rig: OperatorRig): Ghost {
+  const pose: JointUniform = { value: rig.joints.map(() => new THREE.Matrix4()) };
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0xff3b30, transparent: true, opacity: 0, depthWrite: false, depthFunc: THREE.AlwaysDepth, fog: false, toneMapped: false,
+    // 팔다리가 겹친 곳도 한 번만 칠한다
+    stencilWrite: true, stencilRef: 5, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+  });
+  poseByJoint(mat, pose);
+  const mesh = new THREE.Mesh(bodyGeometry(rig.agent), mat);
+  mesh.userData.outline = 'silhouette';
+  mesh.renderOrder = 7;
+  mesh.visible = false;
+  return {
+    mesh,
+    freeze() {
+      // 화면 밖에 있던 사람은 자세가 계산돼 있지 않다
+      rig.root.updateMatrixWorld(true);
+      rootInverse.copy(rig.root.matrixWorld).invert();
+      rig.joints.forEach((g, i) => pose.value[i]!.multiplyMatrices(rootInverse, g.matrixWorld));
+    },
+  };
+}
+
 /** 서 있거나 쓰러졌을 때 몸 전체가 드는 구(시야 밖 거르기용) */
 const BOUNDS = new THREE.Sphere(new THREE.Vector3(0, 0.7, 0), 2.2);
 

@@ -5,8 +5,8 @@ import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
 import { ULT } from '../../../src/data/ults';
 import { WEAPONS } from '../../../src/data/weapons';
 import { NO_ITEM_INPUT, createMatch, matchWorlds, startRound, stepMatch, type MatchEvent, type MatchInput, type MatchState } from '../../../src/game/match';
-import { emptyInput, stepPlayer, type PlayerState } from '../../../src/game/player';
-import { ARENA, aimedCorpse, arenaOrigin, arenaWorld, launchRocket, stepRocket } from '../../../src/game/ults';
+import { createPlayer, emptyInput, stepPlayer, type PlayerState } from '../../../src/game/player';
+import { ARENA, aimedCorpse, arenaOrigin, arenaWorld, launchRocket, stepRocket, waveTarget } from '../../../src/game/ults';
 import { currentSpread, createLoadout, currentWeapon, emptyCombatInput, giveWeapon } from '../../../src/game/weapons';
 import { decodeInput, encodeInput } from '../../../src/net/protocol';
 import { DT } from './helpers';
@@ -318,7 +318,21 @@ describe('MR. PIG: 결투장', () => {
     expect(ofType(evs, 'kill').map((k) => k.entry.weapon)).toEqual(['rift', 'rift']);
   });
 
-  it('안 맞으면 끝까지 가서 사라진다. 다른 사람은 결투 중인 사람을 못 맞힌다', () => {
+  it('파동은 쏜 순간 전 구간에 적용되고, 여럿이면 가장 가까운 상대와 싸운다', () => {
+    const wave = { id: 1, owner: 0, pos: [0, 0, 0] as [number, number, number], yaw: 0, left: ULT.rift.show };
+    const at = (id: number, x: number, z: number) => ({ id, p: { ...createPlayer({ pos: [x, 0, z], yaw: 0 }), invulnerable: 0 } });
+    expect(waveTarget(wave, [at(1, 1.5, -35), at(2, 0, -12), at(3, -1, -20)])).toBe(2);
+    expect(waveTarget(wave, [at(1, 1.5, -35)])).toBe(1);
+    // 옆으로 벗어났거나, 뒤에 있거나, 너무 멀면 안 맞는다
+    expect(waveTarget(wave, [at(1, 2.5, -10), at(2, 0, 3), at(3, 0, -40)])).toBeNull();
+    const s = setup('pig');
+    s.charge();
+    s.step({ ult: true });
+    s.step({ fire: true });
+    expect([s.st.duels.length, s.a.p.duel !== null, s.b.p.duel !== null]).toEqual([1, true, true]);
+  });
+
+  it('안 맞으면 보이다가 사라진다. 나중에 들어온 사람은 안 맞는다. 다른 사람은 결투 중인 사람을 못 맞힌다', () => {
     const s = setup('pig');
     s.charge();
     s.b.p.x += 60;

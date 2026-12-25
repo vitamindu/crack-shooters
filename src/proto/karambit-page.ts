@@ -62,7 +62,7 @@ function pose(t: number): void {
   // 도는 동안 가운데·약지·새끼를 펴고, 잡을 때 쥔다
   const open = spinning ? Math.min(1, su * 10, (1 - su) * 8) : 0;
   rig.setGrip(1 - open);
-  rig.animate(Math.max(0, t - last) || 1 / 30);
+  rig.animate(Math.max(0, t - last) || 1 / 30, vmCam);
   last = t;
 }
 
@@ -81,7 +81,7 @@ if (view === 'close') {
   (window as unknown as { __frame: (a: number) => void }).__frame = (a: number) => {
     cam.position.set(Math.sin(a) * 0.8, 0.0, Math.cos(a) * 0.8);
     cam.lookAt(-0.03, -0.045, -0.02);
-    rig.animate(1 / 30);
+    rig.animate(1 / 30, cam);
     renderer.render(vmScene, cam);
   };
   (window as unknown as { __frame: (a: number) => void }).__frame(1.35);

@@ -6,7 +6,6 @@
  * - 내 이동·무기는 입력을 보내면서 바로 예측하고, 스냅샷이 오면 서버 값으로 맞춘 뒤 아직 처리 안 된 입력을 다시 돌린다.
  * - 다른 사람은 100ms 늦게 두 스냅샷 사이를 보간해서 그린다.
  */
-import { ULT } from '../data/ults';
 import { fieldSlow, stepUltClock, ultInput, useUlt, worldOf } from '../game/ults';
 import { AGENTS } from '../data/agents';
 import { SIM } from '../data/movement';
@@ -149,7 +148,8 @@ export class NetMatch {
       pr.y += pr.vy * dt;
       pr.z += pr.vz * dt;
     }
-    for (const w of this.st.waves) w.d = Math.min(ULT.rift.range, w.d + ULT.rift.speed * dt);
+    for (const w of this.st.waves) w.left -= dt;
+    this.st.waves = this.st.waves.filter((w) => w.left > 0);
     for (const s of this.st.scans) s.t += dt;
     for (const d of this.st.duels) d.left = Math.max(0, d.left - dt);
     // 랙 보상(§J-4): 지금 화면에 그린 서버 시각을 같이 보낸다(예측에는 쓰지 않는다)

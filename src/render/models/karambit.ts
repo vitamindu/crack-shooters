@@ -4,6 +4,8 @@
  * 좌표: 뷰모델 모델 좌표(-Z 앞, +Y 위, +X 오른쪽). 'blade' 부품의 축 = 고리 중심.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BillboardPool, type Piece } from '../instance-pool';
 import { karambitHand, openLeftHand } from './arms';
 
 export const KARAMBIT_RING = new THREE.Vector3(0, 0.058, 0);
@@ -77,7 +79,7 @@ function smokeTexture(): THREE.Texture {
   return new THREE.CanvasTexture(c);
 }
 
-interface Wisp { s: THREE.Sprite; glow: boolean; phase: number; speed: number; anchor: number; side: number }
+interface Wisp { s: Piece; base: THREE.Vector3; glow: boolean; phase: number; speed: number; side: number }
 
 export interface KarambitRig {
   /** 고리를 축으로 도는 부품(칼 전체) */
@@ -86,8 +88,25 @@ export interface KarambitRig {
   setGrip(k: number): void;
   /** 비어 있는 왼손(카메라 좌표에 둔다. viewmodel.ts가 자리를 잡는다) */
   left: THREE.Group | null;
-  /** 연기·빛 움직이기(초) */
-  animate(dt: number): void;
+  /** 연기·빛 움직이기(초). 조각은 camera를 본다 */
+  animate(dt: number, camera: THREE.Camera): void;
+}
+
+/** 안 움직이는 조각을 재질마다 하나로 합친다(조각마다 따로 그리면 그리기 호출이 스무 번 넘게 든다) */
+function fuse(root: THREE.Object3D): void {
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert();
+  const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const geo = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()) as THREE.BufferGeometry;
+    geo.deleteAttribute('uv');
+    geo.applyMatrix4(inv.clone().multiply(o.matrixWorld));
+    const mat = o.material as THREE.Material;
+    byMat.set(mat, [...(byMat.get(mat) ?? []), geo]);
+  });
+  root.clear();
+  for (const [mat, geos] of byMat) root.add(new THREE.Mesh(mergeGeometries(geos)!, mat));
 }
 
 /** g에 카람빗과 오른손·팔을 붙이고 움직일 부품을 돌려준다 */
@@ -147,6 +166,10 @@ export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig
   ringGlow.position.copy(KARAMBIT_RING);
   knife.add(ringGlow);
 
+  blade.updateMatrix();
+  const toPivot = new THREE.Matrix4().makeTranslation(knife.position.x, knife.position.y, knife.position.z).multiply(blade.matrix);
+  fuse(knife);
+
   // (v0.10.5: 보라 점광원은 뺐다. 손 화면 모든 재질의 빛 계산이 늘어 프레임이 떨어진다)
 
   // 오른손(1.0.0): 집게손가락이 바깥쪽에서 고리로 들어와 몸 쪽으로 빠져나온다
@@ -163,39 +186,38 @@ export function buildKarambitVoid(outer: THREE.Group, hands = true): KarambitRig
 
   // 어둠 연기: 검은 연기 + 보라 빛 알갱이가 칼날을 따라 피어오른다
   const tex = smokeTexture();
-  const wisps: Wisp[] = [];
-  for (let i = 0; i < 18; i++) {
+  const quad = new THREE.PlaneGeometry(1, 1);
+  const smoke = new BillboardPool(g, 12, quad, 0x1c0a2e, { map: tex, blending: THREE.NormalBlending });
+  const glows = new BillboardPool(g, 6, quad, 0xb066ff, { map: tex });
+  const wisps: Wisp[] = Array.from({ length: 18 }, (_, i) => {
     const glow = i % 3 === 0;
-    const mat = new THREE.SpriteMaterial({
-      map: tex, color: glow ? 0xb066ff : 0x1c0a2e, transparent: true, depthWrite: false,
-      blending: glow ? THREE.AdditiveBlending : THREE.NormalBlending, opacity: 0,
-    });
-    const s = new THREE.Sprite(mat);
-    // 처음엔 크기 0(움직이기 전 무기 사진의 테두리 계산에 안 잡히게)
-    s.scale.set(0, 0, 0);
-    g.add(s);
-    wisps.push({ s, glow, phase: i / 18, speed: 0.6 + ((i * 37) % 10) / 14, anchor: ((i * 0.618) % 1), side: i % 2 ? 1 : -1 });
-  }
+    const side = i % 2 ? 1 : -1;
+    const base = bladePoint(...bladeFV(((i * 0.618) % 1) * 0.95, 0), side * 0.005).applyMatrix4(toPivot);
+    return { s: (glow ? glows : smoke).take(), base, glow, phase: i / 18, speed: 0.6 + ((i * 37) % 10) / 14, side };
+  });
   const tmp = new THREE.Vector3();
+  const eye = new THREE.Camera();
   let t = 0;
   return {
     spin: pivot,
     setGrip: (k) => hand?.setGrip(k),
     left,
-    animate(dt: number) {
+    animate(dt: number, camera: THREE.Camera) {
       t += dt;
-      g.updateMatrixWorld(true);
+      pivot.updateMatrix();
       for (const w of wisps) {
         const life = (t * w.speed * 0.9 + w.phase) % 1;
-        tmp.copy(bladePoint(...bladeFV(w.anchor * 0.95, 0), w.side * 0.005));
-        blade.localToWorld(tmp);
-        g.worldToLocal(tmp);
+        tmp.copy(w.base).applyMatrix4(pivot.matrix);
         const drift = life * 0.06;
         w.s.position.set(tmp.x + w.side * drift * 0.35 + Math.sin((t + w.phase * 9) * 3) * 0.004, tmp.y + drift, tmp.z + drift * 0.25);
-        const size = w.glow ? 0.007 + life * 0.007 : 0.016 + life * 0.03;
-        w.s.scale.set(size, size, 1);
-        const fade = Math.sin(life * Math.PI);
-        (w.s.material as THREE.SpriteMaterial).opacity = (w.glow ? 1 : 0.7) * fade;
+        w.s.scale.setScalar(w.glow ? 0.007 + life * 0.007 : 0.016 + life * 0.03);
+        w.s.opacity = (w.glow ? 1 : 0.7) * Math.sin(life * Math.PI);
+      }
+      // 조각은 칼과 같은 좌표에 있으니 카메라 방향도 그 좌표로 바꾼다
+      g.getWorldQuaternion(eye.quaternion).invert().multiply(camera.quaternion);
+      for (const p of [smoke, glows]) {
+        p.face(eye);
+        p.flush();
       }
     },
   };

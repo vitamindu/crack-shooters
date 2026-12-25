@@ -31,10 +31,8 @@ export interface Trap extends Wire {
   cool: number;
 }
 
-/** 줄에 묶임: (x, z)에서 멀리 못 가고, left초 안에 못 풀면 뇌진탕 */
+/** 줄에 묶임: 그 자리에서 못 움직이고, left초 안에 못 풀면 뇌진탕 */
 export interface Snare extends Wire {
-  x: number;
-  z: number;
   left: number;
   owner: number;
   trap: number;
@@ -131,7 +129,7 @@ export function touchesWire(w: Wire, p: PlayerState): boolean {
 
 export function snareBy(p: PlayerState, t: Trap, owner: number, def: TrapSkill): void {
   t.cool = def.rearm;
-  p.snare = { a: t.a, b: t.b, x: p.x, z: p.z, left: def.hold, owner, trap: t.id };
+  p.snare = { a: t.a, b: t.b, left: def.hold, owner, trap: t.id };
 }
 
 /** 양쪽 벽의 장치 상자 */

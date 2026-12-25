@@ -9,8 +9,8 @@ import {
 import { snareBy, touchesWire, trapDevices, useTrap } from './trap';
 import { fireSlow, healPlayer, ignite, inFire, launchMolotov, useMolotov, useShield, type Fire } from './skills';
 import {
-  chargeUlt, enterDuel, fieldSlow, isUltWeapon, launchRocket, leaveDuel, rebirth, rocketDamage, sameRealm, stepRocket, stepUltClock, stepWave,
-  ultInput, useUlt, worldOf, type Corpse, type Duel, type Field, type Scan, type Wave,
+  chargeUlt, enterDuel, fieldSlow, isUltWeapon, launchRocket, leaveDuel, rebirth, rocketDamage, sameRealm, stepRocket, stepUltClock,
+  ultInput, useUlt, worldOf, type Corpse, type Duel, type Field, type Scan, type Wave, waveTarget,
 } from './ults';
 import { ULT } from '../data/ults';
 import { BOT, BOT_NAMES, BOT_WEAPONS, type BotDifficulty } from '../data/bots';
@@ -814,7 +814,7 @@ function frozenInput(input: MatchInput): MatchInput {
  * 서버와 화면 예측이 같이 쓴다. allowed: 폭파 구매 단계에는 못 쓴다
  */
 export function dashInput<T extends MatchInput>(p: PlayerState, l: Loadout, dash: Dash | null, inp: T, allowed: boolean): { inp: T; started: boolean } {
-  const started = dash !== null && allowed && inp.skill === true && startDash(p, inp, dash);
+  const started = dash !== null && allowed && !p.snare && inp.skill === true && startDash(p, inp, dash);
   if (started) {
     l.scopeLevel = 0;
     const w = l[l.current];
@@ -1376,7 +1376,7 @@ function ultimate(world: World, st: MatchState, f: Fighter, inp: MatchInput, dt:
   const u = useUlt(env, f.p, f.loadout, f.wallet, f.agent, inp, dt);
   if (!u) return;
   const pos: Vec3 = 'pos' in u ? u.pos : [f.p.x, f.p.y, f.p.z];
-  if (u.act === 'wave') st.waves.push({ id: st.nextId++, owner: f.id, pos, yaw: u.yaw, d: 0 });
+  if (u.act === 'wave') st.waves.push({ id: st.nextId++, owner: f.id, pos, yaw: u.yaw, left: ULT.rift.show });
   if (u.act === 'scan') st.scans.push({ id: st.nextId++, owner: f.id, team: f.team, t: 0, pos });
   out.push({ type: 'ult', id: f.id, act: u.act, pos });
 }
@@ -1407,12 +1407,14 @@ function stepUlts(
   hitDevices: (by: Fighter, damageTo: (b: Aabb) => number) => void,
 ): void {
   st.waves = st.waves.filter((w) => {
+    // 쏜 순간 전 구간에 한 번 적용하고, 그다음은 보이기만 한다
     const host = byId.get(w.owner);
-    if (!host?.p.alive || host.p.duel) return false;
-    const hit = stepWave(w, all.filter((o) => o.team !== host.team), dt);
-    if (hit === null) return w.d < ULT.rift.range;
-    startDuel(st, host, byId.get(hit)!, out);
-    return false;
+    if (w.left === ULT.rift.show && host?.p.alive && !host.p.duel) {
+      const hit = waveTarget(w, all.filter((o) => o.team !== host.team));
+      if (hit !== null) startDuel(st, host, byId.get(hit)!, out);
+    }
+    w.left -= dt;
+    return w.left > 0;
   });
 
   st.duels = st.duels.filter((d) => {

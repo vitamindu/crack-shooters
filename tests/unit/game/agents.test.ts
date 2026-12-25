@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AGENTS } from '../../../src/data/agents';
 import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
-import { NO_ITEM_INPUT, createMatch, matchWorlds, startRound, stepMatch, type MatchEvent, type MatchInput } from '../../../src/game/match';
+import { NO_ITEM_INPUT, createMatch, dashInput, matchWorlds, startRound, stepMatch, type MatchEvent, type MatchInput } from '../../../src/game/match';
 import { createPlayer, damagePlayer, emptyInput, eyeHeight, regenPlayer, skillKill, stepPlayer, type PlayerState } from '../../../src/game/player';
 import { createLoadout, emptyCombatInput, stepWeapons } from '../../../src/game/weapons';
 import { anchorShotDamage, anchorSpot, hurtAnchor } from '../../../src/game/anchor';
@@ -662,16 +662,23 @@ describe('MUSEONG: 와이어 트랩 (§P P-11)', () => {
     }
   });
 
-  it('묶이면 1m 밖으로 못 나가고 점프 높이가 0.3배, 뇌진탕이면 이동 0.3배', () => {
+  it('묶이면 걷기·점프·대쉬가 전혀 안 되고(보기와 앉기는 된다), 뇌진탕이면 이동 0.3배', () => {
     const p = man(0, 0);
-    p.snare = { a: [-3, 0.5, 0], b: [3, 0.5, 0], x: 0, z: 0, left: 99, owner: 1, trap: 0 };
+    // 뛰어 들어오다 대쉬 중에 걸렸다
+    Object.assign(p, { vz: -5.5, dashLeft: 0.2, dashX: 0, dashZ: -25 });
+    p.snare = { a: [-3, 0.5, 0], b: [3, 0.5, 0], left: 99, owner: 1, trap: 0 };
     let top = 0;
     for (let i = 0; i < 90; i++) {
-      stepPlayer(hall, p, { ...emptyInput(), moveY: 1, jump: i === 30 }, DT);
+      stepPlayer(hall, p, { ...emptyInput(), moveX: 0.5, moveY: 1, yaw: i / 90, crouch: i > 60, jump: i === 30 }, DT);
       top = Math.max(top, p.y);
     }
-    expect(Math.hypot(p.x, p.z)).toBeCloseTo(def.leash, 2);
-    expect(top).toBeCloseTo(0.3, 1);
+    expect([p.x, p.z, top, p.dashLeft]).toEqual([0, 0, 0, 0]);
+    expect(p.yaw).toBeGreaterThan(0.9);
+    expect(p.crouched).toBe(true);
+    // 묶여 있으면 대쉬를 시작하지도 못한다(쓴 것으로 치지 않는다)
+    p.dashReady = true;
+    expect(dashInput(p, createLoadout('viper', 'spark', false), AGENTS.gangdu.dash, { ...emptyInput(), ...emptyCombatInput(), ...NO_ITEM_INPUT, bombHeld: false, skill: true }, true).started).toBe(false);
+    expect(p.dashReady).toBe(true);
     const q = man(0, 10);
     q.concuss = 3;
     for (let i = 0; i < 30; i++) stepPlayer(hall, q, { ...emptyInput(), moveY: 1 }, DT);

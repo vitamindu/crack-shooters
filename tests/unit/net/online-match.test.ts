@@ -342,9 +342,9 @@ describe('온라인 트랩(§P P-11)', () => {
     go(4);
     expect(nets.a.st.player.snare).toMatchObject({ owner: nets.a.st.bots[0]!.id });
     expect(nets.b.st.bots[0]!.p.snare).toMatchObject({ owner: 0 });
-    // 달려도 줄에서 못 벗어나고, 예측과 서버가 같은 자리다
+    // 달려도 그 자리에서 못 움직이고, 예측과 서버가 같은 자리다
     go(40, { a: { yaw: -Math.PI / 2, moveY: 1 } });
-    expect(real('a').x).toBeCloseTo(11.5, 1);
+    expect(real('a').x).toBeCloseTo(10.5, 2);
     expect(nets.a.st.player.x).toBeCloseTo(real('a').x, 2);
     go(60);
     expect(nets.a.st.player.concuss).toBeGreaterThan(2);

@@ -11,6 +11,8 @@ import { ARENA_BARRIERS, ARENA_BOXES, arenaOrigin } from '../game/ults';
 import { PAINT } from './effects';
 import { InstancePool, type Piece } from './instance-pool';
 
+/** 물감 자국이 남아 있는 시간과 옅어지는 시간(초) */
+const [PAINT_STAY, PAINT_FADE] = [6, 1.5];
 const VIOLET = 0x9b5cff;
 const LILAC = 0xcdb2ff;
 /** 생명의 힘: 우리 팀 초록금, 상대 주황(보는 사람 기준) */
@@ -232,6 +234,50 @@ const gridArt = (g: CanvasRenderingContext2D, n: number): void => {
   g.stroke();
 };
 
+/** 불사의 불꽃 고리: 바깥은 날카롭고 안으로 타들어 가는 결 */
+const flareArt = (g: CanvasRenderingContext2D, n: number): void => {
+  const m = n / 2;
+  g.translate(m, m);
+  const ring = g.createRadialGradient(0, 0, m * 0.45, 0, 0, m);
+  ring.addColorStop(0, 'rgba(255,255,255,0)');
+  ring.addColorStop(0.7, 'rgba(255,255,255,0.45)');
+  ring.addColorStop(0.9, 'rgba(255,255,255,1)');
+  ring.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = ring;
+  g.beginPath();
+  g.arc(0, 0, m, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.7)';
+  for (let i = 0; i < 20; i++) {
+    const long = 0.3 + ((i * 7) % 5) * 0.08;
+    g.beginPath();
+    g.moveTo(-m * 0.035, -m * 0.86);
+    g.lineTo(m * 0.035, -m * 0.86);
+    g.lineTo(m * 0.02, -m * (0.86 - long));
+    g.fill();
+    g.rotate((Math.PI * 2) / 20);
+  }
+};
+
+/** 결투장 방벽: 속이 꽉 찬 보라 판에 밝은 육각 무늬 */
+const barrierArt = (g: CanvasRenderingContext2D, n: number): void => {
+  g.fillStyle = '#6a3fd0';
+  g.fillRect(0, 0, n, n);
+  g.lineWidth = n * 0.035;
+  for (const [x, y] of [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+    g.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      g.lineTo((x + Math.cos(a) * 0.32) * n, (y + Math.sin(a) * 0.45) * n);
+    }
+    g.closePath();
+    g.fillStyle = '#7f52ea';
+    g.fill();
+    g.strokeStyle = '#d6bcff';
+    g.stroke();
+  }
+};
+
 /** 상자들을 한 덩어리로. 무늬 한 칸이 tile m가 되게 입히고, 면 방향마다 밝기를 다르게 한다 */
 function solid(boxes: readonly Aabb[], tile: number): THREE.BufferGeometry {
   return mergeGeometries(boxes.map(({ min, max }) => {
@@ -272,14 +318,6 @@ const BODY_POINTS: readonly Vec3[] = Array.from({ length: 110 }, (_, i) => {
   return [x, h, b * d];
 });
 
-/** 드러난 적: 머리와 몸통만 있는 납작하지 않은 실루엣 */
-const GHOST_GEO = mergeGeometries([
-  new THREE.CapsuleGeometry(0.25, 0.62, 3, 8).translate(0, 1.0, 0),
-  new THREE.SphereGeometry(0.15, 10, 8).translate(0, 1.66, 0),
-  new THREE.CapsuleGeometry(0.1, 0.55, 2, 6).translate(0.12, 0.38, 0),
-  new THREE.CapsuleGeometry(0.1, 0.55, 2, 6).translate(-0.12, 0.38, 0),
-])!;
-
 export interface UltMark {
   id: number;
   pos: Vec3;
@@ -292,7 +330,7 @@ export interface UltSceneState {
   undying: readonly { x: number; y: number; z: number; team: Team }[];
   /** 결투 중인 둘의 원래 자리 */
   posts: readonly Vec3[];
-  waves: readonly { id: number; pos: Vec3; yaw: number; d: number }[];
+  waves: readonly { id: number; pos: Vec3; yaw: number; left: number }[];
   fields: readonly { id: number; pos: Vec3; left: number; team: Team }[];
   /** MUSEONG이 볼 시체 표식 */
   corpses: readonly { id: number; pos: Vec3; left: number; aimed: boolean }[];
@@ -312,15 +350,16 @@ export class UltView {
   private readonly corpses: THREE.Sprite[] = [];
   private readonly scans: { root: THREE.Group; goggle: THREE.Group; beam: Flat; ring: Flat }[] = [];
   private readonly shells: Record<Team, THREE.InstancedMesh>;
-  private readonly ghosts: THREE.InstancedMesh;
   private readonly arena = new THREE.Group();
   private readonly barriers: Flat;
   private readonly shards: InstancePool;
   private readonly splats: InstancePool;
   private splatDirty = false;
   private readonly moving: { p: Piece; t: number; wait: number; life: number; from: THREE.Vector3; to: THREE.Vector3; swirl: number; join: boolean; size: number }[] = [];
-  private spots: readonly { pos: Vec3; yaw: number }[] = [];
-  private spotsLeft = 0;
+  /** 물감 얼룩마다 남은 시간(초) */
+  private readonly drying = new Map<Piece, number>();
+  /** 불사의 불꽃: 바닥 고리와 빛기둥 */
+  private readonly flares: { ring: Flat; beam: Flat; t: number; join: boolean }[] = [];
   private readonly tmp = new THREE.Object3D();
   private t = 0;
 
@@ -347,19 +386,30 @@ export class UltView {
     const fieldMap = canvasTexture(256, fieldArt);
     for (let i = 0; i < 6; i++) this.fields.push(hidden(new THREE.Mesh(quad, flat(fieldMap, FIELD.us, 0.85, { polygonOffset: true, polygonOffsetFactor: -3 }))));
 
-    // 파동: 앞뒤로 세 겹
-    const panel = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+    // 파동: 바닥 띠, 양옆 막, 가로지르는 문들이 전 구간에 한꺼번에 선다
     const waveMap = canvasTexture(128, waveArt);
+    const { half, range } = ULT.rift;
+    const side = (x: number): THREE.BufferGeometry => new THREE.PlaneGeometry(range, 4.2).rotateY(Math.PI / 2).translate(x, 1.6, -range / 2);
+    const gates = mergeGeometries(Array.from({ length: 7 }, (_, i) => new THREE.PlaneGeometry(half * 2, 4.2).translate(0, 1.6, -0.6 - i * ((range - 0.6) / 6))))!;
+    const strip = new THREE.PlaneGeometry(half * 2, range).rotateX(-Math.PI / 2).translate(0, 0.05, -range / 2);
     for (let i = 0; i < 3; i++) {
       const w = new THREE.Group();
-      [[0, 0.95, 0xd9bcff], [0.5, 0.6, VIOLET], [1.1, 0.35, 0x6a35d9]].forEach(([z, o, c]) => {
-        const m = new THREE.Mesh(panel, flat(waveMap, c!, o!));
-        m.position.z = z!;
-        m.scale.set(ULT.rift.half * 2, 11, 1);
+      for (const [geo, o, c] of [[strip, 0.8, LILAC], [mergeGeometries([side(-half), side(half)])!, 0.9, VIOLET], [gates, 0.5, 0xd9bcff]] as const) {
+        const m = new THREE.Mesh(geo, flat(waveMap, c, o));
+        m.userData.o = o;
         m.renderOrder = 4;
         w.add(m);
-      });
+      }
       this.waves.push(hidden(w));
+    }
+
+    const flareMap = canvasTexture(128, flareArt);
+    for (let i = 0; i < 6; i++) {
+      this.flares.push({
+        ring: hidden(new THREE.Mesh(quad, flat(flareMap, LIFE.us[0], 1, { polygonOffset: true, polygonOffsetFactor: -5, blending: THREE.AdditiveBlending })), 3),
+        beam: hidden(new THREE.Mesh(column, flat(beamMap, LIFE.us[1], 1, { blending: THREE.AdditiveBlending })), 3),
+        t: 9, join: false,
+      });
     }
 
     const eye = canvasTexture(96, eyeArt);
@@ -398,15 +448,17 @@ export class UltView {
     const aura = new THREE.CylinderGeometry(0.42, 0.55, 1.9, 7, 1, true).translate(0, 0.98, 0);
     const auraMat = (team: Team): THREE.Material => flat(beamMap, LIFE[team][0], 0.55);
     this.shells = { us: inst(aura, auraMat('us'), 5, 2), them: inst(aura, auraMat('them'), 5, 2) };
-    this.ghosts = inst(GHOST_GEO, flat(null, 0xff3b30, 0.62, { depthTest: false, side: THREE.FrontSide }), 10, 6);
 
     // 결투장
     const tile = canvasTexture(128, gridArt);
     tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
     tile.anisotropy = 4;
     const room = new THREE.Mesh(solid(ARENA_BOXES, 2), new THREE.MeshBasicMaterial({ map: tile, vertexColors: true, fog: false }));
-    this.barriers = new THREE.Mesh(solid(ARENA_BARRIERS, 1.2), flat(waveMap, LILAC, 0.8));
-    this.barriers.renderOrder = 3;
+    // 방벽은 비치지 않는다(사용자): 상대가 그 뒤에 있는지 안 보인다
+    const wall = canvasTexture(128, barrierArt);
+    wall.wrapS = wall.wrapT = THREE.RepeatWrapping;
+    wall.anisotropy = 4;
+    this.barriers = new THREE.Mesh(solid(ARENA_BARRIERS, 0.6), new THREE.MeshBasicMaterial({ map: wall, vertexColors: true, fog: false }));
     this.arena.add(room, this.barriers);
     hidden(this.arena);
 
@@ -417,13 +469,43 @@ export class UltView {
     sm.polygonOffsetFactor = -4;
   }
 
+  /** 바닥 고리가 퍼지며(join이면 모이며) 빛기둥이 솟는다 */
+  private flare(pos: Vec3, team: Team, join: boolean): void {
+    const f = this.flares.reduce((a, b) => (b.t > a.t ? b : a));
+    f.t = 0;
+    f.join = join;
+    f.ring.position.set(pos[0], pos[1] + 0.05, pos[2]);
+    f.beam.position.copy(f.ring.position);
+    f.ring.material.color.setHex(LIFE[team][0]);
+    f.beam.material.color.setHex(LIFE[team][1]);
+  }
+
+  /** 불사를 켰다: 불꽃 고리가 터지고 불씨가 몸을 감고 솟는다 */
+  ignite(pos: Vec3, team: Team): void {
+    this.flare(pos, team, false);
+    for (let i = 0; i < 70; i++) {
+      const a = i * 2.4;
+      const r = 0.45 + ((i * 29) % 10) * 0.11;
+      const p = this.shards.take();
+      p.opacity = 0;
+      p.color.setHex(LIFE[team][i % 3 === 0 ? 1 : 0]);
+      this.moving.push({
+        p, t: 0, wait: (i / 70) * 0.35, life: 0.8 + ((i * 17) % 10) * 0.05, swirl: 2.2, join: false, size: 0.8 + ((i * 13) % 7) * 0.16,
+        from: new THREE.Vector3(pos[0] + Math.cos(a) * r, pos[1] + 0.05, pos[2] + Math.sin(a) * r),
+        to: new THREE.Vector3(pos[0] + Math.cos(a + 1.6) * r * 1.3, pos[1] + 1.5 + ((i * 41) % 10) * 0.13, pos[2] + Math.sin(a + 1.6) * r * 1.3),
+      });
+    }
+  }
+
   /** 몸이 조각나 위로 흩어진다 */
   dissolve(pos: Vec3, yaw: number, team: Team): void {
+    this.flare(pos, team, false);
     this.scatter(pos, yaw, team, false);
   }
 
   /** 표식에서 조각이 솟아 몸 모양으로 모인다 */
   assemble(pos: Vec3, yaw: number, team: Team): void {
+    this.flare(pos, team, true);
     this.scatter(pos, yaw, team, true);
   }
 
@@ -445,12 +527,6 @@ export class UltView {
         from: join ? out : body, to: join ? body : out,
       });
     });
-  }
-
-  /** 업로드가 끝났다: 적 위치를 show초 동안 벽 너머로 보여 준다 */
-  reveal(spots: readonly { pos: Vec3; yaw: number }[]): void {
-    this.spots = spots.slice(0, 10);
-    this.spotsLeft = ULT.scan.show;
   }
 
   /** 물감 얼룩: 닿은 면과 그 둘레에 여러 개. 받쳐 주는 면이 없는 자리에는 남기지 않는다 */
@@ -485,6 +561,7 @@ export class UltView {
       m.scale.setScalar(size);
       m.color.setHex(PAINT[Math.floor(Math.random() * PAINT.length)]!);
       m.opacity = 0.95;
+      this.drying.set(m, PAINT_STAY + PAINT_FADE);
     }
     this.splatDirty = true;
   }
@@ -493,7 +570,8 @@ export class UltView {
   clear(): void {
     for (const p of [...this.splats.items, ...this.shards.items]) p.visible = false;
     this.moving.length = 0;
-    this.spotsLeft = 0;
+    this.drying.clear();
+    for (const f of this.flares) f.t = 9;
     this.splatDirty = true;
   }
 
@@ -537,10 +615,11 @@ export class UltView {
       const w = s.waves[i];
       g.visible = w !== undefined;
       if (!w) return;
-      g.position.set(w.pos[0] - Math.sin(w.yaw) * w.d, w.pos[1] - 0.6, w.pos[2] - Math.cos(w.yaw) * w.d);
+      g.position.set(w.pos[0], w.pos[1], w.pos[2]);
       g.rotation.y = w.yaw;
-      const grow = Math.min(1, 0.25 + w.d / 4);
-      g.scale.set(1, grow * (1 + 0.03 * Math.sin(spin * 30)), 1);
+      const u = 1 - w.left / ULT.rift.show;
+      const k = Math.min(1, u * 8 + 0.5) * (1 - u * u) * (0.9 + 0.1 * Math.sin(spin * 40));
+      for (const m of g.children as Flat[]) m.material.opacity = m.userData.o * k;
     });
     this.corpses.forEach((m, i) => {
       const c = s.corpses[i];
@@ -581,22 +660,39 @@ export class UltView {
     }
     this.shells.us.count = count.us;
     this.shells.them.count = count.them;
-    this.spotsLeft = Math.max(0, this.spotsLeft - dt);
-    this.ghosts.count = this.spotsLeft > 0 ? this.spots.length : 0;
-    this.spots.forEach((q, i) => {
-      this.tmp.position.set(...q.pos);
-      this.tmp.rotation.set(0, q.yaw, 0);
-      this.tmp.updateMatrix();
-      this.ghosts.setMatrixAt(i, this.tmp.matrix);
-    });
-    (this.ghosts.material as THREE.MeshBasicMaterial).opacity = 0.62 * Math.min(1, this.spotsLeft / 0.6) * (0.85 + 0.15 * Math.sin(spin * 12));
-    for (const m of [this.shells.us, this.shells.them, this.ghosts]) if (m.count > 0) m.instanceMatrix.needsUpdate = true;
+    for (const m of [this.shells.us, this.shells.them]) if (m.count > 0) m.instanceMatrix.needsUpdate = true;
 
     this.arena.visible = s.arena !== null;
     if (s.arena) {
       this.arena.position.set(...arenaOrigin(s.arena.slot));
       this.barriers.visible = s.arena.barrier;
-      this.barriers.material.opacity = 0.7 + 0.15 * Math.sin(spin * 9);
+      this.barriers.material.color.setScalar(1 + 0.12 * Math.sin(spin * 9));
+    }
+
+    for (const f of this.flares) {
+      f.t += dt;
+      const u = f.t / 0.75;
+      f.ring.visible = f.beam.visible = u < 1;
+      if (u >= 1) continue;
+      const out = 1 - (1 - u) ** 3;
+      f.ring.scale.setScalar(f.join ? 5.2 - 4 * out : 0.8 + 6 * out);
+      f.ring.rotation.y = f.t * (f.join ? -3 : 2);
+      f.ring.material.opacity = f.join ? Math.sin(Math.PI * u) : 1 - u * u;
+      const w = f.join ? 0.25 + 0.5 * out : 0.75 * (1 - out) + 0.12;
+      f.beam.scale.set(w, 2.5 + 3.5 * out, w);
+      f.beam.material.opacity = 1 - u;
+    }
+    for (const [p, left] of this.drying) {
+      const next = left - dt;
+      if (next < PAINT_FADE) {
+        p.opacity = 0.95 * Math.max(0, next / PAINT_FADE);
+        this.splatDirty = true;
+      }
+      if (next > 0) this.drying.set(p, next);
+      else {
+        p.visible = false;
+        this.drying.delete(p);
+      }
     }
 
     let n = 0;

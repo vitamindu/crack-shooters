@@ -4,7 +4,7 @@
  * 2킬부터는 파츠만 한 바퀴 돈다.
  */
 
-export type KillBannerSkinId = 'default' | 'neon_punk' | 'milicon' | 'prime';
+export type KillBannerSkinId = 'default' | 'neon_punk' | 'milicon' | 'prime' | 'opus';
 
 export interface KillBannerSkin {
   readonly id: KillBannerSkinId;
@@ -208,6 +208,51 @@ function renderPrimeBanner(tier: number, head: boolean): string {
   </svg>`;
 }
 
+/** 명품(LEE 궁극기, 사용자: 클래식하게): 금테 두른 검은 팔각 훈장. 뒤로 월계수, 안에 부채꼴 햇살과 깎은 보석 */
+function renderOpusBanner(tier: number, head: boolean): string {
+  const t = clampKillTier(tier);
+  const cy = 68;
+  const oct = (r: number): string => Array.from({ length: 8 }, (_, i) => {
+    const a = (i * Math.PI) / 4 + Math.PI / 8;
+    return `${(80 + Math.cos(a) * r).toFixed(1)},${(cy + Math.sin(a) * r).toFixed(1)}`;
+  }).join(' ');
+  const parts = ringParts(t, cy, () => ['rgba(232, 176, 60, 0.85)', '#fff6dc', '#b27c1e'], () => ['rgba(255, 190, 60, 0.95)', '#f0b43a', '#fff6dc'], 7);
+  // 월계수: 아래 가운데에서 양쪽으로 올라간다
+  const leaf = 'M0 0C3.4 -2.6 4 -7.6 0 -12C-4 -7.6 -3.4 -2.6 0 0Z';
+  const laurel = [1, -1].map((s) => `<g transform="translate(80 ${cy}) scale(${s} 1)">`
+    + '<path d="M3 38.500A38.500 38.500 0 0 0 37 -9" stroke="#a8741c" stroke-width="1.4"/>'
+    + Array.from({ length: 7 }, (_, i) => {
+      const a = (80 - i * 15) * (Math.PI / 180);
+      const [x, y] = [Math.cos(a) * 38.5, Math.sin(a) * 38.5];
+      const deg = 90 - (80 - i * 15) + 90;
+      return [-34, 30].map((d, k) => `<path d="${leaf}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${-(deg + d) + 180}) scale(${(0.86 - i * 0.03).toFixed(2)})" fill="${k ? '#e6b04a' : '#c48a2a'}" stroke="#2a1c06" stroke-width="0.6"/>`).join('');
+    }).join('') + '</g>').join('');
+  // 부채꼴 햇살
+  const rays = Array.from({ length: 11 }, (_, i) => {
+    const [a, b] = [i, i + 0.5].map((k) => Math.PI + ((k + 0.25) / 11) * Math.PI) as [number, number];
+    const at = (x: number): string => `${(80 + Math.cos(x) * 40).toFixed(1)},${(80 + Math.sin(x) * 40).toFixed(1)}`;
+    return `<polygon points="80,80 ${at(a)} ${at(b)}" fill="#e6b04a" opacity="${i % 2 ? 0.42 : 0.75}"/>`;
+  }).join('');
+  return `<svg viewBox="0 0 160 136" fill="none" xmlns="http://www.w3.org/2000/svg" data-fx-count="${t}" data-skin="opus" aria-hidden="true">
+    <defs>
+      <linearGradient id="opGold" x1="56" y1="36" x2="104" y2="100" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#fff0c0"/><stop offset="38%" stop-color="#e2a93c"/><stop offset="62%" stop-color="#9a6716"/><stop offset="100%" stop-color="#f6d27a"/>
+      </linearGradient>
+      <clipPath id="opClip"><polygon points="${oct(25.5)}"/></clipPath>
+    </defs>
+    ${parts}
+    ${laurel}
+    <polygon points="${oct(33)}" fill="#0d0b08" stroke="url(#opGold)" stroke-width="${t >= 5 ? 4.2 : 3.2}"/>
+    <g clip-path="url(#opClip)">${rays}<rect x="50" y="80" width="60" height="20" fill="#0d0b08"/>
+      <path d="M52 83H108M58 87.500H102M64 92H96" stroke="#e6b04a" stroke-width="1.6"/></g>
+    <polygon points="${oct(27)}" stroke="#e6b04a" stroke-width="1"/>
+    <polygon points="80,48 97,68 80,88 63,68" fill="#0d0b08" stroke="url(#opGold)" stroke-width="2"/>
+    <polygon points="80,53 80,68 67.500,68" fill="#fff3cf"/><polygon points="80,53 92.500,68 80,68" fill="#f0bd48"/>
+    <polygon points="67.500,68 80,68 80,83" fill="#d9982c"/><polygon points="92.500,68 80,83 80,68" fill="#94620f"/>
+    ${head ? headCross(cy) : ''}
+  </svg>`;
+}
+
 export const KILL_BANNER_SKINS: Record<KillBannerSkinId, KillBannerSkin> = {
   default: {
     id: 'default',
@@ -228,6 +273,11 @@ export const KILL_BANNER_SKINS: Record<KillBannerSkinId, KillBannerSkin> = {
     id: 'prime',
     name: '프라임',
     renderSvg: renderPrimeBanner,
+  },
+  opus: {
+    id: 'opus',
+    name: '명품',
+    renderSvg: renderOpusBanner,
   },
 };
 
