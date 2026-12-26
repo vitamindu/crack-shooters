@@ -11,6 +11,9 @@ import type { Bot } from '../game/bots';
 import type { Cover } from './ally-cover';
 import { buildGhost, buildOperator, disposeOperator, setHitFlash, setOutline, setSilhouette, setThermal, type Ghost, type OperatorRig, type OutlineColor, type RigMaterial } from './models/operator';
 
+/** 맵을 어둡게 한 만큼(scene.ts LOOK) 캐릭터는 밝혀서 그늘에서도 군복과 얼굴이 뭉개지지 않게 한다 */
+const BODY_LIFT = 2.5;
+
 const ALLY_TEXT = '#8fbaff';
 const FALL_TIME = 0.3;
 /** 머리에 맞아 죽으면 더 빨리 넘어간다(§H1-2) */
@@ -124,6 +127,7 @@ export class BotsView {
   private build(bot: Bot): Entry {
     const team = bot.team;
     const rig = buildOperator(team, bot.agent);
+    for (const m of rig.mats) m.color.setScalar(BODY_LIFT);
     const { root, body, upper, headGroup, arms, legL, legR, mats } = rig;
     if (team === 'them') {
       setOutline(rig, this.outline);
