@@ -1,7 +1,7 @@
 import sys; from PIL import Image, ImageFilter
 import numpy as np, os
 # 무늬 세기를 줄이고(적이 묻히지 않게) 평균색을 맞춘다
-P={'sand':(.6,(205,186,148),.9),'moss':(.55,(142,146,104),.7),'tide':(.7,(112,158,162),.85),'forge':(.6,(118,92,78),.6),'fsand':(.75,(213,182,128),.9),'ftemple':(.6,(180,170,136),.75),'ftide':(.62,(148,168,169),.9),'fforge':(.65,(88,82,77),.6)}
+P={'sand':(.6,(205,186,148),.9),'moss':(.55,(142,146,104),.7),'tide':(.7,(112,158,162),.85),'forge':(.6,(118,92,78),.6),'fsand':(.8,(205,180,137),.85),'fsand0':(.9,(205,180,137),.85),'ftemple':(.6,(180,170,136),.75),'ftide':(.62,(148,168,169),.9),'fforge':(.65,(88,82,77),.6)}
 P={k:v for k,v in P.items() if os.path.exists(f'out/wall_{k}.png')}
 for k,(c,m,sat) in P.items():
     a=np.asarray(Image.open(f'out/wall_{k}.png').convert('RGB')).astype(float); g=a.mean(2,keepdims=True); a=g+(a-g)*sat
