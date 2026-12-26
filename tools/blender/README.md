@@ -4,4 +4,5 @@
 
 - `python props.py <이름> <출력 폴더>`: crate, crate_long, crate_cloth, pot, pot_small, brazier, palm, idol → `.blend`와 `.glb`(색과 틈새 그늘은 꼭짓점 색에 굽는다)
 - `python walls.py <sand|moss|tide|forge> <출력 폴더>`: 2.5m 이어 붙는 벽 무늬(1024px)
+- `python walls.py <fsand|ftemple|ftide|fforge> <출력 폴더>`: 4m 이어 붙는 바닥 무늬(1024px)
 - `python soften.py`: `out/` 폴더의 벽 무늬를 눌러 적이 묻히지 않게 한다(numpy, Pillow)
