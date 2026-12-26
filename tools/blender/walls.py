@@ -55,7 +55,7 @@ def rows(hs,cols,m,gap=.018,**k):
             w=w/t*W; b=stone(w-gap,h-gap,**k); a=R.uniform(-.006,.006); b.transform(Matrix.Rotation(a,4,'Z')@Matrix.Rotation(R.uniform(-.02,.02),4,'X'))
             put(b,((x+w/2)%W,y+h/2,R.uniform(-.014,.014)),R.choice(m)); x+=w
         y+=h
-back={'sand':0x8d7654,'moss':0x39452a,'tide':0x35595c,'forge':0x2a1a14,'fsand':0xd9b97c,'ftemple':0x6f7446,'ftide':0x5d7476,'fforge':0x1d1a18}[kind]
+back={'sand':0x8d7654,'moss':0x39452a,'tide':0x35595c,'forge':0x2a1a14,'fsand':0xd9b97c,'ftemple':0x6f7446,'ftide':0x5d7476,'fforge':0x1d1a18,'ssage':0x2f3d36,'scoral':0x8a625c,'stower':0x77828d,'froad':0x3a424b}[kind]
 # 가장자리가 이어지는 높낮이(정수 번 되풀이하는 물결을 섞는다)
 WV=[(R.randint(-5,5),R.randint(-5,5),R.random()*6.28) for _ in range(14)]
 def wave(x,y): return sum(math.sin(math.tau*(a*x+b*y)/W+p)/(1+.35*math.hypot(a,b)) for a,b,p in WV)/5
@@ -131,6 +131,46 @@ elif kind=='ftide':
                 for k in range(5): put(stone(.8,.022,.02,.006,.0005,0),(x,y-.36+k*.18,.07),st)
     for k in range(40): put(stone(.045,.2,.08,.008,.0003,0),(k*.1+.05,3.87,.02),st)
     for d in (-.115,.115): put(stone(W,.03,.1,.006,.0003,0),(W/2,3.87+d,.03),dk)
+elif kind=='scoral':
+    # 칠한 벽돌: 칠이 벗겨진 자리에 밝은 벽돌이 드러난다
+    ms=[mat(f's{i}',c,rust=0xd9b3a2 if i==3 else None,vary=.5) for i,c in enumerate((0xcf847f,0xc87b76,0xd68d87,0xca807b))]
+    H=W/10
+    for q in range(10):
+        for c in range(4):
+            w=W/4; put(stone(w-.016,H-.016,.14,.012,.004,.12),((c*w+w/2+(q%2)*w/2)%W,q*H+H/2,R.uniform(-.007,.007)),R.choice(ms))
+elif kind=='ssage':
+    ms=[mat(f's{i}',c,vary=.45) for i,c in enumerate((0x5c7469,0x576e64,0x627b6f))]; rail=mat('rl',0x4a6056,vary=.4); bolt=mat('bt',0x93a59b)
+    n=20; w=W/n
+    for sheet in range(2):
+        m=ms[sheet]
+        for i in range(n//2):
+            bm=bmesh.new(); pr=[(-.5,0),(-.32,0),(-.18,.055),(.18,.055),(.32,0),(.5,0)]
+            v=[[bm.verts.new((px*w*1.001,y,pz+.03)) for px,pz in pr] for y in (-W/2,W/2)]
+            for a in range(5): bm.faces.new((v[0][a],v[0][a+1],v[1][a+1],v[1][a]))
+            put(bm,(((sheet*n//2+i)+.5)*w,W/2,0),ms[2] if i==4 and sheet else m)
+        put(stone(.03,W*1.02,.05,.008,.0005,0),(sheet*W/2,W/2,.05),rail)
+    for y in (.0,1.25):
+        put(stone(W*1.02,.13,.06,.012,.0008,0),(W/2,y,.1),rail)
+        for i in range(10):
+            bm=bmesh.new(); bmesh.ops.create_cone(bm,cap_ends=True,segments=6,radius1=.022,radius2=.018,depth=.03); put(bm,(.125+i*.25,y,.14),bolt)
+elif kind=='stower':
+    ms=[mat(f's{i}',c,vary=.22) for i,c in enumerate((0xdce3ea,0xd3dbe3,0xe3e9ee))]; clip=mat('cl',0x8d99a5,vary=.4); band=mat('bd',0xa9b6c2,vary=.3)
+    for q in range(4):
+        for c in range(2):
+            x,y=(c*1.25+.625+(q%2)*.625)%W,q*W/4+W/8; put(stone(1.225,W/4-.025,.12,.014,.0008,0),(x,y,0),R.choice(ms))
+            for sx in (-1,1):
+                for sy in (-1,1):
+                    bm=bmesh.new(); bmesh.ops.create_cone(bm,cap_ends=True,segments=16,radius1=.02,radius2=.017,depth=.02); put(bm,((x+sx*.55)%W,y+sy*.245,.065),clip)
+            if q==1: put(stone(.8,.06,.03,.01,.0004,0),(x,y,.062),band)
+elif kind=='froad':
+    # 보도블록: 가로 1m, 세로 0.5m를 반 칸씩 어긋나게. 가끔 배수 철망
+    ms=[mat(f's{i}',c,vary=.55) for i,c in enumerate((0x707985,0x68717c,0x78818c,0x6c7681))]; dk=mat('dk',0x3b434c,vary=.4)
+    for q in range(8):
+        for c in range(4):
+            x,y=(c+.5+(q%2)*.5)%W,q*.5+.25
+            put(stone(.978,.478,.12,.014,.0035,.22),(x,y,R.uniform(-.008,.008)),R.choice(ms))
+    for i in range(16): put(stone(.022,.34,.03,.006,.0003,0),(1.12+i*.05,2.25,.075),dk)
+    for sy in (-1,1): put(stone(.86,.035,.04,.008,.0003,0),(1.5,2.25+sy*.185,.075),dk)
 elif kind=='fforge':
     ms=[mat(f's{i}',c,rust=0x6e4630) for i,c in enumerate((0x5d5a56,0x565350,0x65615c))]; tr=mat('tr',0x7b7772,rust=0x7a5238); rv=mat('rv',0x8d8780); dk=mat('dk',0x35312e)
     for r in range(4):

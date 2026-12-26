@@ -202,6 +202,10 @@ const ART: Partial<Record<MaterialKey, { tex: MapTexture; tile: number; tint?: r
   tideFloor: { tex: 'floorTide', tile: 4 },
   forgeWall: { tex: 'wallForge', tile: 2.5 },
   forgeFloor: { tex: 'floorForge', tile: 4 },
+  shadeCoral: { tex: 'wallCoral', tile: 2.5 },
+  shadeSage: { tex: 'wallSage', tile: 2.5 },
+  shadeTower: { tex: 'wallTower', tile: 2.5 },
+  shadeRoad: { tex: 'floorRoad', tile: 4 },
 };
 
 /** 받아 둔 그림이 있으면 붙인다(없으면 코드로 그린 무늬 그대로) */
