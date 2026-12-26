@@ -1,0 +1,8 @@
+import sys; from PIL import Image, ImageFilter
+import numpy as np, os
+# 무늬 세기를 줄이고(적이 묻히지 않게) 평균색을 맞춘다
+P={'sand':(.6,(205,186,148),.9),'moss':(.55,(142,146,104),.7),'tide':(.7,(112,158,162),.85),'forge':(.6,(118,92,78),.6)}
+for k,(c,m,sat) in P.items():
+    a=np.asarray(Image.open(f'out/wall_{k}.png').convert('RGB')).astype(float); g=a.mean(2,keepdims=True); a=g+(a-g)*sat
+    d=(a-a.mean((0,1)))*c; Image.fromarray(np.clip(d+np.array(m),0,255).astype('uint8')).save(f'out/soft_{k}.png')
+    Image.open(f'out/soft_{k}.png').resize((512,512),Image.LANCZOS).save(f'out/soft_{k}.webp',quality=80); print(k,os.path.getsize(f'out/soft_{k}.webp')//1024,'KB')
