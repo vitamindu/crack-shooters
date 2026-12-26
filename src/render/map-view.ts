@@ -4,6 +4,7 @@ import type { Aabb, BombSite, MapData, MaterialKey } from '../game/map';
 import { siteFloors } from '../game/site-floor';
 import { materialFor, tileSizeFor } from './textures';
 import { buildMapProps } from './map-props';
+import { hasMapModels } from './map-art';
 import { bakedMaterial, layoutSun, writeSunUv } from './sun-bake';
 
 /** 박스를 월드 좌표 UV로 만든다(크기가 달라도 텍스처 밀도가 같다) */
@@ -43,11 +44,21 @@ export function buildMapView(map: MapData): THREE.Group {
   const layout = layoutSun(map.boxes);
   group.userData.sunLayout = layout;
   for (const [i, b] of map.boxes.entries()) {
-    const list = byMat.get(b.mat) ?? [];
-    const g = boxGeometry(b, tileSizeFor(b.mat));
-    writeSunUv(g, b, layout.charts[i]!);
-    list.push(g);
-    byMat.set(b.mat, list);
+    // 상자는 모델로 그린다(map-props.ts). 빛 그림의 자리는 그대로 남겨 둔다
+    if (b.mat === 'crate' && hasMapModels()) continue;
+    const put = (mat: MaterialKey, faces?: readonly number[]): void => {
+      const g = boxGeometry(b, tileSizeFor(mat));
+      writeSunUv(g, b, layout.charts[i]!);
+      if (faces) g.setIndex(faces.flatMap((f) => [0, 2, 1, 2, 3, 1].map((k) => f * 4 + k)));
+      const list = byMat.get(mat) ?? [];
+      list.push(g);
+      byMat.set(mat, list);
+    };
+    if (b.mat === 'floor' && b.max[1] > 0.5) {
+      // 높은 지대: 위는 모래, 옆면은 돌벽
+      put('floor', [2]);
+      put('concrete', [0, 1, 4, 5]);
+    } else put(b.mat);
   }
   for (const [mat, geos] of byMat) {
     const merged = mergeGeometries(geos);

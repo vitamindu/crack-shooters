@@ -6,6 +6,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { MapBox, MapData } from '../game/map';
 import { createRng } from '../game/rng';
+import { cratesFor, hasMapModels, PropBatch } from './map-art';
+
+/** 블렌더 모델로 놓는 소품(buildMapProps가 맵마다 새로 비운다) */
+let art = new PropBatch();
 
 type Bucket =
   | 'darkWood'
@@ -177,6 +181,12 @@ function addPalmTree(
   buckets: Record<Bucket, THREE.BufferGeometry[]>,
   withPlanter = true,
 ): void {
+  if (hasMapModels()) {
+    // 모델은 +x로 휘었고 잎이 갈라지는 높이가 6.2m다
+    art.add('palm', [x, withPlanter ? y + 0.16 : y, z], height / 6.2, -leanAngle);
+    if (withPlanter) pushBox(buckets.terracotta, 1.15, 0.28, 1.15, x, y + 0.14, z);
+    return;
+  }
   const segs = 7;
   const stepH = height / segs;
   let cx = x;
@@ -230,6 +240,7 @@ function addPalmTree(
 
 /** 고대 화로(석재 받침 + 황금 띠 + 발광 불꽃) */
 function addBrazier(x: number, y: number, z: number, buckets: Record<Bucket, THREE.BufferGeometry[]>): void {
+  if (hasMapModels()) return art.add('brazier', [x, y, z], 1, x + z);
   pushCyl(buckets.stoneCarved, 0.46, 0.32, 0.55, 8, x, y + 0.275, z);
   pushCyl(buckets.goldTrim, 0.52, 0.48, 0.12, 8, x, y + 0.56, z);
   const flame = new THREE.OctahedronGeometry(0.34, 0);
@@ -240,6 +251,7 @@ function addBrazier(x: number, y: number, z: number, buckets: Record<Bucket, THR
 
 /** 사막 테라코타 항아리 */
 function addPot(x: number, y: number, z: number, scale: number, buckets: Record<Bucket, THREE.BufferGeometry[]>): void {
+  if (hasMapModels()) return scale < 0.95 ? art.add('pot_small', [x, y, z], scale * 1.25, x) : art.add('pot', [x, y, z], scale * 0.88, x);
   pushCyl(buckets.terracotta, 0.24 * scale, 0.18 * scale, 0.42 * scale, 7, x, y + 0.21 * scale, z);
   pushCyl(buckets.terracotta, 0.14 * scale, 0.24 * scale, 0.26 * scale, 7, x, y + 0.55 * scale, z);
   pushCyl(buckets.darkWood, 0.17 * scale, 0.15 * scale, 0.07 * scale, 7, x, y + 0.71 * scale, z);
@@ -307,16 +319,19 @@ function decorateDunegate(buckets: Record<Bucket, THREE.BufferGeometry[]>): void
 /** 2. SUNSHRINE — 고대 사원(황금 제단 태양 원반·열주 기둥·화로·B 마당 황금 링·정글 야자수·덩굴) */
 function decorateSunshrine(buckets: Record<Bucket, THREE.BufferGeometry[]>): void {
   // 중앙 황금 제단(x:-1.5..1.5, z:-3.5..-0.5, y:2.5) 위 태양 원반 + 오벨리스크 첨탑
-  pushBox(buckets.stoneCarved, 2.4, 0.35, 2.4, 0, 2.68, -2);
-  pushBox(buckets.goldTrim, 1.5, 2.4, 1.5, 0, 4.05, -2);
-  pushCyl(buckets.goldTrim, 0.08, 0.95, 1.4, 4, 0, 5.95, -2, 0, 0);
-  // 태양 원반 링
-  const sunRing = new THREE.TorusGeometry(1.05, 0.12, 6, 16);
-  sunRing.translate(0, 4.3, -2);
-  buckets.goldTrim.push(sunRing);
-  const sunCore = new THREE.OctahedronGeometry(0.45, 0);
-  sunCore.translate(0, 4.3, -2);
-  buckets.emberGlow.push(sunCore);
+  if (hasMapModels()) art.add('idol', [0, 2.5, -2]);
+  else {
+    pushBox(buckets.stoneCarved, 2.4, 0.35, 2.4, 0, 2.68, -2);
+    pushBox(buckets.goldTrim, 1.5, 2.4, 1.5, 0, 4.05, -2);
+    pushCyl(buckets.goldTrim, 0.08, 0.95, 1.4, 4, 0, 5.95, -2, 0, 0);
+    // 태양 원반 링
+    const sunRing = new THREE.TorusGeometry(1.05, 0.12, 6, 16);
+    sunRing.translate(0, 4.3, -2);
+    buckets.goldTrim.push(sunRing);
+    const sunCore = new THREE.OctahedronGeometry(0.45, 0);
+    sunCore.translate(0, 4.3, -2);
+    buckets.emberGlow.push(sunCore);
+  }
 
   // 제단 양옆 석대(x:±3.7, y:1.4, z:-2.1) 위 타오르는 고대 화로
   addBrazier(-3.7, 1.4, -2.1, buckets);
@@ -506,9 +521,11 @@ export function buildMapProps(map: MapData): THREE.Group {
     lampGlow: [],
   };
 
-  for (const b of map.boxes) {
+  art = new PropBatch();
+  for (const [i, b] of map.boxes.entries()) {
     if (b.mat === 'crate') {
-      decorateCrate(b, buckets, rng);
+      if (hasMapModels()) for (const c of cratesFor(b, i)) art.add(c.model, c.at, c.scale, c.turn);
+      else decorateCrate(b, buckets, rng);
     } else if (
       b.mat === 'brick' || b.mat === 'concrete' || b.mat === 'wall'
       || b.mat === 'shadeCoral' || b.mat === 'shadeSage' || b.mat === 'shadeTower'
@@ -580,5 +597,6 @@ export function buildMapProps(map: MapData): THREE.Group {
     mesh.receiveShadow = !glow;
     group.add(mesh);
   }
+  group.add(...art.build());
   return group;
 }

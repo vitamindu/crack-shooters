@@ -169,7 +169,12 @@ const baked = new Map<THREE.MeshLambertMaterial, THREE.MeshBasicMaterial>();
 /** 빛을 받는 재질(src)과 똑같아 보이는, 구운 빛을 붙이는 재질 */
 export function bakedMaterial(src: THREE.MeshLambertMaterial): THREE.MeshBasicMaterial {
   const hit = baked.get(src);
-  if (hit) return hit;
+  if (hit) {
+    // 그림을 늦게 받았으면 갈아 끼운다
+    hit.map = src.map;
+    hit.color.copy(src.color);
+    return hit;
+  }
   const mat = new THREE.MeshBasicMaterial({ map: src.map, color: src.color });
   // 스스로 빛나는 재질(용암·물·금)은 같은 그림을 그만큼 더 밝힌다
   const glow = { value: src.emissiveMap ? src.emissiveIntensity : 0 };

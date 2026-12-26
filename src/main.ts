@@ -43,6 +43,7 @@ import { BotsView, type BotPose } from './render/bots-view';
 import { DummiesView } from './render/dummies-view';
 import { WorldEffects } from './render/effects';
 import { createGameView, type CameraPose } from './render/scene';
+import { loadMapArt } from './render/map-art';
 import { equippedSkinFor, loadEquippedSkins, saveEquippedSkins } from './data/skins';
 import { resolveViewModelPose, ViewModel } from './render/viewmodel';
 import { ArmoryScreen } from './ui/armory-screen';
@@ -833,6 +834,19 @@ function stopLoading(): void {
   loadingScreen.hide();
 }
 
+/** 맵 그림·모델: 켜자마자 뒤에서 받아 두고, 경기 중이 아닐 때만 화면에 붙인다 */
+let mapArt: 'loading' | 'ready' | 'shown' = 'loading';
+function showMapArt(): void {
+  if (mapArt !== 'ready') return;
+  mapArt = 'shown';
+  view.refreshMap();
+}
+void loadMapArt().then(() => {
+  mapArt = 'ready';
+});
+/** 로딩 화면에서 맵 그림을 기다리는 최대 시간(초). 넘으면 예전 무늬로 시작한다 */
+const MAP_ART_WAIT = { offline: 10, online: 3 } as const;
+
 /** 경기 중에 처음 만들면 멈칫하는 것을 로딩 화면 뒤에서 모두 만든다(F2-13) */
 async function prepareMatch(label: string, teams: LoadingInfo['teams'], onReady: () => void): Promise<void> {
   const run = ++loadingRun;
@@ -846,6 +860,11 @@ async function prepareMatch(label: string, teams: LoadingInfo['teams'], onReady:
   };
   // 두 프레임이면 frame()이 캐릭터 모델까지 만들어 둔다
   if (!(await breathe()) || !(await breathe())) return;
+  if (mapArt === 'loading') {
+    await Promise.race([loadMapArt(), new Promise((res) => setTimeout(res, (net ? MAP_ART_WAIT.online : MAP_ART_WAIT.offline) * 1000))]);
+    if (run !== loadingRun) return;
+  }
+  showMapArt();
   view.renderAerial(map);
   loadingScreen.reveal();
   loadingScreen.progress(0.15, '무기를 준비하는 중');

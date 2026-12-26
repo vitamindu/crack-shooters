@@ -10,9 +10,11 @@ class Model:
     def __init__(s,name): s.name=name; s.bm=bmesh.new(); s.col=s.bm.loops.layers.float_color.new('Col'); s.glow=[]
     def add(s,bm,color,edge=None,bevel=0,segs=1,jit=0.06,mat=None,warp=0,smooth=False,grad=None,core=False):
         """bm을 색칠해 합친다. 모서리는 닳은 색(edge)"""
+        ef0=()
+        if isinstance(bm,tuple): bm,ef0=bm
         if mat: bm.transform(mat)
         bm.normal_update()
-        old=set(bm.faces); ef=set()
+        ef=set(ef0)
         if bevel:
             es=[e for e in bm.edges if e.is_manifold and e.calc_face_angle(0)>.6]
             r=bmesh.ops.bevel(bm,geom=es,offset=bevel,segments=segs,profile=.5,affect='EDGES',clamp_overlap=True)
@@ -55,6 +57,18 @@ def lathe(prof,n=12,wob=0,cap=True):
     if cap: bm.faces.new(rings[0][::-1]); bm.faces.new(rings[-1])
     return bm
 T=Matrix.Translation
+def plank(L,w,t,b,seg=1,caps=False,vert=False):
+    """앞(-y)과 옆만 있는 판자. 긴 모서리만 깎는다. 반환: (도형, 깎인 면)"""
+    bm=bmesh.new(); pr=[(-w/2,t/2),(-w/2,-t/2+b),(-w/2+b,-t/2),(w/2-b,-t/2),(w/2,-t/2+b),(w/2,t/2)]
+    if not b: pr=[pr[0],(-w/2,-t/2),(w/2,-t/2),pr[5]]
+    rows=[[bm.verts.new((x,y,z) if vert else (z,y,-x)) for x,y in pr] for z in (-L/2+L*i/seg for i in range(seg+1))]
+    edge=[]
+    for a,c in zip(rows,rows[1:]):
+        for i in range(len(pr)-1):
+            f=bm.faces.new((a[i],a[i+1],c[i+1],c[i]))
+            if b and i in (1,3): edge.append(f)
+    if caps: bm.faces.new(rows[0][::-1]); bm.faces.new(rows[-1])
+    return bm,edge
 def Rz(a): return Matrix.Rotation(a,4,'Z')
 def Rx(a): return Matrix.Rotation(a,4,'X')
 def Ry(a): return Matrix.Rotation(a,4,'Y')
@@ -68,21 +82,22 @@ def crate(name,w=1.2,d=1.2,h=1.2,cloth=False):
         M=Rz(k*math.pi/2)@T((0,-D/2,h/2)); n=max(3,round((L-.1)/.2)); pw=(L-.1)/n
         for i in range(n):
             x=-L/2+.05+pw*(i+.5)
-            tone=R.choice([0xa8733f,0x9b6636,0xb57f49,0xa36d3b])
-            m.add(box(pw-.012,t,h-.12,(0,0,1)),tone,WOODE,.008,jit=.12,mat=M@T((x,.045+R.uniform(-.006,.004),0))@Ry(R.uniform(-.008,.008)),warp=.006)
-        for z in (-h/2+p/2,h/2-p/2): m.add(box(L-.02,t,p,(2,0,0)),FRAME,FRAMEE,.012,mat=M@T((0,.018,z)),warp=.006)
-        for x in (-L/2+p/2,L/2-p/2): m.add(box(p,t,h-2*p-.004,(0,0,2)),FRAME,FRAMEE,.012,mat=M@T((x,.016,0)),warp=.005)
+            m.add(plank(h-.12,pw-.012,t,.009,1,vert=True),R.choice([0xa8733f,0x9b6636,0xb57f49,0xa36d3b]),0xdcb57d,jit=.12,mat=M@T((x,.045+R.uniform(-.006,.004),0))@Ry(R.uniform(-.008,.008)),warp=.005)
+        for z in (-h/2+p/2,h/2-p/2): m.add(plank(L-.02,p,t,.013,2),FRAME,FRAMEE,mat=M@T((0,.018,z)),warp=.005)
+        for x in (-L/2+p/2,L/2-p/2): m.add(plank(h-2*p,p,t,.013,1,vert=True),FRAME,FRAMEE,mat=M@T((x,.016,0)),warp=.004)
         iw,ih=L-2*p,h-2*p; ang=math.atan2(ih,iw)*(1 if k%2 else -1); ln=math.hypot(iw,ih)-.13
-        m.add(box(ln,.03,.115,(2,0,0)),0x8b5b35,FRAMEE,.01,mat=M@T((0,.018,0))@Ry(ang),warp=.005)
-        # 쇠 모서리 띠와 못
+        m.add(plank(ln,.115,.03,.011,1,True),0x8b5b35,FRAMEE,mat=M@T((0,.018,0))@Ry(ang),warp=.004)
         for sx in (-1,1):
             for sz in (-1,1):
-                m.add(box(.17,.012,.05),IRON,IRONE,0,mat=M@T((sx*(L/2-.085),-.008,sz*(h/2-.05))))
-                m.add(box(.05,.012,.17),IRON,IRONE,0,mat=M@T((sx*(L/2-.027),-.0085,sz*(h/2-.085))))
+                m.add(plank(.17,.055,.012,0),IRON,IRONE,mat=M@T((sx*(L/2-.085),-.008,sz*(h/2-.05))))
+                m.add(plank(.17,.055,.012,0,vert=True),IRON,IRONE,mat=M@T((sx*(L/2-.027),-.0085,sz*(h/2-.085))))
                 for a,b in ((.12,.05),(.027,.135)):
-                    m.add(lathe([(.015,0),(.009,.01)],5),IRON,IRONE,mat=M@T((sx*(L/2-a),-.013,sz*(h/2-b)))@Rx(math.pi/2))
+                    bm=bmesh.new(); v=[bm.verts.new(q) for q in ((-.013,0,-.013),(.013,0,-.013),(.013,0,.013),(-.013,0,.013),(0,-.011,0))]
+                    for q in range(4): bm.faces.new((v[q],v[(q+1)%4],v[4]))
+                    m.add(bm,IRONE,mat=M@T((sx*(L/2-a),-.014,sz*(h/2-b))))
+    # 뚜껑: 짧은 쪽으로 판자를 나란히. 위(+z)가 앞이 되게 눕힌다
     n=max(3,round(d/.2)); pw=(d-.04)/n
-    for i in range(n): m.add(box(w-.04,pw-.014,t,(2,0,0)),R.choice([0xb57f49,0xa8733f,0xbb8750]),WOODE,.008,jit=.12,mat=T((0,-d/2+.02+pw*(i+.5),h-.02+R.uniform(-.006,.004))),warp=.006)
+    for i in range(n): m.add(plank(w-.04,pw-.012,t,.009,2),R.choice([0xb57f49,0xa8733f,0xbb8750]),0xdcb57d,jit=.12,mat=T((0,-d/2+.02+pw*(i+.5),h-.02+R.uniform(-.006,.004)))@Rx(-math.pi/2),warp=.005)
     o=m.build()
     if not cloth: return o
     # 덮개 천: 진짜 천처럼 떨어뜨려 접힌 모양을 만든다
@@ -96,7 +111,7 @@ def crate(name,w=1.2,d=1.2,h=1.2,cloth=False):
         # 판정 상자 밖으로 6cm 넘게 나오지 않게 붙인다
         for ax,L in ((0,w),(1,d)): v.co[ax]=max(-L/2-.06,min(L/2+.06,v.co[ax]))
     me=bpy.data.meshes.new('t'); bm.to_mesh(me); bm.free(); t2=bpy.data.objects.new('t',me); bpy.context.collection.objects.link(t2)
-    dm=t2.modifiers.new('d','DECIMATE'); dm.ratio=.5; ev=t2.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    dm=t2.modifiers.new('d','DECIMATE'); dm.ratio=.32; ev=t2.evaluated_get(bpy.context.evaluated_depsgraph_get())
     m2=Model(name); bm=bmesh.new(); bm.from_mesh(o.data); 
     lay=bm.loops.layers.float_color['Col']; vm={v:m2.bm.verts.new(v.co) for v in bm.verts}
     for f in bm.faces:

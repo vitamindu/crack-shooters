@@ -48,6 +48,8 @@ export interface GameView {
   setPose(pose: CameraPose, fovY: number): void;
   /** 맵을 바꾼다(메뉴에서 모드를 고를 때) */
   setMap(map: MapData): void;
+  /** 맵 그림·모델을 새로 받았을 때 지금 맵을 다시 만든다 */
+  refreshMap(): void;
   /**
    * 월드를 그리고, 줌 중이면 화면 가운데 원(스코프) 안에만 확대한 화면을 덧그린 뒤,
    * overlay(1인칭 무기)를 깊이를 비우고 덧그린다
@@ -240,6 +242,11 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
       applyAtmosphere(next.id);
       fitShadow(next);
       bakeNeeded = true;
+    },
+    refreshMap() {
+      const now = mapNow;
+      mapGroup.name = '';
+      this.setMap(now);
     },
     setPose(pose, fovY) {
       camera.position.set(pose.x, pose.y, pose.z);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createRng } from '../game/rng';
 import type { MaterialKey } from '../game/map';
+import { mapTexture, type MapTexture } from './map-art';
 
 /** 재질별 절차 생성 텍스처(에셋 없음, H5). 텍스처 1장 = 월드 tileSize m */
 interface MatStyle {
@@ -187,6 +188,32 @@ function makeCanvas(style: MatStyle, seed: number): HTMLCanvasElement {
 
 const cache = new Map<MaterialKey, THREE.MeshLambertMaterial>();
 
+/** 블렌더로 만든 그림을 쓰는 재질: 그림, 한 장이 덮는 크기(m), 곱하는 색(같은 그림을 조금 다르게) */
+const ART: Partial<Record<MaterialKey, { tex: MapTexture; tile: number; tint?: readonly [number, number, number] }>> = {
+  brick: { tex: 'wallSand', tile: 2.5 },
+  wall: { tex: 'wallSand', tile: 2.5, tint: [1.05, 1.05, 1.06] },
+  concrete: { tex: 'wallSand', tile: 2.5, tint: [0.9, 0.9, 0.92] },
+  floor: { tex: 'floorSand', tile: 4 },
+  asphalt: { tex: 'floorSand', tile: 4 },
+  templeMoss: { tex: 'wallMoss', tile: 2.5 },
+  templeStone: { tex: 'wallSand', tile: 2.5, tint: [0.92, 0.97, 0.93] },
+  templeGround: { tex: 'floorTemple', tile: 4 },
+  tideWall: { tex: 'wallTide', tile: 2.5 },
+  tideFloor: { tex: 'floorTide', tile: 4 },
+  forgeWall: { tex: 'wallForge', tile: 2.5 },
+  forgeFloor: { tex: 'floorForge', tile: 4 },
+};
+
+/** 받아 둔 그림이 있으면 붙인다(없으면 코드로 그린 무늬 그대로) */
+function applyArt(key: MaterialKey, mat: THREE.MeshLambertMaterial): void {
+  const art = ART[key];
+  const tex = art && mapTexture(art.tex);
+  if (!tex || mat.map === tex) return;
+  mat.map?.dispose();
+  mat.map = tex;
+  mat.color.setRGB(...(art.tint ?? [1, 1, 1]));
+}
+
 /** 스스로 빛나는 재질(색, 세기) */
 const GLOW: Partial<Record<MaterialKey, { color: string; intensity: number }>> = {
   lava: { color: '#ffffff', intensity: 0.95 },
@@ -196,7 +223,10 @@ const GLOW: Partial<Record<MaterialKey, { color: string; intensity: number }>> =
 
 export function materialFor(key: MaterialKey): THREE.MeshLambertMaterial {
   const hit = cache.get(key);
-  if (hit) return hit;
+  if (hit) {
+    applyArt(key, hit);
+    return hit;
+  }
   const style = STYLES[key];
   const tex = new THREE.CanvasTexture(makeCanvas(style, key.length * 7919 + 17));
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -210,12 +240,14 @@ export function materialFor(key: MaterialKey): THREE.MeshLambertMaterial {
     mat.emissiveMap = tex;
     mat.emissiveIntensity = glow.intensity;
   }
+  applyArt(key, mat);
   cache.set(key, mat);
   return mat;
 }
 
 export function tileSizeFor(key: MaterialKey): number {
-  return STYLES[key].tileSize;
+  const art = ART[key];
+  return art && mapTexture(art.tex) ? art.tile : STYLES[key].tileSize;
 }
 
 /** 우드 그레인(나뭇결) 절차 텍스처 — 총기 핸드가드·개머리판·소품 공용 */

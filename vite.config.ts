@@ -35,7 +35,7 @@ export default defineConfig({
       },
       workbox: {
         // 한글 폰트는 유니코드 구간별 조각이 많아서 전부 미리 받지 않고, 쓰인 조각만 캐시한다.
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,bin,webmanifest}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
           {
