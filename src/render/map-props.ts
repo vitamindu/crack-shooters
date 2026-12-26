@@ -597,6 +597,6 @@ export function buildMapProps(map: MapData): THREE.Group {
     mesh.receiveShadow = !glow;
     group.add(mesh);
   }
-  group.add(...art.build());
+  for (const mesh of art.build()) group.add(mesh);
   return group;
 }
