@@ -7,7 +7,7 @@ import type { MapData, Vec3 } from '../game/map';
 import type { Spot } from '../game/spotting';
 
 const BIG = { w: 760, h: 600, pad: 20 };
-/** 상시 미니맵 캔버스 내부 해상도(CSS 204×204의 2배 레티나) */
+/** 상시 미니맵 캔버스 내부 해상도(CSS 184×184의 2배보다 조금 크게) */
 const MINI = { w: 408, h: 408, pad: 14 };
 
 function boxColor(h: number, mat: string, thin: boolean): string {
