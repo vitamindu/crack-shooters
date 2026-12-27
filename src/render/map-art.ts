@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import type { Aabb } from '../game/map';
+import { propMaterial, SUN_POS, sunProbe } from './sun-bake';
 
 const TEXTURES = {
   wallSand: new URL('../assets/map/wall-sand.webp', import.meta.url).href,
@@ -18,6 +19,11 @@ const TEXTURES = {
   floorTemple: new URL('../assets/map/floor-temple.webp', import.meta.url).href,
   floorTide: new URL('../assets/map/floor-tide.webp', import.meta.url).href,
   floorForge: new URL('../assets/map/floor-forge.webp', import.meta.url).href,
+  skyDay: new URL('../assets/map/sky-day.webp', import.meta.url).href,
+  skyDesert: new URL('../assets/map/sky-desert.webp', import.meta.url).href,
+  skyTemple: new URL('../assets/map/sky-temple.webp', import.meta.url).href,
+  skyTide: new URL('../assets/map/sky-tide.webp', import.meta.url).href,
+  skyForge: new URL('../assets/map/sky-forge.webp', import.meta.url).href,
 } as const;
 export type MapTexture = keyof typeof TEXTURES;
 const MODELS_URL = new URL('../assets/map/props.bin', import.meta.url).href;
@@ -82,7 +88,6 @@ export function loadMapArt(): Promise<void> {
   return loading;
 }
 
-const PROP_MAT = new THREE.MeshLambertMaterial({ vertexColors: true });
 const GLOW_MAT = new THREE.MeshBasicMaterial({ vertexColors: true });
 
 interface Placed {
@@ -90,67 +95,182 @@ interface Placed {
   at: readonly [number, number, number];
   scale: readonly [number, number, number];
   turn: number;
+  /** 이 소품이 채우는 충돌 상자(안 보이는 면을 찾을 때 자기 자신은 뺀다) */
+  own?: Aabb;
+  /** 쌓인 상자: 위·아래에 다른 상자가 있으면 맞닿은 면을 뺀다 */
+  above?: boolean;
+  below?: boolean;
+}
+
+/** 모아 붙일 도형 조각. 색의 네 번째 값은 햇빛이 닿는 정도 */
+interface Part {
+  pos: Float32Array;
+  nor: Int8Array;
+  col: Uint16Array;
+  index: ArrayLike<number>;
 }
 
 /** 놓인 소품들을 모아 한 번에 그린다. 네 구역으로 나눠 안 보이는 쪽은 그리지 않는다 */
 export class PropBatch {
   private readonly items: Placed[] = [];
+  private readonly shapes: { g: THREE.BufferGeometry; color: THREE.Color; flat: boolean }[] = [];
 
-  add(model: string, at: Placed['at'], scale: number | Placed['scale'] = 1, turn = 0): void {
+  add(model: string, at: Placed['at'], scale: number | Placed['scale'] = 1, turn = 0, more: Pick<Placed, 'own' | 'above' | 'below'> = {}): void {
     const s = typeof scale === 'number' ? [scale, scale, scale] as const : scale;
-    this.items.push({ model, at, scale: s, turn });
+    this.items.push({ model, at, scale: s, turn, ...more });
     if (models?.has(`${model}_glow`)) this.items.push({ model: `${model}_glow`, at, scale: s, turn });
   }
 
-  build(): THREE.Mesh[] {
-    if (!models) return [];
-    const groups = new Map<string, Placed[]>();
-    for (const p of this.items) {
-      const glow = p.model.endsWith('_glow');
-      const key = glow ? 'glow' : `${p.at[0] < 0 ? 0 : 1}${p.at[2] < 0 ? 0 : 1}`;
+  /** 코드로 만든 한 가지 색 도형(이미 제자리에 놓인 것) */
+  addShape(g: THREE.BufferGeometry, color: THREE.Color, flat: boolean): void {
+    this.shapes.push({ g, color, flat });
+  }
+
+  build(boxes: readonly Aabb[]): THREE.Mesh[] {
+    const lit = sunProbe(boxes);
+    const groups = new Map<string, Part[]>();
+    const put = (key: string, part: Part): void => {
       const list = groups.get(key) ?? [];
-      list.push(p);
+      list.push(part);
       groups.set(key, list);
+    };
+    const zone = (x: number, z: number): string => `${x < 0 ? 0 : 1}${z < 0 ? 0 : 1}`;
+    for (const p of this.items) {
+      const m = models?.get(p.model);
+      if (!m) continue;
+      const glow = p.model.endsWith('_glow');
+      const part = placeModel(m, p);
+      if (!glow) {
+        shade(part, lit);
+        part.index = visibleFaces(part, p, boxes);
+      }
+      put(glow ? 'glow' : zone(p.at[0], p.at[2]), part);
+    }
+    for (const { g, color, flat } of this.shapes) {
+      const part = shapePart(g, color, flat);
+      shade(part, lit);
+      g.computeBoundingBox();
+      const c = g.boundingBox!.getCenter(new THREE.Vector3());
+      put(zone(c.x, c.z), part);
+      g.dispose();
     }
     return [...groups].map(([key, list]) => {
-      const mesh = new THREE.Mesh(mergePlaced(list, models!), key === 'glow' ? GLOW_MAT : PROP_MAT);
-      mesh.castShadow = mesh.receiveShadow = key !== 'glow';
+      const mesh = new THREE.Mesh(joinParts(list), key === 'glow' ? GLOW_MAT : propMaterial());
+      mesh.castShadow = key !== 'glow';
       mesh.name = `art:${key}`;
       return mesh;
     });
   }
 }
 
-function mergePlaced(list: readonly Placed[], from: Map<string, Model>): THREE.BufferGeometry {
-  const parts = list.map((p) => ({ p, m: from.get(p.model)! }));
-  const verts = parts.reduce((n, { m }) => n + m.pos.length / 3, 0);
+function placeModel(m: Model, p: Placed): Part {
+  const n = m.pos.length / 3;
+  const pos = new Float32Array(n * 3);
+  const nor = new Int8Array(n * 4);
+  const col = new Uint16Array(n * 4).fill(65535);
+  const [sx, sy, sz] = p.scale;
+  const c = Math.cos(p.turn);
+  const s = Math.sin(p.turn);
+  for (let i = 0; i < n; i++) {
+    const x = m.pos[i * 3]! * sx;
+    const z = m.pos[i * 3 + 2]! * sz;
+    pos[i * 3] = p.at[0] + x * c + z * s;
+    pos[i * 3 + 1] = p.at[1] + m.pos[i * 3 + 1]! * sy;
+    pos[i * 3 + 2] = p.at[2] - x * s + z * c;
+    // 한쪽으로만 늘린 모델은 법선을 거꾸로 줄여야 빛이 맞는다
+    const nx = m.nor[i * 3]! / sx;
+    const ny = m.nor[i * 3 + 1]! / sy;
+    const nz = m.nor[i * 3 + 2]! / sz;
+    const l = 127 / Math.max(1e-6, Math.hypot(nx, ny, nz));
+    nor[i * 4] = Math.round((nx * c + nz * s) * l);
+    nor[i * 4 + 1] = Math.round(ny * l);
+    nor[i * 4 + 2] = Math.round((nz * c - nx * s) * l);
+    for (let k = 0; k < 3; k++) col[i * 4 + k] = m.col[i * 3 + k]!;
+  }
+  return { pos, nor, col, index: m.index };
+}
+
+function shapePart(g: THREE.BufferGeometry, color: THREE.Color, flat: boolean): Part {
+  const src = flat && g.index ? g.toNonIndexed() : g;
+  if (flat) src.computeVertexNormals();
+  const n = src.getAttribute('position').count;
+  const normal = src.getAttribute('normal');
+  const nor = new Int8Array(n * 4);
+  const col = new Uint16Array(n * 4).fill(65535);
+  for (let i = 0; i < n; i++) {
+    nor.set([Math.round(normal.getX(i) * 127), Math.round(normal.getY(i) * 127), Math.round(normal.getZ(i) * 127)], i * 4);
+    col.set([color.r * 65535, color.g * 65535, color.b * 65535], i * 4);
+  }
+  return { pos: src.getAttribute('position').array as Float32Array, nor, col, index: src.index ? src.index.array : Array.from({ length: n }, (_, i) => i) };
+}
+
+/** 꼭짓점마다 햇빛이 닿는지 적는다(해를 등진 면은 어차피 0이라 건너뛴다) */
+function shade(p: Part, lit: (x: number, y: number, z: number) => number): void {
+  const [dx, dy, dz] = SUN_POS;
+  for (let i = 0; i < p.pos.length / 3; i++) {
+    const nx = p.nor[i * 4]! / 127;
+    const ny = p.nor[i * 4 + 1]! / 127;
+    const nz = p.nor[i * 4 + 2]! / 127;
+    if (nx * dx + ny * dy + nz * dz <= 0) continue;
+    // 상자 겉면보다 살짝 들어간 판자도 제 상자에 가려지지 않게 바깥에서 잰다
+    p.col[i * 4 + 3] = 65535 * lit(p.pos[i * 3]! + nx * 0.1, p.pos[i * 3 + 1]! + ny * 0.1, p.pos[i * 3 + 2]! + nz * 0.1);
+  }
+}
+
+/** 벽·바닥·다른 상자에 파묻혀 절대 보이지 않는 삼각형을 뺀다 */
+function visibleFaces(p: Part, placed: Placed, boxes: readonly Aabb[]): number[] {
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.pos.length; i++) {
+    lo[i % 3] = Math.min(lo[i % 3]!, p.pos[i]!);
+    hi[i % 3] = Math.max(hi[i % 3]!, p.pos[i]!);
+  }
+  const near = boxes.filter((b) => b !== placed.own && [0, 1, 2].every((k) => b.min[k]! < hi[k]! + 0.1 && b.max[k]! > lo[k]! - 0.1));
+  const h = hi[1]! - lo[1]!;
+  const out: number[] = [];
+  for (let t = 0; t < p.index.length; t += 3) {
+    const tri = [p.index[t]!, p.index[t + 1]!, p.index[t + 2]!];
+    const joint = tri.every((i) => {
+      const up = p.nor[i * 4 + 1]! / 127;
+      const y = (p.pos[i * 3 + 1]! - lo[1]!) / h;
+      return (placed.above && up > 0.9 && y > 0.93) || (placed.below && up < -0.9 && y < 0.07);
+    });
+    const buried = near.some((b) => tri.every((i) => [0, 1, 2].every((k) => {
+      const v = p.pos[i * 3 + k]! + (p.nor[i * 4 + k]! / 127) * 0.05;
+      return v > b.min[k]! && v < b.max[k]!;
+    })));
+    if (!joint && !buried) out.push(...tri);
+  }
+  return out;
+}
+
+function joinParts(parts: readonly Part[]): THREE.BufferGeometry {
+  // 안 쓰는 꼭짓점은 버린다
+  let verts = 0;
+  let count = 0;
+  const maps = parts.map((p) => {
+    const to = new Int32Array(p.pos.length / 3).fill(-1);
+    for (let i = 0; i < p.index.length; i++) if (to[p.index[i]!]! < 0) to[p.index[i]!] = verts++;
+    count += p.index.length;
+    return to;
+  });
   const pos = new Float32Array(verts * 3);
   const nor = new Int8Array(verts * 4);
-  const col = new Uint16Array(verts * 4).fill(65535);
-  const index = new Uint32Array(parts.reduce((n, { m }) => n + m.index.length, 0));
-  let v = 0;
-  let k = 0;
-  for (const { p, m } of parts) {
-    const [sx, sy, sz] = p.scale;
-    const c = Math.cos(p.turn);
-    const s = Math.sin(p.turn);
-    const n = m.pos.length / 3;
-    for (let i = 0; i < n; i++) {
-      const x = m.pos[i * 3]! * sx;
-      const z = m.pos[i * 3 + 2]! * sz;
-      pos.set([p.at[0] + x * c + z * s, p.at[1] + m.pos[i * 3 + 1]! * sy, p.at[2] - x * s + z * c], (v + i) * 3);
-      // 한쪽으로만 늘린 모델은 법선을 거꾸로 줄여야 빛이 맞는다
-      const nx = m.nor[i * 3]! / sx;
-      const ny = m.nor[i * 3 + 1]! / sy;
-      const nz = m.nor[i * 3 + 2]! / sz;
-      const l = 127 / Math.max(1e-6, Math.hypot(nx, ny, nz));
-      nor.set([Math.round((nx * c + nz * s) * l), Math.round(ny * l), Math.round((nz * c - nx * s) * l)], (v + i) * 4);
-      col.set(m.col.subarray(i * 3, i * 3 + 3), (v + i) * 4);
-    }
-    for (let i = 0; i < m.index.length; i++) index[k + i] = v + m.index[i]!;
-    v += n;
-    k += m.index.length;
-  }
+  const col = new Uint16Array(verts * 4);
+  const index = new Uint32Array(count);
+  let at = 0;
+  parts.forEach((p, k) => {
+    const to = maps[k]!;
+    to.forEach((v, i) => {
+      if (v < 0) return;
+      for (let j = 0; j < 3; j++) pos[v * 3 + j] = p.pos[i * 3 + j]!;
+      for (let j = 0; j < 4; j++) {
+        nor[v * 4 + j] = p.nor[i * 4 + j]!;
+        col[v * 4 + j] = p.col[i * 4 + j]!;
+      }
+    });
+    for (let i = 0; i < p.index.length; i++) index[at++] = to[p.index[i]!]!;
+  });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));

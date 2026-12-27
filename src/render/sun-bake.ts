@@ -204,6 +204,57 @@ export function bakedMaterial(src: THREE.MeshLambertMaterial): THREE.MeshBasicMa
   return mat;
 }
 
+let propMat: THREE.MeshBasicMaterial | null = null;
+
+/**
+ * 움직이지 않는 소품 재질(v1.8.2): 빛을 꼭짓점에서 끝내서 화면의 점마다는 색만 칠한다.
+ * color의 네 번째 값 = 햇빛이 닿는 정도(vertexShade)
+ */
+export function propMaterial(): THREE.MeshBasicMaterial {
+  if (propMat) return propMat;
+  propMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  propMat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, shared);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        uniform vec3 sunDir, sunColor, fillDir, fillColor, hemiSky, hemiGround;
+        uniform float sunShade;
+        varying vec3 vLit;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vLit = RECIPROCAL_PI * (sunColor * max(dot(normal, sunDir), 0.0) * mix(1.0, color.a, sunShade)
+          + mix(hemiGround, hemiSky, 0.5 * normal.y + 0.5) + fillColor * max(dot(normal, fillDir), 0.0));`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLit;')
+      .replace('vec3 outgoingLight = reflectedLight.indirectDiffuse;', 'vec3 outgoingLight = reflectedLight.indirectDiffuse * vLit;');
+  };
+  propMat.customProgramCacheKey = () => 'baked-prop';
+  return propMat;
+}
+
+/** 어떤 점에 햇빛이 닿는지(1/0). 맵의 충돌 상자로 가려지는지 본다. 가까운 점은 한 번만 계산한다 */
+export function sunProbe(boxes: readonly Aabb[]): (x: number, y: number, z: number) => number {
+  const len = Math.hypot(...SUN_POS);
+  const inv = SUN_POS.map((k) => len / k) as [number, number, number];
+  const cache = new Map<string, number>();
+  return (x, y, z) => {
+    const key = `${Math.round(x * 5)},${Math.round(y * 5)},${Math.round(z * 5)}`;
+    const hit = cache.get(key);
+    if (hit !== undefined) return hit;
+    let lit = 1;
+    for (const b of boxes) {
+      // 해는 세 축 모두 + 쪽에 있다
+      const near = Math.max((b.min[0] - x) * inv[0], (b.min[1] - y) * inv[1], (b.min[2] - z) * inv[2], 0);
+      const far = Math.min((b.max[0] - x) * inv[0], (b.max[1] - y) * inv[1], (b.max[2] - z) * inv[2]);
+      if (far > near) {
+        lit = 0;
+        break;
+      }
+    }
+    cache.set(key, lit);
+    return lit;
+  };
+}
+
 /** 그림자 지도를 4×4로 촘촘히 읽어 굽는다(경계가 전보다 매끈하다) */
 function bakeMaterial(): THREE.ShadowMaterial {
   const mat = new THREE.ShadowMaterial({ transparent: false, blending: THREE.NoBlending, side: THREE.DoubleSide, depthTest: false, depthWrite: false, fog: false });

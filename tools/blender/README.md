@@ -6,6 +6,7 @@
 - `python walls.py <sand|moss|tide|forge|scoral|ssage|stower> <출력 폴더>`: 2.5m 이어 붙는 벽 무늬(1024px)
 - `python walls.py <fsand|ftemple|ftide|fforge|froad> <출력 폴더>`: 4m 이어 붙는 바닥 무늬(1024px)
 - `python soften.py`: `out/` 폴더의 벽 무늬를 눌러 적이 묻히지 않게 한다(numpy, Pillow)
+- `python sky.py <출력 폴더>`: 맵별 하늘 그림 5장(2048×512, 블렌더 없이 numpy만 쓴다). 색은 화면에 보이는 그대로다
 - `python sand.py <출력 폴더> [픽셀=2048] [돌판=1]`: 실사 느낌 모래 바닥(4m). 돌판 0이면 순수 모래(`wall_fsand0.png`). `walls.py fsand`를 대신한다
 - `python pack.py <glb 폴더> <출력 .bin>`: glb 소품을 게임용 파일 하나로 묶는다 → `src/assets/map/props.bin`
 

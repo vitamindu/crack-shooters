@@ -51,7 +51,9 @@ const MATS: Record<Bucket, THREE.Material> = {
 };
 
 function pushBox(list: THREE.BufferGeometry[], w: number, h: number, d: number, x: number, y: number, z: number, ry = 0): void {
-  const g = new THREE.BoxGeometry(w, h, d);
+  // 빛을 꼭짓점에서 계산하므로 긴 것은 3m마다 나눈다(먼 배경 건물은 그대로)
+  const cut = (n: number): number => (Math.max(w, h, d) > 30 ? 1 : Math.ceil(n / 3));
+  const g = new THREE.BoxGeometry(w, h, d, cut(w), cut(h), cut(d));
   if (ry !== 0) g.rotateY(ry);
   g.translate(x, y, z);
   list.push(g);
@@ -524,7 +526,7 @@ export function buildMapProps(map: MapData): THREE.Group {
   art = new PropBatch();
   for (const [i, b] of map.boxes.entries()) {
     if (b.mat === 'crate') {
-      if (hasMapModels()) for (const c of cratesFor(b, i)) art.add(c.model, c.at, c.scale, c.turn);
+      if (hasMapModels()) cratesFor(b, i).forEach((c, k, all) => art.add(c.model, c.at, c.scale, c.turn, { own: b, above: k < all.length - 1, below: k > 0 }));
       else decorateCrate(b, buckets, rng);
     } else if (
       b.mat === 'brick' || b.mat === 'concrete' || b.mat === 'wall'
@@ -585,18 +587,18 @@ export function buildMapProps(map: MapData): THREE.Group {
   for (const key of Object.keys(buckets) as Bucket[]) {
     const geos = buckets[key];
     if (geos.length === 0) continue;
+    const mat = MATS[key];
+    if (mat instanceof THREE.MeshLambertMaterial) {
+      for (const g of geos) art.addShape(g, mat.color, mat.flatShading);
+      continue;
+    }
     // OctahedronGeometry 등 비인덱스 지오메트리와 BoxGeometry 등 인덱스 지오메트리가 섞일 수 있으므로 전부 non-indexed로 통일
     const normalized = geos.map((g) => (g.index ? g.toNonIndexed() : g));
     const merged = mergeGeometries(normalized, false);
     for (const g of geos) g.dispose();
     for (const g of normalized) if (!geos.includes(g)) g.dispose();
-    if (!merged) continue;
-    const mesh = new THREE.Mesh(merged, MATS[key]);
-    const glow = key === 'emberGlow' || key === 'lampGlow';
-    mesh.castShadow = !glow && key !== 'stoneTile';
-    mesh.receiveShadow = !glow;
-    group.add(mesh);
+    if (merged) group.add(new THREE.Mesh(merged, mat));
   }
-  for (const mesh of art.build()) group.add(mesh);
+  for (const mesh of art.build(map.boxes)) group.add(mesh);
   return group;
 }

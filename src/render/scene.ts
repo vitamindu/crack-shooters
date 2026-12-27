@@ -3,6 +3,7 @@ import { lightenShadows } from './light-shadows';
 import { VIEW } from '../data/controls';
 import type { MapData } from '../game/map';
 import { buildMapView } from './map-view';
+import { Sky } from './sky';
 import { SUN_POS, SunBaker, setSunShade, syncSunLights } from './sun-bake';
 
 /** 화면 색감: 밝기·그늘·채도·대비를 물체를 칠할 때 함께 계산한다(화면을 한 번 더 그리지 않는다) */
@@ -187,6 +188,9 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
     syncSunLights({ sun, fill, hemi });
   };
   applyAtmosphere(map.id);
+  const sky = new Sky();
+  sky.setMap(map.id);
+  scene.add(sky.mesh);
 
   let mapNow = map;
   let mapGroup = buildMapView(map);
@@ -240,6 +244,7 @@ export function createGameView(canvas: HTMLCanvasElement, map: MapData, antialia
       mapGroup = buildMapView(next);
       scene.add(mapGroup);
       applyAtmosphere(next.id);
+      sky.setMap(next.id);
       fitShadow(next);
       bakeNeeded = true;
     },
