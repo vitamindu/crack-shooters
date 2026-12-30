@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { enter } from './helpers/login';
 import { play } from './helpers/menu';
 
-test('1.0.0 화면 효과: 회복·섬광·폭발, 부활 방향, 이름표·실루엣 (§O)', async ({ page }) => {
+test('1.0.0 화면 효과: 회복·폭발, 부활 방향, 이름표·실루엣 (§O)', async ({ page }) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -30,14 +30,12 @@ test('1.0.0 화면 효과: 회복·섬광·폭발, 부활 방향, 이름표·실
   await page.screenshot({ path: 'test-results/v1-heal.png' });
   await expect(page.locator('.heal-fx')).toBeHidden({ timeout: 5000 });
 
-  // 적은 연막 너머, 아군은 하나는 벽 너머(20m 앞)·하나는 연막 너머
+  // 아군 하나는 벽 너머, 하나와 적은 앞에
   await page.evaluate(() => {
     const cs = window.__cs!;
     const p = cs.player();
     const yaw = cs.controls.yaw;
     const at = (d: number, side: number): [number, number] => [p.x - Math.sin(yaw) * d + Math.cos(yaw) * side, p.z - Math.cos(yaw) * d - Math.sin(yaw) * side];
-    const [sx, sz] = at(6, 0);
-    cs.state().smokes = [{ id: 900, x: sx, y: 0, z: sz, radius: 3, left: 14 }];
     const us = cs.bots().filter((b) => b.team === 'us');
     const them = cs.bots().filter((b) => b.team === 'them');
     const hold = (): void => {
@@ -56,27 +54,14 @@ test('1.0.0 화면 효과: 회복·섬광·폭발, 부활 방향, 이름표·실
     hold();
   });
   await page.waitForTimeout(1800);
-  await page.screenshot({ path: 'test-results/v1-smoke.png' });
-  await page.evaluate(() => (window.__cs!.state().smokes = []));
-  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'test-results/v1-cover.png' });
 
-  // 폭발과 섬광이 오류 없이 그려진다
+  // 폭발이 오류 없이 그려진다
   await page.evaluate(() => {
     const p = window.__cs!.player();
     const yaw = window.__cs!.controls.yaw;
-    window.__cs!.emit({ type: 'explode', id: 1, pos: [p.x - Math.sin(yaw) * 9, 0.1, p.z - Math.cos(yaw) * 9] });
+    window.__cs!.emit({ type: 'bombExplode', pos: [p.x - Math.sin(yaw) * 9, 0.1, p.z - Math.cos(yaw) * 9] });
   });
   await page.waitForTimeout(600);
-  await page.evaluate(() => {
-    const cs = window.__cs!;
-    const p = cs.player();
-    const yaw = cs.controls.yaw + 0.35;
-    cs.state().flashLeft = 3;
-    cs.emit({ type: 'flash', id: 2, pos: [p.x - Math.sin(yaw) * 9, 3, p.z - Math.cos(yaw) * 9], duration: 3 });
-  });
-  await expect.poll(() => page.locator('.flash-overlay').evaluate((e) => Number(getComputedStyle(e).opacity))).toBe(1);
-  await expect(page.locator('.flash-sun')).toHaveClass(/go/);
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: 'test-results/v1-flash.png' });
   expect(errors).toEqual([]);
 });

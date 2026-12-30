@@ -4,7 +4,7 @@
  */
 import { BOT_PISTOLS, BOT_WEAPONS } from '../data/bots';
 import {
-  ARMOR, ECONOMY, THROW_MAX, WEAPON_PRICE, isArmor, isThrowable, priceOf, type BuyableWeapon, type ShopItem,
+  ARMOR, ECONOMY, WEAPON_PRICE, isArmor, priceOf, type BuyableWeapon, type ShopItem,
 } from '../data/economy';
 import { WEAPONS } from '../data/weapons';
 import type { Fighter } from './bots';
@@ -56,8 +56,6 @@ function sellableBuy(f: Fighter, item: ShopItem): Purchase | null {
     if (b.item !== item) continue;
     if (isArmor(item)) {
       if (f.p.armor === b.armorAfter) return b;
-    } else if (isThrowable(item)) {
-      if (f.loadout.throwables[item] > 0) return b;
     } else if (unusedWeapon(f, b)) return b;
   }
   return null;
@@ -70,21 +68,19 @@ export function sellableItems(f: Fighter): ShopItem[] {
   return out;
 }
 
-export type BuyCheck = 'ok' | 'money' | 'owned' | 'full';
+export type BuyCheck = 'ok' | 'money' | 'owned';
 
-/** 지금 살 수 있는가(돈·이미 가짐·최대 개수) */
+/** 지금 살 수 있는가(돈·이미 가짐) */
 export function canBuy(f: Fighter, item: ShopItem): BuyCheck {
   if (isArmor(item)) {
     if (f.p.armor >= ARMOR[item].value) return 'owned';
-  } else if (isThrowable(item)) {
-    if (f.loadout.throwables[item] >= THROW_MAX[item]) return 'full';
   } else {
     const def = WEAPONS[item];
     if (slotWeapon(f.loadout, def.slot)?.id === item) return 'owned';
   }
   // 같은 칸의 안 쓴 산 무기는 바꿔 사면 돌려받는다
   let refund = 0;
-  if (!isArmor(item) && !isThrowable(item)) {
+  if (!isArmor(item)) {
     const old = slotWeapon(f.loadout, WEAPONS[item].slot);
     const b = old ? f.wallet.buys.find((x) => x.weapon === old && unusedWeapon(f, x)) : undefined;
     if (b) refund = b.price;
@@ -101,12 +97,6 @@ export function buy(f: Fighter, item: ShopItem): { ok: boolean; replaced: Weapon
     f.p.armor = ARMOR[item].value;
     f.wallet.money -= price;
     f.wallet.buys.push({ item, price, armorBefore: before, armorAfter: f.p.armor });
-    return { ok: true, replaced: null };
-  }
-  if (isThrowable(item)) {
-    f.loadout.throwables[item] += 1;
-    f.wallet.money -= price;
-    f.wallet.buys.push({ item, price });
     return { ok: true, replaced: null };
   }
   const slot = WEAPONS[item].slot;
@@ -130,7 +120,6 @@ export function sell(f: Fighter, item: ShopItem): boolean {
   const b = sellableBuy(f, item);
   if (!b) return false;
   if (isArmor(item)) f.p.armor = b.armorBefore ?? 0;
-  else if (isThrowable(item)) f.loadout.throwables[item] -= 1;
   else {
     const slot = WEAPONS[item].slot;
     if (slot === 'melee' || slot === 'ult') return false;
@@ -211,7 +200,6 @@ export function botBuy(f: Fighter, plan: BuyPlan, rng: Rng): WeaponState[] {
     }
     if (f.wallet.money >= ARMOR.heavy.price) get('heavy');
     else get('light');
-    for (const t of ['flash', 'smoke', 'grenade'] as const) if (f.wallet.money >= 600) get(t);
     return dropped;
   }
   // force: SMG·샷건 + 가벼운 조끼

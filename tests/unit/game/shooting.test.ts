@@ -5,7 +5,7 @@ import { box, type MapData } from '../../../src/game/map';
 import { createPractice, resolveFire, stepPractice, traceRay, type GameEvent, type PracticeInput } from '../../../src/game/practice';
 import { WEAPONS, damageAt, type WeaponId } from '../../../src/data/weapons';
 import { createRng } from '../../../src/game/rng';
-import { grenadeDamage, flashDuration, launch, moveProjectile } from '../../../src/game/throwables';
+import { explosionDamage, launch, moveProjectile, stepThrown } from '../../../src/game/throwables';
 import { emptyCombatInput, giveWeapon } from '../../../src/game/weapons';
 import { emptyInput } from '../../../src/game/player';
 import { DT, FLOOR } from './helpers';
@@ -211,9 +211,9 @@ describe('사격 판정', () => {
   });
 });
 
-describe('투척물 (E1-15)', () => {
+describe('날아가는 것과 폭발', () => {
   it('바닥에서 튕기고 바닥 아래로 떨어지지 않는다', () => {
-    const p = launch(1, 'grenade', 0, 1.6, 0, 0, 0, 0, 0);
+    const p = launch(1, 'molotov', 0, 1.6, 0, 0, 0, 0, 0);
     let minY = Infinity;
     let bounces = 0;
     for (let i = 0; i < 300; i++) {
@@ -227,53 +227,25 @@ describe('투척물 (E1-15)', () => {
 
   it('벽에 맞으면 되돌아온다', () => {
     const wall = box(-5, 0, -3, 5, 5, -2.8, 'wall');
-    const p = launch(1, 'grenade', 0, 1.6, 0, 0, 0, 0, 0);
+    const p = launch(1, 'molotov', 0, 1.6, 0, 0, 0, 0, 0);
     for (let i = 0; i < 120; i++) moveProjectile([FLOOR, wall], p, DT);
     expect(p.z).toBeGreaterThan(-2.8);
   });
 
-  it('수류탄 피해: 가까울수록 크고 8m 밖은 0, 벽 뒤는 0', () => {
-    expect(grenadeDamage([FLOOR], 0, 0.1, 0, 0, 0.9, 0)).toBeGreaterThan(80);
-    expect(grenadeDamage([FLOOR], 0, 0.1, 0, 4, 0.1, 0)).toBe(50);
-    expect(grenadeDamage([FLOOR], 0, 0.1, 0, 8.1, 0.9, 0)).toBe(0);
-    const wall = box(1, 0, -2, 1.2, 3, 2, 'wall');
-    expect(grenadeDamage([FLOOR, wall], 0, 0.1, 0, 2, 0.9, 0)).toBe(0);
+  it('화염병은 닿으면 한 번만 깨지고, 물감포 포탄은 건드리지 않는다', () => {
+    const list = [launch(1, 'molotov', 0, 1.6, 0, 0, 0, 0, 0), launch(2, 'rocket', 0, 1.6, 0, 0, 0, 0, 0)];
+    const broken: number[] = [];
+    for (let i = 0; i < 300; i++) stepThrown([FLOOR], list, DT, (pr) => broken.push(pr.id));
+    expect(broken).toEqual([1]);
+    expect(list.map((p) => p.id)).toEqual([2]);
+    expect(list[0]!.y).toBeGreaterThan(1.5);
   });
 
-  it('수류탄은 3초 뒤 터지고 자기 자신도 다친다', () => {
-    const map = rangeMap([], []);
-    const st = createPractice(map);
-    // 발밑에 굴러온 수류탄
-    const g = launch(99, 'grenade', 0.5, 0.1, 0, 0, 0, 0, 0);
-    g.vx = g.vy = g.vz = 0;
-    st.projectiles.push(g);
-    const ev = step(map, st, 3.2);
-    const ex = ev.find((e) => e.type === 'explode');
-    expect(ex).toBeDefined();
-    expect(st.player.health).toBeLessThan(100);
-    expect(ev.some((e) => e.type === 'playerHurt')).toBe(true);
-  });
-
-  it('연막은 15초 동안 남는다', () => {
-    const map = rangeMap([], []);
-    const st = createPractice(map);
-    st.loadout.throwType = 'smoke';
-    step(map, st, 0.1, { throwHeld: true });
-    let ev = step(map, st, 2);
-    expect(ev.some((e) => e.type === 'smokeStart')).toBe(true);
-    ev = step(map, st, 14);
-    expect(st.smokes.length).toBe(1);
-    ev = step(map, st, 1.5);
-    expect(ev.some((e) => e.type === 'smokeEnd')).toBe(true);
-  });
-
-  it('섬광: 정면이면 길고, 등지면 짧고, 벽 뒤면 0', () => {
-    const front = flashDuration([FLOOR], 0, 1.6, -5, 0, 1.6, 0, 0, 0, -1);
-    const back = flashDuration([FLOOR], 0, 1.6, -5, 0, 1.6, 0, 0, 0, 1);
-    const wall = box(-3, 0, -3, 3, 4, -2.8, 'wall');
-    const hidden = flashDuration([FLOOR, wall], 0, 1.6, -5, 0, 1.6, 0, 0, 0, -1);
-    expect(front).toBeGreaterThan(2.5);
-    expect(back).toBeLessThan(front / 4);
-    expect(hidden).toBe(0);
+  it('폭발 피해: 가까울수록 크고 반경 밖은 0, 벽 뒤는 0', () => {
+    const at = (boxes: Parameters<typeof explosionDamage>[0], x: number, y: number): number => explosionDamage(boxes, 0, 0.1, 0, x, y, 0, 100, 8);
+    expect(at([FLOOR], 0, 0.9)).toBeGreaterThan(80);
+    expect(at([FLOOR], 4, 0.1)).toBe(50);
+    expect(at([FLOOR], 8.1, 0.9)).toBe(0);
+    expect(at([FLOOR, box(1, 0, -2, 1.2, 3, 2, 'wall')], 2, 0.9)).toBe(0);
   });
 });

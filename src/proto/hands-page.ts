@@ -30,7 +30,7 @@ vm.prepareAll();
 type Act = 'spin' | 'swing' | 'hold' | 'ads' | 'reload' | 'plant' | 'draw';
 function show(weapon: WeaponId, skin: SkinId = 'default', act: Act = 'hold', at = 0.45): void {
   gv.setPose({ x: 0.3, y: 1.62, z: 20, yaw: 0, pitch: -0.03 }, 70);
-  const base = { weapon, skin, speed: 0, grounded: true, scoped: false, throwArmed: false, visible: true, equipFrac: 0, reloading: false };
+  const base = { weapon, skin, speed: 0, grounded: true, scoped: false, visible: true, equipFrac: 0, reloading: false };
   for (let i = 0; i < 40; i++) vm.update(base, world, W / H, 1 / 30);
   if (act === 'spin') {
     vm.update({ ...base, weapon: 'spark', skin: 'default' }, world, W / H, 1 / 60);

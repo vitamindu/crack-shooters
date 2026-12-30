@@ -42,7 +42,7 @@ const NO_INPUT = { ...emptyInput(), ...emptyCombatInput(), bombHeld: false };
 /** 내 위치 보정을 화면에서 녹이는 시간(초). 이보다 멀리(m) 어긋나면 바로 옮긴다(부활·순간이동) */
 export const CORRECTION = { smooth: 0.12, snap: 2 } as const;
 const BUFFER = 20;
-const DEATH_CAUSES: readonly string[] = ['fall', 'grenade', 'bomb', 'shot', 'left', 'fire', 'rift'];
+const DEATH_CAUSES: readonly string[] = ['fall', 'blast', 'bomb', 'shot', 'left', 'fire', 'rift'];
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
@@ -95,8 +95,8 @@ export class NetMatch {
       this.toLocal.set(r.id, r.id);
       const b: Bot = {
         id: r.id, name: r.name, team: this.team(r.team),
-        p: createPlayer({ pos: [0, -100, 0], yaw: 0 }), loadout: createLoadout(null, 'spark', false), killedBy: null, wallet: createWallet(), agent: r.agent,
-        brain: createBrain('normal', 0), flashLeft: 0, respawnLeft: 0, seenAlive: true, remote: true,
+        p: createPlayer({ pos: [0, -100, 0], yaw: 0 }), loadout: createLoadout(null, 'spark'), killedBy: null, wallet: createWallet(), agent: r.agent,
+        brain: createBrain('normal', 0), respawnLeft: 0, seenAlive: true, remote: true,
       };
       return b;
     });
@@ -193,8 +193,7 @@ export class NetMatch {
     if (inp.pick && canChooseWeapon(st)) giveWeapon(st.loadout, inp.pick);
     let i: NetInput = inp;
     if (st.mode === 'bomb' && st.phase === 'buy') {
-      st.loadout.throwArmed = false;
-      i = { ...i, fire: false, throwHeld: false };
+      i = { ...i, fire: false };
     }
     i = ultInput(p, i);
     const u = useUlt({ world: this.worlds.world, team: 'us', corpses: st.corpses, allowed: st.phase !== 'buy' }, p, st.loadout, st.wallet, meFighter(st).agent, i, dt);
@@ -218,10 +217,9 @@ export class NetMatch {
     const tr = useTrap(this.worlds.world, world, p, st.loadout, me.trap, i, dt);
     if (tr && emit) out.push({ type: 'trap', act: 'place', id: 0, pos: tr.a });
     if (i.bombHeld && (plantableSite(this.map, st) || canDefuse(st))) {
-      st.loadout.throwArmed = false;
       i = {
-        ...i, moveX: 0, moveY: 0, jump: false, fire: false, throwHeld: false, switchWeapon: false,
-        selectSlot: null, selectThrow: null, reload: false, scope: false,
+        ...i, moveX: 0, moveY: 0, jump: false, fire: false, switchWeapon: false,
+        selectSlot: null, reload: false, scope: false,
       };
     }
     const isFoe = (o: number): boolean => st.bots.some((b) => b.id === o && b.team === 'them');
@@ -244,8 +242,6 @@ export class NetMatch {
         out.push({ type: 'swing', weapon: a.weapon, hit: false });
       } else if (a.type === 'launch') {
         out.push({ type: 'shot', weapon: a.weapon, origin: [ex, ey, ez], pellets: [], tracer: false });
-      } else if (a.type === 'throwRelease') {
-        out.push({ type: 'throw', id: -1, kind: a.kind });
       } else {
         out.push(a as GameEvent);
       }
@@ -281,7 +277,6 @@ export class NetMatch {
     st.wallet.ult = s.me.ult;
     st.fires = s.fires.map((f) => ({ ...f, tick: 0, owner: this.id(f.owner)! }));
     st.projectiles = s.projectiles;
-    st.smokes = s.smokes;
     st.time = s.time;
 
     // 내 상태: 서버 값 + 아직 처리 안 된 입력 다시 돌리기
@@ -290,8 +285,6 @@ export class NetMatch {
     if (st.player.snare) st.player.snare.owner = this.id(st.player.snare.owner)!;
     if (st.player.duel) st.player.duel.foe = this.id(st.player.duel.foe)!;
     st.loadout = clone(s.me.l);
-    st.flashLeft = s.me.flashLeft;
-    if (s.me.flashLeft > 0) st.flashTotal = Math.max(st.flashTotal, s.me.flashTotal);
     st.respawnLeft = s.me.respawnLeft;
     st.playerKilledBy = s.me.killedBy ? { ...s.me.killedBy, by: this.id(s.me.killedBy.by) } : null;
     st.seenAlive = st.player.alive;

@@ -7,18 +7,17 @@ import type { Snare, Trap } from '../game/trap';
 import type { AgentId } from '../data/agents';
 import type { BombState, KillEntry, MatchEvent, MatchMode, Phase, RoundReason } from '../game/match';
 import type { PlayerState } from '../game/player';
-import type { Projectile, Smoke } from '../game/throwables';
+import type { Projectile } from '../game/throwables';
 import type { Loadout } from '../game/weapons';
 import type { Side, Vec3 } from '../game/map';
 import type { Score, Team } from '../game/score';
 import type { DeathCause } from '../game/player';
-import { THROWABLE_ORDER, type ThrowableId } from '../data/throwables';
 import { WEAPONS, type WeaponId, type WeaponSlot } from '../data/weapons';
 import type { MatchInput } from '../game/match';
 import type { FighterStats } from '../game/stats';
 import { SHOP_ITEMS, type ShopItem } from '../data/economy';
 
-export const PROTOCOL_VERSION = 23;
+export const PROTOCOL_VERSION = 24;
 
 /**
  * 프로필 사진(§J-7): 가운데를 정사각형으로 잘라 size px JPEG data URL로 보낸다.
@@ -150,25 +149,24 @@ export interface NetInput extends MatchInput {
 }
 
 /**
- * 한 틱 입력을 짧은 배열로: [seq, moveX, moveY, yaw, pitch, 단추 비트, 칸, 투척물, 무기, 상점]
- * 비트: 1 점프, 2 앉기, 4 발사, 8 장전, 16 조준, 32 투척 누름, 64 설치·해체, 128 다음 무기,
+ * 한 틱 입력을 짧은 배열로: [seq, moveX, moveY, yaw, pitch, 단추 비트, 칸, 무기, 상점, 본 시각]
+ * 비트: 1 점프, 2 앉기, 4 발사, 8 장전, 16 조준, 64 설치·해체, 128 다음 무기,
  *       256 총 버리기, 512 폭탄 버리기, 1024 줍기, 2048 능력, 4096 앵커 회수, 8192 궁극기
  * 상점: 0 없음, n>0 SHOP_ITEMS[n-1] 사기, n<0 SHOP_ITEMS[-n-1] 되팔기
  * 본 시각: 그 입력 때 화면에 그린 서버 시각(초, 랙 보상 §J-4). 모르면 -1
  */
-export type WireInput = [number, number, number, number, number, number, number, number, number, number, number];
+export type WireInput = [number, number, number, number, number, number, number, number, number, number];
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 export function encodeInput(seq: number, i: NetInput): WireInput {
   const bits = (i.jump ? 1 : 0) | (i.crouch ? 2 : 0) | (i.fire ? 4 : 0) | (i.reload ? 8 : 0) | (i.scope ? 16 : 0)
-    | (i.throwHeld ? 32 : 0) | (i.bombHeld ? 64 : 0) | (i.switchWeapon ? 128 : 0)
+    | (i.bombHeld ? 64 : 0) | (i.switchWeapon ? 128 : 0)
     | (i.drop ? 256 : 0) | (i.dropBomb ? 512 : 0) | (i.pickup ? 1024 : 0) | (i.skill ? 2048 : 0) | (i.recall ? 4096 : 0) | (i.ult ? 8192 : 0);
   const shop = i.buy ? SHOP_ITEMS.indexOf(i.buy) + 1 : i.sell ? -(SHOP_ITEMS.indexOf(i.sell) + 1) : 0;
   return [
     seq, r3(i.moveX), r3(i.moveY), r3(i.yaw), r3(i.pitch), bits,
     i.selectSlot ? SLOT_CODE.indexOf(i.selectSlot) : -1,
-    i.selectThrow ? THROWABLE_ORDER.indexOf(i.selectThrow) : -1,
     i.pick ? WEAPON_CODE.indexOf(i.pick) : -1,
     shop,
     i.viewTime !== undefined && i.viewTime >= 0 ? r3(i.viewTime) : -1,
@@ -187,8 +185,8 @@ const clamp = (v: unknown, lo: number, hi: number): number => {
 
 /** 서버가 받은 입력을 검사해서 푼다(이상한 값은 잘라낸다). 형식이 틀리면 null */
 export function decodeInput(w: unknown): { seq: number; input: NetInput } | null {
-  if (!Array.isArray(w) || w.length !== 11 || !w.every((x) => typeof x === 'number' && Number.isFinite(x))) return null;
-  const [seq, mx, my, yaw, pitch, bits, slot, thr, pick, shopCode, view] = w as number[];
+  if (!Array.isArray(w) || w.length !== 10 || !w.every((x) => typeof x === 'number' && Number.isFinite(x))) return null;
+  const [seq, mx, my, yaw, pitch, bits, slot, pick, shopCode, view] = w as number[];
   const shop = Math.trunc(shopCode!);
   const item = (shop !== 0 ? SHOP_ITEMS[Math.abs(shop) - 1] : undefined) ?? null;
   if (!Number.isInteger(seq) || seq! < 0) return null;
@@ -208,9 +206,8 @@ export function decodeInput(w: unknown): { seq: number; input: NetInput } | null
       yaw: clamp(yaw, -1e4, 1e4),
       pitch: clamp(pitch, -1.6, 1.6),
       jump: (b & 1) !== 0, crouch: (b & 2) !== 0, fire: (b & 4) !== 0, reload: (b & 8) !== 0, scope: (b & 16) !== 0,
-      throwHeld: (b & 32) !== 0, bombHeld: (b & 64) !== 0, switchWeapon: (b & 128) !== 0,
+      bombHeld: (b & 64) !== 0, switchWeapon: (b & 128) !== 0,
       selectSlot: SLOT_CODE[Math.trunc(slot!)] ?? null,
-      selectThrow: (THROWABLE_ORDER[Math.trunc(thr!)] as ThrowableId | undefined) ?? null,
       pick: pickable(WEAPON_CODE[Math.trunc(pick!)]),
       drop: (b & 256) !== 0, dropBomb: (b & 512) !== 0, pickup: (b & 1024) !== 0, skill: (b & 2048) !== 0, recall: (b & 4096) !== 0, ult: (b & 8192) !== 0,
       buy: shop > 0 ? item : null,
@@ -327,8 +324,6 @@ export interface SnapMe {
   ult: number;
   p: PlayerState;
   l: Loadout;
-  flashLeft: number;
-  flashTotal: number;
   respawnLeft: number;
   killedBy: { by: number | null; weapon: WeaponId | DeathCause; head: boolean; pen?: boolean } | null;
 }
@@ -363,7 +358,6 @@ export interface Snapshot {
   me: SnapMe;
   fighters: SnapFighter[];
   projectiles: Projectile[];
-  smokes: Smoke[];
   /** 바닥에 떨어진 무기(모두에게, §E-2-1) */
   drops: SnapDrop[];
   /** 데스매치 힐팩(모두에게) */

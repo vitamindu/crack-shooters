@@ -1,19 +1,18 @@
 /**
  * 구매 창(§E-2 E2-10): 폭파 모드 구매 단계에 "구매" 버튼 → 큰 창.
- * 종류별 세로 줄(권총 · 기관단총 · 산탄총 · 소총 · 저격총 · 장비), 줄 안은 값싼 것부터. 칸마다 그림·이름·가격, 돈이 모자라면 어둡게,
+ * 종류별 세로 줄(권총 · 기관단총 · 산탄총 · 소총 · 저격총 · 방어구), 줄 안은 값싼 것부터. 칸마다 그림·이름·가격, 돈이 모자라면 어둡게,
  * 안 쓴 산 것은 "되팔기". 누른 것은 다음 틱에 한 번만 입력으로 나간다(take).
  */
-import { ARMOR, isArmor, isThrowable, priceOf, THROW_MAX, type ShopItem } from '../data/economy';
-import { THROWABLE_NAME } from '../data/throwables';
+import { ARMOR, isArmor, priceOf, type ShopItem } from '../data/economy';
 import { WEAPONS, WEAPON_GROUPS } from '../data/weapons';
 import type { BuyCheck } from '../game/economy';
-import { ICON, throwIcon, weaponIcon } from './icons';
+import { ICON, weaponIcon } from './icons';
 import { setText } from './dom';
 
-/** 구매 창 세로 줄: 무기 종류(WEAPON_GROUPS) + 장비(방어구·투척물) */
+/** 구매 창 세로 줄: 무기 종류(WEAPON_GROUPS) + 방어구 */
 const COLUMNS: readonly { id: string; name: string; items: readonly ShopItem[] }[] = [
   ...WEAPON_GROUPS.map((g) => ({ id: g.id, name: g.name, items: g.items as readonly ShopItem[] })),
-  { id: 'gear', name: '장비', items: ['light', 'heavy', 'smoke', 'flash', 'grenade'] },
+  { id: 'gear', name: '방어구', items: ['light', 'heavy'] },
 ];
 
 const CLASS_NAME: Record<string, string> = { pistol: '권총', rifle: '소총', smg: 'SMG', sniper: '저격', shotgun: '샷건' };
@@ -28,20 +27,17 @@ function div(parent: HTMLElement, className: string, text = ''): HTMLDivElement 
 
 function itemName(item: ShopItem): string {
   if (isArmor(item)) return ARMOR[item].name;
-  if (isThrowable(item)) return THROWABLE_NAME[item];
   return WEAPONS[item].name;
 }
 
 function itemSub(item: ShopItem): string {
   if (isArmor(item)) return `방어 ${ARMOR[item].value}`;
-  if (isThrowable(item)) return `최대 ${THROW_MAX[item]}개`;
   return CLASS_NAME[WEAPONS[item].cls] ?? '';
 }
 
 function itemIcon(item: ShopItem): string {
   if (item === 'light') return ICON.vestLight;
   if (item === 'heavy') return ICON.vestHeavy;
-  if (isThrowable(item)) return throwIcon(item);
   return weaponIcon(item);
 }
 
@@ -52,8 +48,6 @@ export interface ShopView {
   timeLeft: number;
   check: (item: ShopItem) => BuyCheck;
   sellable: readonly ShopItem[];
-  /** 투척물 개수(표시용) */
-  count: (item: ShopItem) => number | null;
 }
 
 interface Card {
@@ -150,12 +144,10 @@ export class Shop {
     for (const [item, c] of this.cards) {
       const chk = v.check(item);
       const sellable = v.sellable.includes(item);
-      c.el.classList.toggle('owned', chk === 'owned' || chk === 'full');
+      c.el.classList.toggle('owned', chk === 'owned');
       c.el.classList.toggle('off', chk !== 'ok');
       c.sell.classList.toggle('hidden', !sellable);
-      const n = v.count(item);
-      if (n !== null && isThrowable(item)) setText(c.sub, `${n} / ${THROW_MAX[item]}개`);
-      else if (chk === 'owned') setText(c.sub, '가짐');
+      if (chk === 'owned') setText(c.sub, '가짐');
       else setText(c.sub, itemSub(item));
     }
   }

@@ -1,8 +1,6 @@
-/** 화면을 덮는 효과(1.0.0): 힐팩 회복(연두색), 앵커 순간이동(하늘색 빛줄기), 보호막(가장자리 하늘색 벌집빛), 섬광(광원에서 뻗는 햇살). 판정과 무관 */
+/** 화면을 덮는 효과(1.0.0): 힐팩 회복(연두색), 앵커 순간이동(하늘색 빛줄기), 보호막(가장자리 하늘색 벌집빛). 판정과 무관 */
 
 const HEAL_TIME = 0.9;
-/** 섬광 그림은 흐릿해서 작게 그려 늘려 쓴다 */
-const SUN_SCALE = 0.4;
 
 function div(parent: HTMLElement, cls: string): HTMLDivElement {
   const d = document.createElement('div');
@@ -141,81 +139,5 @@ export class TrapFx {
     this.root.classList.toggle('hidden', snare <= 0);
     if (snare > 0) this.bar.style.transform = `scaleX(${snare.toFixed(3)})`;
     this.canvas.classList.toggle('concussed', concuss > 0);
-  }
-}
-
-/** 화면에서 광원이 있는 자리(0~1). 화면 밖이나 등 뒤면 그 방향 가장자리 */
-export function flashOrigin(ndcX: number, ndcY: number, behind: boolean): { x: number; y: number } {
-  // 등 뒤의 점은 투영하면 좌우·위아래가 뒤집힌다
-  let x = behind ? -ndcX : ndcX;
-  let y = behind ? -ndcY : ndcY;
-  const m = Math.max(Math.abs(x), Math.abs(y));
-  if (behind && m < 1e-3) y = 1;
-  const k = Math.max(Math.abs(x), Math.abs(y));
-  if (behind || k > 1) {
-    x /= k;
-    y /= k;
-  }
-  return { x: (x + 1) / 2, y: (1 - y) / 2 };
-}
-
-/** 섬광: 광원에서 햇살이 뻗고 나머지는 흰색. 진하기는 화면 전체가 함께 바뀐다 */
-export class FlashFx {
-  private readonly canvas = document.createElement('canvas');
-
-  constructor(overlay: HTMLElement) {
-    this.canvas.className = 'flash-sun';
-    overlay.appendChild(this.canvas);
-  }
-
-  /** 광원 자리(0~1)를 정하고 햇살을 그린다. 뻗는 움직임은 CSS가 한다 */
-  burst(x: number, y: number): void {
-    const w = Math.max(1, Math.round(window.innerWidth * SUN_SCALE));
-    const h = Math.max(1, Math.round(window.innerHeight * SUN_SCALE));
-    const c = this.canvas;
-    c.width = w;
-    c.height = h;
-    const g = c.getContext('2d');
-    if (!g) return;
-    const cx = x * w;
-    const cy = y * h;
-    const reach = Math.hypot(w, h);
-    g.fillStyle = '#ffffff';
-    g.fillRect(0, 0, w, h);
-    g.save();
-    g.translate(cx, cy);
-    // 햇살: 굵기와 길이가 고르지 않은 빛줄기. 흰 바탕 위에서 보이도록 옅은 금빛
-    const rays = 26;
-    for (let i = 0; i < rays; i++) {
-      const long = i % 2 === 0;
-      const len = reach * (long ? 0.95 : 0.55) * (0.8 + ((i * 7) % 5) * 0.08);
-      const half = (long ? 0.05 : 0.032) * (0.8 + ((i * 3) % 4) * 0.15);
-      const grad = g.createLinearGradient(0, 0, len, 0);
-      grad.addColorStop(0, 'rgba(255, 226, 130, 0.95)');
-      grad.addColorStop(0.45, 'rgba(255, 238, 178, 0.75)');
-      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      g.save();
-      g.rotate((i / rays) * Math.PI * 2 + ((i * 5) % 3) * 0.03);
-      g.fillStyle = grad;
-      g.beginPath();
-      g.moveTo(0, 0);
-      g.lineTo(len, -len * half);
-      g.lineTo(len, len * half);
-      g.closePath();
-      g.fill();
-      g.restore();
-    }
-    const core = g.createRadialGradient(0, 0, 0, 0, 0, h * 0.42);
-    core.addColorStop(0, '#ffffff');
-    core.addColorStop(0.35, 'rgba(255, 255, 255, 0.98)');
-    core.addColorStop(0.55, 'rgba(255, 244, 200, 0.55)');
-    core.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    g.fillStyle = core;
-    g.fillRect(-cx, -cy, w, h);
-    g.restore();
-    c.style.transformOrigin = `${x * 100}% ${y * 100}%`;
-    c.classList.remove('go');
-    void c.offsetWidth;
-    c.classList.add('go');
   }
 }

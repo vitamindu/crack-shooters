@@ -27,17 +27,15 @@ test('구매 창: 돈으로 사고 되팔기, 버리기·줍기·폭탄 버리�
   await expect(page.locator('.hud-money')).toHaveText('돈 2100');
   await page.locator('.shop-item[data-item="heavy"]').tap();
   await expect(page.locator('.hud-armor')).toHaveText('방어 50');
-  await page.locator('.shop-item[data-item="flash"]').tap();
-  await page.locator('.shop-item[data-item="flash"]').tap();
-  await expect(page.locator('.shop-item[data-item="flash"] .shop-sub')).toHaveText('2 / 2개');
-  await expect(page.locator('.shop-item[data-item="flash"]')).toHaveClass(/owned/);
+  await expect(page.locator('.shop-item[data-item="heavy"]')).toHaveClass(/owned/);
+  await expect(page.locator('.shop-col[data-col="gear"] .shop-item')).toHaveCount(2);
   await page.screenshot({ path: 'test-results/shop-gear.png' });
   // 되팔기
   await page.locator('.shop-item[data-item="heavy"] .shop-sell').tap();
   await expect(page.locator('.hud-armor')).toBeHidden();
-  await expect(page.locator('.hud-money')).toHaveText('돈 1700');
+  await expect(page.locator('.hud-money')).toHaveText('돈 2100');
   // 종류별 세로 줄, 줄 안은 값싼 것부터(§E-2 E2-10)
-  await expect(page.locator('.shop-col-head')).toHaveText(['권총', '기관단총', '산탄총', '소총', '저격총', '장비']);
+  await expect(page.locator('.shop-col-head')).toHaveText(['권총', '기관단총', '산탄총', '소총', '저격총', '방어구']);
   await expect(page.locator('.shop-col[data-col="pistol"] .shop-item')).toHaveCount(4);
   await expect(page.locator('.shop-col[data-col="sniper"] .shop-name')).toHaveText(['팔콘', '롱샷']);
   await expect(page.locator('.shop-item[data-item="lancer"] .shop-sell')).toBeVisible();

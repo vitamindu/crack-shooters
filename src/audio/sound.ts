@@ -804,13 +804,6 @@ export class SoundEngine {
     this.impact('step', null, Math.min(0.7, 0.22 + strength * 0.06), Math.max(0.6, 0.85 - strength * 0.03));
   }
 
-  bounce(pos: Pos): void {
-    if (!this.ready) return;
-    const d = this.out(pos);
-    if (!d) return;
-    this.tone(d, this.ctx!.currentTime, 0.06, 0.3, 700, 400, 'square');
-  }
-
   throwWhoosh(): void {
     if (!this.ready) return;
     this.noiseBurst(this.master!, this.ctx!.currentTime, 0.2, 0.2, 'bandpass', 900, 1.5);
@@ -819,27 +812,6 @@ export class SoundEngine {
   /** 폭발. big은 설치 폭탄: 더 크고 낮고 길다 */
   explode(pos: Pos, big = false): void {
     this.impact('explosion', pos, big ? 3.4 : 2.2, big ? 0.72 : 1);
-  }
-
-  flashbang(pos: Pos): void {
-    if (!this.ready) return;
-    const d = this.out(pos);
-    if (!d) return;
-    const t = this.ctx!.currentTime;
-    this.noiseBurst(d, t, 0.25, 0.9, 'highpass', 2500);
-  }
-
-  smoke(pos: Pos): void {
-    if (!this.ready) return;
-    const d = this.out(pos, 1.5);
-    if (!d) return;
-    this.noiseBurst(d, this.ctx!.currentTime, 1.5, 0.35, 'highpass', 3000);
-  }
-
-  /** 섬광 뒤 귀 울림 */
-  ring(duration: number): void {
-    if (!this.ready || duration <= 0) return;
-    this.tone(this.master!, this.ctx!.currentTime, duration, 0.12, 3800, 3600);
   }
 
   /** 폭탄 삐 소리(설치된 폭탄 위치) */

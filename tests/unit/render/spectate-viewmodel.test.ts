@@ -5,8 +5,8 @@ import { resolveViewModelPose } from '../../../src/render/viewmodel';
 
 describe('관전 시 1인칭 뷰모델 포즈 결정', () => {
   it('본인이 살아 있으면 본인 무기와 상태를 표시한다', () => {
-    const selfLoadout = createLoadout('lancer', 'spark', false);
-    const allyLoadout = createLoadout('viper', 'spark', false);
+    const selfLoadout = createLoadout('lancer', 'spark');
+    const allyLoadout = createLoadout('viper', 'spark');
     const pose = resolveViewModelPose(
       { p: { alive: true, vx: 3, vz: 4, grounded: true }, loadout: selfLoadout, plantingProgress: null },
       { p: { alive: true, vx: 0, vz: 0, grounded: true }, loadout: allyLoadout, plantingProgress: 0.5 },
@@ -18,8 +18,8 @@ describe('관전 시 1인칭 뷰모델 포즈 결정', () => {
   });
 
   it('본인이 죽고 아군을 관전 중이면 아군의 총과 손을 표시한다', () => {
-    const selfLoadout = createLoadout('lancer', 'spark', false);
-    const allyLoadout = createLoadout('viper', 'spark', false);
+    const selfLoadout = createLoadout('lancer', 'spark');
+    const allyLoadout = createLoadout('viper', 'spark');
     allyLoadout.primary!.reloading = true;
     const pose = resolveViewModelPose(
       { p: { alive: false, vx: 0, vz: 0, grounded: true }, loadout: selfLoadout, plantingProgress: null },
@@ -34,7 +34,7 @@ describe('관전 시 1인칭 뷰모델 포즈 결정', () => {
   });
 
   it('본인이 죽고 관전할 아군이 없으면 뷰모델을 숨긴다', () => {
-    const selfLoadout = createLoadout('lancer', 'spark', false);
+    const selfLoadout = createLoadout('lancer', 'spark');
     const pose = resolveViewModelPose(
       { p: { alive: false, vx: 0, vz: 0, grounded: true }, loadout: selfLoadout, plantingProgress: null },
       null,
@@ -46,7 +46,7 @@ describe('관전 시 1인칭 뷰모델 포즈 결정', () => {
 
 describe('재장전 동작용 포즈(§H1-6)', () => {
   it('재장전 진행률·빈 탄창·한 발씩 여부를 넘긴다', () => {
-    const lo = createLoadout('lancer', 'spark', false);
+    const lo = createLoadout('lancer', 'spark');
     const w = lo.primary!;
     w.reloading = true;
     w.mag = 0;
@@ -58,7 +58,7 @@ describe('재장전 동작용 포즈(§H1-6)', () => {
   });
 
   it('재장전 중이 아니면 진행률은 0', () => {
-    const lo = createLoadout('breacher', 'spark', false);
+    const lo = createLoadout('breacher', 'spark');
     const pose = resolveViewModelPose({ p: { alive: true, vx: 0, vz: 0, grounded: true }, loadout: lo, plantingProgress: null }, null);
     expect(pose.reloadProgress).toBe(0);
     expect(pose.reloadPerShell).toBe(true);

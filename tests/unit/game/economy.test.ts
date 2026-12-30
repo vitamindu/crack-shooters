@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DROPS, ECONOMY, SHOP_ITEMS } from '../../../src/data/economy';
+import { DROPS, ECONOMY, SHOP_ITEMS, WEAPON_PRICE } from '../../../src/data/economy';
 import { BOMB_MODE } from '../../../src/data/match';
 import { TWINROOF_MAP } from '../../../src/data/maps/twinroof';
 import { lossReward, teamPlan } from '../../../src/game/economy';
@@ -46,23 +46,18 @@ describe('돈과 구매(§E-2)', () => {
   it('시작 800, 구매 단계에만 산다. 안 쓴 것은 전액 되판다', () => {
     const st = createMatch(MAP, 'bomb', 'attack', 1, STILL);
     expect(st.wallet.money).toBe(ECONOMY.startMoney);
-    expect(st.loadout.throwables).toEqual({ grenade: 0, smoke: 0, flash: 0 });
     once(st, { buy: 'hammer' });
     expect(st.loadout.secondary?.id).toBe('hammer');
     expect(st.wallet.money).toBe(100);
     // 돈이 모자라면 못 산다
-    once(st, { buy: 'flash' });
-    expect(st.loadout.throwables.flash).toBe(0);
+    once(st, { buy: 'heavy' });
+    expect(st.player.armor).toBe(0);
     once(st, { sell: 'hammer' });
     expect(st.loadout.secondary?.id).toBe('spark');
     expect(st.wallet.money).toBe(800);
     once(st, { buy: 'light' });
-    once(st, { buy: 'flash' });
-    once(st, { buy: 'flash' });
-    once(st, { buy: 'flash' });
     expect(st.player.armor).toBe(25);
-    expect(st.loadout.throwables.flash).toBe(2);
-    expect(st.wallet.money).toBe(0);
+    expect(st.wallet.money).toBe(400);
     // 구매 단계가 끝나면 못 산다
     st.wallet.money = 5000;
     run(st, BOMB_MODE.buyTime);
@@ -158,18 +153,22 @@ describe('돈과 구매(§E-2)', () => {
     expect(st.wallet.money).toBe(ECONOMY.overtimeMoney);
   });
 
-  it('살아남으면 무기·방어구·안 쓴 투척물을 가진다', () => {
+  it('살아남으면 무기·방어구를 가진다', () => {
     const st = createMatch(MAP, 'bomb', 'attack', 1, STILL);
     st.wallet.money = 5000;
     once(st, { buy: 'lancer' });
     once(st, { buy: 'heavy' });
-    once(st, { buy: 'smoke' });
     st.player.armor = 30;
     startRound(MAP, st, 2);
     expect(st.loadout.primary?.id).toBe('lancer');
     expect(st.player.armor).toBe(30);
-    expect(st.loadout.throwables.smoke).toBe(1);
     expect(st.wallet.buys).toHaveLength(0);
+  });
+});
+
+describe('상점 목록(1.10.0)', () => {
+  it('총과 방어구만 판다. 수류탄·연막·섬광은 없다', () => {
+    expect(SHOP_ITEMS.filter((i) => !(i in WEAPON_PRICE))).toEqual(['light', 'heavy']);
   });
 });
 
@@ -296,6 +295,6 @@ describe('네트워크 입력(구매·버리기)', () => {
     }
     const d = decodeInput(encodeInput(2, { ...base, drop: true, dropBomb: true, pickup: true }))!.input;
     expect([d.drop, d.dropBomb, d.pickup, d.buy, d.sell]).toEqual([true, true, true, null, null]);
-    expect(decodeInput([1, 0, 0, 0, 0, 0, -1, -1, -1, 999, -1])!.input.buy).toBeNull();
+    expect(decodeInput([1, 0, 0, 0, 0, 0, -1, -1, 999, -1])!.input.buy).toBeNull();
   });
 });

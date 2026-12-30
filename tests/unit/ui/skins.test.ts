@@ -64,21 +64,21 @@ describe('무기 스킨 시스템 & 바이퍼 네온 펑크·프라임 · 랜서
 
   it('뷰모델 포즈는 장착한 바이퍼(네온 펑크/프라임)·랜서(밀리콘) 스킨을 적용한다', () => {
     const viperPose = resolveViewModelPose(
-      { p: { alive: true, vx: 0, vz: 0, grounded: true }, loadout: createLoadout('viper', 'spark', false), plantingProgress: null },
+      { p: { alive: true, vx: 0, vz: 0, grounded: true }, loadout: createLoadout('viper', 'spark'), plantingProgress: null },
       null,
       DEFAULT_EQUIPPED_SKINS,
     );
     expect(viperPose.skin).toBe('neon_punk');
 
     const primePose = resolveViewModelPose(
-      { p: { alive: true, vx: 0, vz: 0, grounded: true }, loadout: createLoadout('viper', 'spark', false), plantingProgress: null },
+      { p: { alive: true, vx: 0, vz: 0, grounded: true }, loadout: createLoadout('viper', 'spark'), plantingProgress: null },
       null,
       { viper: 'prime' },
     );
     expect(primePose.skin).toBe('prime');
 
     const lancerPose = resolveViewModelPose(
-      { p: { alive: true, vx: 0, vz: 0, grounded: true }, loadout: createLoadout('lancer', 'spark', false), plantingProgress: null },
+      { p: { alive: true, vx: 0, vz: 0, grounded: true }, loadout: createLoadout('lancer', 'spark'), plantingProgress: null },
       null,
       DEFAULT_EQUIPPED_SKINS,
     );

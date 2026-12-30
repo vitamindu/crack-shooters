@@ -43,18 +43,18 @@ export const BUTTONS = {
 export type ButtonId = keyof typeof BUTTONS;
 
 /**
- * 아래 가운데 무기 칸(E1-17): 주무기 칸, 보조무기 전환 키, 그 오른쪽에 투척물 3종(칼은 BUTTONS.knife).
- * 주무기 칸을 누르면 주무기, 전환 키는 보조무기 ↔ 주무기, 투척물 칸을 누르면 손에 들고(발사 버튼으로 조준·던지기), 다시 누르면 내려놓는다.
+ * 아래 가운데 무기 칸(E1-17): 주무기 칸, 보조무기 전환 키(칼은 BUTTONS.knife). 컴퓨터 조작이면 폭탄을 가졌을 때 그 오른쪽에 폭탄 칸.
+ * 주무기 칸을 누르면 주무기, 전환 키는 보조무기 ↔ 주무기.
  */
 export const SLOT_BAR = {
   /** 가운데 x, 칸 위쪽 y */
   centerX: 630,
   top: 724,
   weaponW: 84,
-  throwW: 60,
+  bombW: 60,
   height: 58,
   gap: 6,
-  /** 무기 칸과 투척물 칸 사이 */
+  /** 무기 칸과 폭탄 칸 사이 */
   groupGap: 16,
 } as const;
 
@@ -71,13 +71,14 @@ export const ITEM_BUTTONS = {
 /** 컴퓨터 조작 키(§F-3). 값은 KeyboardEvent.code라서 한글 입력 상태에서도 된다. 능력·궁극기·무기 숫자는 사용자 지정 */
 export const PC_KEYS = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD',
-  jump: 'Space', walk: 'ShiftLeft', crouch: 'KeyC', crouchAlt: 'ControlLeft',
-  reload: 'KeyR', skill: 'KeyE', ult: 'KeyX', recall: 'KeyQ',
-  /** 폭탄 설치·해체(누르고 있기), 할 수 없으면 줍기 */
+  jump: 'Space', walk: 'ShiftLeft', crouch: 'ControlLeft',
+  reload: 'KeyR', skill: 'KeyE', ult: 'KeyX',
+  /** 해체(누르고 있기) → 든 능력 도로 넣기 → 줍기 → 앵커 회수 순서로 되는 것 하나 */
   use: 'KeyF',
   primary: 'Digit1', secondary: 'Digit2', knife: 'Digit3',
-  throw1: 'Digit4', throw2: 'Digit5', throw3: 'Digit6',
-  drop: 'KeyG', dropBomb: 'KeyH', shop: 'KeyB', map: 'KeyM', scores: 'Tab',
+  /** 폭탄을 손에 든다. 지점에서 누르고 있거나 왼쪽 클릭으로 설치, G로 버린다 */
+  bomb: 'Digit4',
+  drop: 'KeyG', shop: 'KeyB', map: 'KeyM', scores: 'Tab',
 } as const;
 
 export const PC_MOVE = {
@@ -87,10 +88,10 @@ export const PC_MOVE = {
 
 /** 멈춤 창과 설정의 조작키 안내 */
 export const PC_KEY_HELP: readonly (readonly [string, string])[] = [
-  ['W A S D', '이동'], ['마우스', '시점'], ['왼쪽 클릭', '발사'], ['오른쪽 클릭', '조준'],
-  ['Space', '점프'], ['C', '앉기'], ['Shift', '걷기'], ['R', '장전'],
-  ['E', '능력'], ['Q', '회수·취소'], ['X', '궁극기'], ['1', '주무기'],
-  ['2', '권총'], ['3', '칼'], ['4 5 6', '투척물'], ['F', '설치·해체·줍기'],
-  ['G', '총 버리기'], ['H', '폭탄 버리기'], ['B', '구매·무기 선택'], ['M', '지도'],
+  ['W A S D', '이동'], ['마우스', '시점'], ['왼쪽 클릭', '발사·설치'], ['오른쪽 클릭', '조준'],
+  ['Space', '점프'], ['왼쪽 Ctrl', '앉기'], ['Shift', '걷기'], ['R', '장전'],
+  ['E', '능력'], ['X', '궁극기'], ['1', '주무기'],
+  ['2', '권총'], ['3', '칼'], ['4', '폭탄 들기'], ['F', '해체·줍기·회수'],
+  ['G', '든 것 버리기'], ['B', '구매·무기 선택'], ['M', '지도'],
   ['Tab', '점수판'], ['Enter', '채팅'], ['Esc', '멈춤·설정'],
 ];

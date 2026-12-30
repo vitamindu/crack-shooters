@@ -130,7 +130,7 @@ export class TouchControls {
     if (this.buttons[id].textContent !== text) this.buttons[id].textContent = text;
   }
 
-  /** 버튼 그림 바꾸기(투척물을 들면 발사 버튼이 그 투척물 그림이 된다) */
+  /** 버튼 그림 바꾸기 */
   setIcon(id: ButtonId, html: string): void {
     const el = this.buttons[id];
     if (el.dataset.icon !== html) {

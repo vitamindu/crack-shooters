@@ -11,7 +11,7 @@ import type { MatchStartInfo, NetInput, ServerMsg, Snapshot } from '../../../src
 function idle(): Omit<NetInput, 'pick'> {
   return {
     moveX: 0, moveY: 0, yaw: 0, pitch: 0, jump: false, crouch: false, fire: false, reload: false, switchWeapon: false,
-    selectSlot: null, scope: false, throwHeld: false, selectThrow: null, bombHeld: false,
+    selectSlot: null, scope: false, bombHeld: false,
     buy: null, sell: null, drop: false, dropBomb: false, pickup: false,
   };
 }

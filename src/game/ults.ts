@@ -244,11 +244,11 @@ export function dropSkills(p: PlayerState): void {
 }
 
 const NO_USE = {
-  skill: false, recall: false, ult: false, throwHeld: false, selectThrow: null, bombHeld: false,
+  skill: false, recall: false, ult: false, bombHeld: false,
   buy: null, sell: null, drop: false, dropBomb: false, pickup: false,
 } as const;
 
-/** 결투 중에는 능력·투척·줍기를 못 쓰고, 되살아나는 중에는 둘러보기만 한다 */
+/** 결투 중에는 능력·줍기를 못 쓰고, 되살아나는 중에는 둘러보기만 한다 */
 export function ultInput<T extends MatchInput>(p: PlayerState, inp: T): T {
   if (p.rebirth > 0) return { ...inp, ...NO_USE, moveX: 0, moveY: 0, jump: false, crouch: false, fire: false, reload: false, scope: false, switchWeapon: false, selectSlot: null };
   if (p.duel) return { ...inp, ...NO_USE, selectSlot: inp.selectSlot === 'ult' ? null : inp.selectSlot };

@@ -56,14 +56,12 @@ function putAway(p: PlayerState, l: Loadout, def: AnchorSkill): void {
 /** 손에 든 앵커·화염병을 도로 넣는 조작인가: 회수 버튼과 총 쪽 조작. 들기 전부터 누르고 있던 발사는 치지 않는다 */
 export function putsAway(l: Loadout, inp: CombatInput & PlayerInput & { bombHeld: boolean }): boolean {
   const shoot = inp.fire && (l[l.current]?.triggerReleased ?? true);
-  return !!(inp.recall || shoot || inp.reload || inp.scope || inp.switchWeapon || inp.selectSlot || inp.selectThrow || inp.throwHeld || inp.bombHeld);
+  return !!(inp.recall || shoot || inp.reload || inp.scope || inp.switchWeapon || inp.selectSlot || inp.bombHeld);
 }
 
-/** 장전·조준·투척 준비를 끊는다 */
+/** 장전·조준을 끊는다 */
 export function freeHands(l: Loadout): void {
   l.scopeLevel = 0;
-  l.throwArmed = false;
-  l.throwReady = false;
   const w = l[l.current];
   if (w) {
     w.reloading = false;

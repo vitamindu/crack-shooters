@@ -15,7 +15,6 @@ import { eyeHeight, type DeathCause, type PlayerState } from './player';
 import { firstBlock } from './ray';
 import type { Rng } from './rng';
 import type { Team } from './score';
-import type { Smoke } from './throwables';
 import { currentWeapon, type Loadout } from './weapons';
 import type { Wallet } from './economy';
 import type { Drop } from './drops';
@@ -42,7 +41,6 @@ export interface Fighter {
 
 export interface Bot extends Fighter {
   brain: BotBrain;
-  flashLeft: number;
   /** 데스매치 부활까지 남은 시간 */
   respawnLeft: number;
   seenAlive: boolean;
@@ -128,7 +126,6 @@ export interface BotContext {
   /** 이 봇 팀의 진영 */
   side: Side;
   fighters: readonly Fighter[];
-  smokes: readonly Smoke[];
   bomb: BombState;
   /** 바닥에 떨어진 무기(§E-2-1) */
   drops: readonly Drop[];
@@ -174,34 +171,17 @@ function aimPoint(p: PlayerState, head: boolean): Vec3 {
   return [p.x, p.y + y * s, p.z];
 }
 
-/** 연막 구 안을 지나는가 */
-export function throughSmoke(smokes: readonly Smoke[], a: Vec3, b: Vec3): boolean {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const dz = b[2] - a[2];
-  const len2 = dx * dx + dy * dy + dz * dz;
-  for (const s of smokes) {
-    const t = len2 > 0 ? Math.max(0, Math.min(1, ((s.x - a[0]) * dx + (s.y - a[1]) * dy + (s.z - a[2]) * dz) / len2)) : 0;
-    const cx = a[0] + dx * t - s.x;
-    const cy = a[1] + dy * t - s.y;
-    const cz = a[2] + dz * t - s.z;
-    if (cx * cx + cy * cy + cz * cz < s.radius * s.radius) return true;
-  }
-  return false;
-}
-
-function lineOpen(world: World, smokes: readonly Smoke[], a: Vec3, b: Vec3): boolean {
+function lineOpen(world: World, a: Vec3, b: Vec3): boolean {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const dz = b[2] - a[2];
   const len = Math.hypot(dx, dy, dz);
   if (len < 1e-6) return true;
-  if (firstBlock(world.boxes, a[0], a[1], a[2], dx / len, dy / len, dz / len, len, false) < len - 0.05) return false;
-  return !throughSmoke(smokes, a, b);
+  return firstBlock(world.boxes, a[0], a[1], a[2], dx / len, dy / len, dz / len, len, false) >= len - 0.05;
 }
 
 /** 눈에서 상대가 보이는가. fov면 시야각 안만 */
-export function canSee(world: World, smokes: readonly Smoke[], eye: Vec3, lookYaw: number, t: PlayerState, fov: boolean, fovDeg: number = BOT.fovDeg, range: number = BOT.sightRange): boolean {
+export function canSee(world: World, eye: Vec3, lookYaw: number, t: PlayerState, fov: boolean, fovDeg: number = BOT.fovDeg, range: number = BOT.sightRange): boolean {
   if (!t.alive) return false;
   const d = Math.hypot(t.x - eye[0], t.z - eye[2]);
   if (d > range) return false;
@@ -209,7 +189,7 @@ export function canSee(world: World, smokes: readonly Smoke[], eye: Vec3, lookYa
     const diff = Math.abs(wrap(yawTo(eye[0], eye[2], t.x, t.z) - lookYaw));
     if (diff > (fovDeg / 2) * DEG) return false;
   }
-  return lineOpen(world, smokes, eye, aimPoint(t, true)) || lineOpen(world, smokes, eye, aimPoint(t, false));
+  return lineOpen(world, eye, aimPoint(t, true)) || lineOpen(world, eye, aimPoint(t, false));
 }
 
 interface Goal {
@@ -381,7 +361,7 @@ export function thinkBot(ctx: BotContext, bot: Bot, dt: number): MatchInput {
   const s = b.skill;
   const out: MatchInput = {
     moveX: 0, moveY: 0, yaw: b.yaw, pitch: b.pitch, jump: false, crouch: false,
-    fire: false, reload: false, switchWeapon: false, selectSlot: null, scope: false, throwHeld: false, selectThrow: null, bombHeld: false,
+    fire: false, reload: false, switchWeapon: false, selectSlot: null, scope: false, bombHeld: false,
     buy: null, sell: null, drop: false, dropBomb: false, pickup: false,
   };
   b.lastSeenAge += dt;
@@ -389,13 +369,12 @@ export function thinkBot(ctx: BotContext, bot: Bot, dt: number): MatchInput {
   b.roamClock += dt;
   b.pauseLeft = Math.max(0, b.pauseLeft - dt);
   const eye = eyeOf(p);
-  const blind = bot.flashLeft > BOT.blindAt;
 
   // ── 감각: 일정 간격으로 둘러본다
   b.scanLeft -= dt;
   if (b.scanLeft <= 0) {
     b.scanLeft += BOT.scanInterval;
-    scan(ctx, bot, eye, blind);
+    scan(ctx, bot, eye);
   }
   const target = b.target !== null ? ctx.fighters.find((f) => f.id === b.target) : undefined;
   if (target && !target.p.alive) {
@@ -448,7 +427,7 @@ export function thinkBot(ctx: BotContext, bot: Bot, dt: number): MatchInput {
     const offYaw = Math.abs(wrap(b.yaw - wantYaw));
     const offPitch = Math.abs(b.pitch - wantPitch);
     const range = def.cls === 'shotgun' ? (def.slot === 'secondary' ? 9 : 20) : def.cls === 'knife' ? 0 : def.range;
-    const wants = b.reactLeft <= 0 && offYaw < BOT.fireCone * DEG && offPitch < BOT.fireCone * DEG && horiz <= range && b.pauseLeft <= 0 && !blind;
+    const wants = b.reactLeft <= 0 && offYaw < BOT.fireCone * DEG && offPitch < BOT.fireCone * DEG && horiz <= range && b.pauseLeft <= 0;
     if (wants) {
       if (def.mode === 'auto') out.fire = true;
       else {
@@ -565,12 +544,8 @@ function follow(ctx: BotContext, bot: Bot): [number, number] | null {
 }
 
 /** 둘러보기: 보이는 적 중 하나를 고르고, 달리는 발소리를 듣는다 */
-function scan(ctx: BotContext, bot: Bot, eye: Vec3, blind: boolean): void {
+function scan(ctx: BotContext, bot: Bot, eye: Vec3): void {
   const b = bot.brain;
-  if (blind) {
-    b.targetVisible = false;
-    return;
-  }
   let best: Fighter | null = null;
   let bestD = Infinity;
   let keep = false;
@@ -579,7 +554,7 @@ function scan(ctx: BotContext, bot: Bot, eye: Vec3, blind: boolean): void {
     const d = Math.hypot(f.p.x - eye[0], f.p.z - eye[2]);
     // 이미 싸우는 상대는 시야각과 상관없이 따라간다
     const tracking = f.id === b.target;
-    if (canSee(ctx.world, ctx.smokes, eye, b.yaw, f.p, !tracking)) {
+    if (canSee(ctx.world, eye, b.yaw, f.p, !tracking)) {
       if (tracking) keep = true;
       if (d < bestD) {
         bestD = d;

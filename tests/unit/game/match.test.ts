@@ -311,26 +311,10 @@ describe('팀 데스매치 (D2-13)', () => {
     const ev = run(st, TDM.respawnDelay);
     expect(has(ev, 'respawn')).toBe(true);
     expect(st.player.alive).toBe(true);
-    expect(damagePlayer(st.player, 1000, 'grenade')).toEqual([]);
+    expect(damagePlayer(st.player, 1000, 'blast')).toEqual([]);
     expect(st.player.health).toBe(100);
     run(st, TDM.invulnerable + 0.1);
     expect(st.player.invulnerable).toBe(0);
-  });
-
-  it('투척물을 못 쓴다: 나·봇 모두 0개, 부활해도 0개, 던지기를 눌러도 아무것도 안 나간다(v0.10.2)', () => {
-    const st = createMatch(MAP, 'tdm', 'attack', 1, STILL);
-    const none = { grenade: 0, smoke: 0, flash: 0 };
-    expect(st.loadout.throwables).toEqual(none);
-    expect(st.bots.every((b) => JSON.stringify(b.loadout.throwables) === JSON.stringify(none))).toBe(true);
-    run(st, 0.5, { selectThrow: 'grenade', throwHeld: true });
-    run(st, 0.2);
-    expect(st.projectiles).toHaveLength(0);
-    damagePlayer(st.player, 1000, 'fall');
-    killTeam(st, 'them');
-    run(st, TDM.respawnDelay + 0.1);
-    expect(st.player.alive).toBe(true);
-    expect(st.loadout.throwables).toEqual(none);
-    expect(st.bots.every((b) => JSON.stringify(b.loadout.throwables) === JSON.stringify(none))).toBe(true);
   });
 
   it('시작부터 방어구 50(시작은 무적 없음)', () => {
@@ -378,7 +362,7 @@ describe('팀 데스매치 (D2-13)', () => {
       run(st, 0.05);
       const b = st.bots.find((x) => x.team === 'them')!;
       b.remote = true;
-      b.loadout = createLoadout('lancer', 'spark', true);
+      b.loadout = createLoadout('lancer', 'spark');
       Object.assign(st.player, { x: 0, y: 0, z: 12, vx: 0, vy: 0, vz: 0, invulnerable: 0 });
       Object.assign(b.p, { x: 0, y: 0, z: 15, vx: 0, vy: 0, vz: 0, yaw: 0, pitch, invulnerable: 0 });
       const still: MatchInput = { ...emptyInput(), ...emptyCombatInput(), ...NO_ITEM_INPUT, bombHeld: false };
@@ -402,7 +386,7 @@ describe('팀 데스매치 (D2-13)', () => {
   it('한 발로 앞사람과 뒷사람을 맞히면 뒷사람 킬에만 관통 표시가 붙는다', () => {
     const st = createMatch(MAP, 'tdm', 'attack', 1, { ...STILL, teamSize: 2 });
     run(st, 0.05);
-    st.loadout = createLoadout('lancer', 'spark', true);
+    st.loadout = createLoadout('lancer', 'spark');
     const foes = st.bots.filter((b) => b.team === 'them').slice(0, 2);
     Object.assign(st.player, { x: 0, y: 0, z: 15, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: -0.03, invulnerable: 0 });
     foes.forEach((b, i) => {

@@ -1,12 +1,11 @@
 /**
- * 지도에 적 찍기(D2-16): 나나 살아 있는 아군이 실제로 보는 적만 알린다(벽·연막·시야각 적용).
+ * 지도에 적 찍기(D2-16): 나나 살아 있는 아군이 실제로 보는 적만 알린다(벽·시야각 적용).
  * 놓친 적은 마지막으로 본 자리를 잠시 기억한다('?' 표시). 화면용이라 판정에는 쓰지 않는다.
  */
 import type { World } from './map';
 import { canSee } from './bots';
 import type { Vec3 } from './map';
 import { eyeHeight, type PlayerState } from './player';
-import type { Smoke } from './throwables';
 
 export const SPOTTING = {
   /** 시야를 다시 재는 간격(초) */
@@ -22,8 +21,6 @@ export interface Watcher {
   yaw: number;
   /** 좌우 시야각(도) */
   fovDeg: number;
-  /** 섬광에 눈이 멀었다 */
-  blind: boolean;
 }
 
 export interface Spot {
@@ -44,7 +41,7 @@ export class EnemySpotter {
   }
 
   /** 매 프레임 부른다. now = 초 */
-  update(now: number, world: World, smokes: readonly Smoke[], watchers: readonly Watcher[], enemies: readonly { id: number; p: PlayerState }[]): Spot[] {
+  update(now: number, world: World, watchers: readonly Watcher[], enemies: readonly { id: number; p: PlayerState }[]): Spot[] {
     const check = now >= this.nextCheck;
     if (check) this.nextCheck = now + SPOTTING.interval;
     const out: Spot[] = [];
@@ -55,9 +52,9 @@ export class EnemySpotter {
       let s = this.spots.get(id);
       if (check) {
         const seen = watchers.some((w) => {
-          if (!w.p.alive || w.blind) return false;
+          if (!w.p.alive) return false;
           const eye: Vec3 = [w.p.x, w.p.y + eyeHeight(w.p), w.p.z];
-          return canSee(world, smokes, eye, w.yaw, p, true, w.fovDeg, SPOTTING.range);
+          return canSee(world, eye, w.yaw, p, true, w.fovDeg, SPOTTING.range);
         });
         if (seen && !s) this.spots.set(id, (s = { x: p.x, z: p.z, seen, at: now }));
         else if (s) s.seen = seen;

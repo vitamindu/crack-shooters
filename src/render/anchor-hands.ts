@@ -57,7 +57,7 @@ export class AnchorHands {
   private readonly spark: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly setSnapped: (on: boolean) => void;
   private readonly bottle = new THREE.Group();
-  private readonly flask = buildThrowableMesh('molotov', 0);
+  private readonly flask = buildThrowableMesh('molotov');
   private bottleUp = 0;
   private hadBottle = false;
   /** 던진 뒤 지난 시간(음수면 쉬는 중) */

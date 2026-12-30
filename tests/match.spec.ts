@@ -91,7 +91,8 @@ test('팀 데스매치: 목표 킬이면 결과 화면, 다시 하기로 새 경
     m.score.them = 0;
   });
   await expect(page.locator('.match-result .mr-title')).toHaveText('승리');
-  await expect(page.locator('.match-result .mr-sub')).toHaveText('50 : 0 킬');
+  // 점수를 넣는 바로 그 순간 봇이 잡으면 한 점 더 붙는다
+  await expect(page.locator('.match-result .mr-sub')).toHaveText(/^5\d : \d 킬$/);
   // 결과 화면 점수판과 MVP(이긴 팀에서 점수 1등 = 7킬인 나)
   await expect(page.locator('.match-result .st-team')).toHaveCount(2);
   await expect(page.locator('.match-result .st-row.me .st-name')).toHaveText('★ 나');

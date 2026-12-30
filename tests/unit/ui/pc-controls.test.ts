@@ -5,8 +5,8 @@ import { moveFrom, wantsPc } from '../../../src/ui/pc-controls';
 import { sanitize } from '../../../src/ui/settings-store';
 
 describe('컴퓨터 조작(§F-3)', () => {
-  it('사용자가 정한 키: 능력 E, 궁극기 X, 주무기 1, 권총 2, 칼 3', () => {
-    expect(PC_KEYS).toMatchObject({ skill: 'KeyE', ult: 'KeyX', primary: 'Digit1', secondary: 'Digit2', knife: 'Digit3' });
+  it('사용자가 정한 키: 능력 E, 궁극기 X, 주무기 1, 권총 2, 칼 3, 폭탄 4, 앉기 왼쪽 Ctrl, 버리기 G, 회수 F', () => {
+    expect(PC_KEYS).toMatchObject({ skill: 'KeyE', ult: 'KeyX', primary: 'Digit1', secondary: 'Digit2', knife: 'Digit3', bomb: 'Digit4', crouch: 'ControlLeft', drop: 'KeyG', use: 'KeyF' });
   });
   it('한 키에 두 가지를 두지 않는다', () => {
     const codes = Object.values(PC_KEYS);

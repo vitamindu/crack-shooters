@@ -21,7 +21,7 @@ const fires = (a: WeaponAction[]) => a.filter((x) => x.type === 'fire').length;
 
 describe('1.0.0 사격 조정 (O-4·O-5)', () => {
   it('롱샷: 쏘는 간격도, 조준이 거의 제자리로 오는 시간도 1.25초(v1.0.3)', () => {
-    const l = createLoadout('longshot', 'spark', false);
+    const l = createLoadout('longshot', 'spark');
     run(l, 1);
     run(l, DT, { fire: true });
     expect(currentWeapon(l).kickPitch).toBeGreaterThan(0.08);
@@ -36,7 +36,7 @@ describe('1.0.0 사격 조정 (O-4·O-5)', () => {
 
   it('저격총은 한 발 쏘면 줌이 풀리고, 그 탄은 줌한 정확도로 나간다. 소총 줌은 그대로(v1.5.0)', () => {
     for (const id of ['longshot', 'falcon', 'viper'] as const) {
-      const l = createLoadout(id, 'spark', false);
+      const l = createLoadout(id, 'spark');
       run(l, 1);
       run(l, DT, { scope: true });
       expect(l.scopeLevel).toBe(1);
@@ -94,21 +94,21 @@ describe('피해 공식 (E1-2)', () => {
 
 describe('연사와 탄창 (E1-5, E1-9)', () => {
   it('자동 무기는 누르고 있으면 분당 발수대로 쏜다', () => {
-    const l = createLoadout('lancer', 'spark', true);
+    const l = createLoadout('lancer', 'spark');
     const a = run(l, 1, { fire: true });
     expect(fires(a)).toBeGreaterThanOrEqual(10);
     expect(fires(a)).toBeLessThanOrEqual(11);
   });
 
   it('반자동은 누르고 있어도 한 발, 다시 눌러야 다음 발', () => {
-    const l = createLoadout(null, 'spark', true);
+    const l = createLoadout(null, 'spark');
     expect(fires(run(l, 1, { fire: true }))).toBe(1);
     run(l, 0.1);
     expect(fires(run(l, 0.2, { fire: true }))).toBe(1);
   });
 
   it('탄창이 비면 자동 재장전, 남은 탄은 여분으로 간다', () => {
-    const l = createLoadout('lancer', 'spark', true);
+    const l = createLoadout('lancer', 'spark');
     const a = run(l, 6, { fire: true });
     expect(a.some((x) => x.type === 'reloadStart')).toBe(true);
     expect(a.some((x) => x.type === 'reloadEnd')).toBe(true);
@@ -117,7 +117,7 @@ describe('연사와 탄창 (E1-5, E1-9)', () => {
   });
 
   it('재장전 시간이 지나야 탄이 찬다, 남은 탄은 버리지 않는다', () => {
-    const l = createLoadout('lancer', 'spark', true);
+    const l = createLoadout('lancer', 'spark');
     run(l, 0.5, { fire: true }); // 몇 발
     const w = currentWeapon(l);
     const total = w.mag + w.reserve;
@@ -130,7 +130,7 @@ describe('연사와 탄창 (E1-5, E1-9)', () => {
   });
 
   it('샷건은 한 발씩 넣고, 쏘면 재장전을 멈춘다', () => {
-    const l = createLoadout('breacher', 'spark', true);
+    const l = createLoadout('breacher', 'spark');
     run(l, 0.05, { fire: true });
     run(l, 1);
     run(l, 3 * 0.5 - DT, { reload: true });
@@ -150,14 +150,14 @@ describe('연사와 탄창 (E1-5, E1-9)', () => {
   });
 
   it('무기를 꺼내는 동안은 못 쏜다', () => {
-    const l = createLoadout('lancer', 'spark', true);
+    const l = createLoadout('lancer', 'spark');
     run(l, DT, { switchWeapon: true });
     expect(currentWeapon(l).id).toBe('spark');
     expect(fires(run(l, WEAPONS.spark.equipTime - 0.05, { fire: true }))).toBe(0);
   });
 
   it('무기 교체 순서: 주무기 → 보조무기 → 칼 → 주무기', () => {
-    const l = createLoadout('lancer', 'spark', true);
+    const l = createLoadout('lancer', 'spark');
     const ids = [];
     for (let i = 0; i < 3; i++) {
       run(l, DT, { switchWeapon: true });
@@ -170,7 +170,7 @@ describe('연사와 탄창 (E1-5, E1-9)', () => {
 
 describe('반동과 퍼짐 (E1-6, E1-7)', () => {
   it('첫 발은 조준점으로, 연사하면 위로 올라간다', () => {
-    const l = createLoadout('lancer', 'spark', true);
+    const l = createLoadout('lancer', 'spark');
     const a = run(l, 0.6, { fire: true }).filter((x) => x.type === 'fire');
     expect(a[0]).toMatchObject({ pitch: 0, yaw: 0 });
     const last = a[a.length - 1]!;
@@ -179,7 +179,7 @@ describe('반동과 퍼짐 (E1-6, E1-7)', () => {
   });
 
   it('쏘기를 멈추면 약 0.3초에 반동이 거의 회복된다', () => {
-    const l = createLoadout('lancer', 'spark', true);
+    const l = createLoadout('lancer', 'spark');
     run(l, 0.8, { fire: true });
     const w = currentWeapon(l);
     const kick = w.kickPitch;
@@ -193,7 +193,7 @@ describe('반동과 퍼짐 (E1-6, E1-7)', () => {
   });
 
   it('달리기·공중은 서 있을 때보다 많이 퍼진다', () => {
-    const l = createLoadout('lancer', 'spark', true);
+    const l = createLoadout('lancer', 'spark');
     const p = player();
     const still = currentSpread(l, p);
     p.vx = 5.5;
@@ -210,7 +210,7 @@ describe('반동과 퍼짐 (E1-6, E1-7)', () => {
   });
 
   it('소총은 1단 줌, 줌 중에는 덜 퍼진다', () => {
-    const l = createLoadout('lancer', 'spark', true);
+    const l = createLoadout('lancer', 'spark');
     const p = player();
     const hip = currentSpread(l, p);
     run(l, DT, { scope: true });
@@ -222,13 +222,13 @@ describe('반동과 퍼짐 (E1-6, E1-7)', () => {
   });
 
   it('권총·SMG·샷건은 줌이 없다', () => {
-    const l = createLoadout('buzz', 'spark', true);
+    const l = createLoadout('buzz', 'spark');
     run(l, DT, { scope: true });
     expect(scopeZoom(l)).toBeNull();
   });
 
   it('저격은 스코프 2단, 스코프 중에는 거의 안 퍼진다', () => {
-    const l = createLoadout('longshot', 'spark', true);
+    const l = createLoadout('longshot', 'spark');
     const p = player();
     const hip = currentSpread(l, p);
     run(l, DT, { scope: true });
@@ -243,65 +243,20 @@ describe('반동과 퍼짐 (E1-6, E1-7)', () => {
   });
 });
 
-describe('투척물 입력 (E1-15)', () => {
-  it('누르는 동안 조준, 떼면 던진다', () => {
-    const l = createLoadout('lancer', 'spark', true);
-    expect(run(l, 0.3, { throwHeld: true }).some((x) => x.type === 'throwRelease')).toBe(false);
-    expect(run(l, DT).some((x) => x.type === 'throwRelease')).toBe(true);
-  });
-
-  it('경기 모드는 개수가 줄고, 다 쓰면 못 던진다', () => {
-    const l = createLoadout('lancer', 'spark', false);
-    run(l, 0.1, { throwHeld: true });
-    run(l, 1);
-    expect(l.throwables.grenade).toBe(0);
-    run(l, 0.1, { throwHeld: true });
-    expect(run(l, DT).some((x) => x.type === 'throwRelease')).toBe(false);
-  });
-
+describe('무기 고르기와 지급', () => {
   it('아래 칸: 무기를 바로 고른다(없는 칸은 무시)', () => {
-    const l = createLoadout('lancer', 'spark', true);
+    const l = createLoadout('lancer', 'spark');
     expect(run(l, DT, { selectSlot: 'melee' }).some((x) => x.type === 'switch')).toBe(true);
     expect(l.current).toBe('melee');
     run(l, DT, { selectSlot: 'secondary' });
     expect(l.current).toBe('secondary');
-    const empty = createLoadout(null, 'spark', true);
+    const empty = createLoadout(null, 'spark');
     run(empty, DT, { selectSlot: 'primary' });
     expect(empty.current).toBe('secondary');
   });
 
-  it('투척물을 들면 발사가 던지기가 되고, 던지면 총으로 돌아온다', () => {
-    const l = createLoadout('lancer', 'spark', false);
-    run(l, DT, { selectThrow: 'smoke' });
-    expect(l).toMatchObject({ throwReady: true, throwType: 'smoke' });
-    const held = run(l, 0.3, { fire: true });
-    expect(fires(held)).toBe(0);
-    expect(l.throwArmed).toBe(true);
-    const rel = run(l, DT);
-    expect(rel.some((x) => x.type === 'throwRelease' && x.kind === 'smoke')).toBe(true);
-    expect(l.throwReady).toBe(false);
-    expect(l.throwables.smoke).toBe(0);
-    // 다 쓴 투척물은 들 수 없다
-    run(l, DT, { selectThrow: 'smoke' });
-    expect(l.throwReady).toBe(false);
-    // 다시 쏘면 총이 나간다
-    run(l, 1);
-    expect(fires(run(l, 0.2, { fire: true }))).toBeGreaterThan(0);
-  });
-
-  it('같은 투척물을 다시 고르거나 무기 칸을 누르면 내려놓는다', () => {
-    const l = createLoadout('lancer', 'spark', true);
-    run(l, DT, { selectThrow: 'grenade' });
-    run(l, DT, { selectThrow: 'grenade' });
-    expect(l.throwReady).toBe(false);
-    run(l, DT, { selectThrow: 'flash' });
-    run(l, DT, { selectSlot: 'primary' });
-    expect(l.throwReady).toBe(false);
-    expect(l.current).toBe('primary');
-  });
-
   it('지급하면 탄이 가득 찬다', () => {
-    const l = createLoadout('lancer', 'spark', true);
+    const l = createLoadout('lancer', 'spark');
     run(l, 1, { fire: true });
     giveWeapon(l, 'viper');
     expect(currentWeapon(l)).toMatchObject({ id: 'viper', mag: 25, reserve: 75 });

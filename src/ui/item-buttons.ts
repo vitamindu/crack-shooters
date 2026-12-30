@@ -43,9 +43,11 @@ export class ItemButtons {
     this.els.pickup.append(this.pickupIcon, this.pickupName);
   }
 
-  /** 키보드로 누르기(지금 쓸 수 있는 것만) */
-  press(k: Kind): void {
-    if (!this.els[k].classList.contains('hidden')) this.pending[k] = true;
+  /** 키보드로 누르기. 지금 쓸 수 없으면 false */
+  press(k: Kind): boolean {
+    if (this.els[k].classList.contains('hidden')) return false;
+    this.pending[k] = true;
+    return true;
   }
 
   /** 이번 틱 입력(누른 것만 true) */

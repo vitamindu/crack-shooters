@@ -1,19 +1,15 @@
-/** 월드 이펙트: 예광, 탄흔, 폭발, 연막, 날아가는 투척물, 던지기 궤적. 수명은 화면 전용 값이다. */
+/** 월드 이펙트: 예광, 탄흔, 폭발, 날아가는 화염병·포탄, 던지기 궤적. 수명은 화면 전용 값이다. */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Vec3 } from '../game/map';
-import type { Projectile, Smoke } from '../game/throwables';
-import { GRENADE, SMOKE, THROW } from '../data/throwables';
+import type { Projectile } from '../game/throwables';
 import { BillboardPool, InstancePool } from './instance-pool';
 import { buildThrowableMesh } from './models/weapons';
 import { bladeGeometry } from './models/ult-weapons';
 
 const MAX_DECALS = 64;
 const TRACER_LIFE = 0.09;
-/** 수류탄 폭발(1.0.0): 섬광 → 불덩이 → 충격파 고리 → 불티 → 검은 연기 */
+/** 폭발(1.0.0): 섬광 → 불덩이 → 충격파 고리 → 불티 → 검은 연기 */
 const BLAST = { flash: 0.14, fire: 0.62, ring: 0.45, ember: 0.95, soot: 2.1, fires: 20, embers: 34, soots: 13 } as const;
-/** 연막은 적 테두리 빛(renderOrder 2)보다 나중에 그려 완전히 덮는다 */
-const SMOKE_ORDER = 5;
 /** 팀 색(H3, 보는 사람 기준): 예광·총구 화염 */
 const ALLY = 0x5b9bff;
 const ENEMY = 0xff5a4a;
@@ -27,7 +23,7 @@ interface Timed {
 }
 
 /** 이펙트 풀 크기: 전투 중 쏠 때마다 새로 만들지 않고 돌려 쓴다(프레임 드랍 방지) */
-const POOL = { tracer: 48, muzzle: 24, spark: 40, fire: 60, ring: 3, ember: 102, soot: 39, glow: 6, burst: 3, blood: 72 } as const;
+const POOL = { tracer: 48, muzzle: 24, spark: 40, fire: 60, ring: 3, ember: 102, soot: 39, glow: 6, blood: 72 } as const;
 /** 피격 입자(§H1-1): 몸 6개, 머리 12개. 수명·중력은 화면 전용 */
 const BLOOD_LIFE = 0.38;
 const BLOOD_GRAVITY = 9;
@@ -90,39 +86,6 @@ function puffTexture(): THREE.CanvasTexture {
   return puffTex;
 }
 
-/**
- * 연막 한 덩이의 모양(판정 반경 1 기준): 반지름 안에 구 16개를 한 덩어리로. 구 바깥 끝이 판정 반경 안에 든다.
- * 맨 앞면만 칠해서 구끼리 만나는 선이 그대로 드러나므로 촘촘하게 나눈다.
- */
-function smokeGeometry(): THREE.BufferGeometry {
-  const n = 16;
-  return mergeGeometries(Array.from({ length: n }, (_, i) => {
-    const a = (i / n) * Math.PI * 2 * 2.618;
-    const r = 0.5 * ((i % 4) / 4 + 0.25);
-    return new THREE.SphereGeometry(0.36 + (i % 3) * 0.07, 36, 24).translate(Math.cos(a) * r, 0.35 + (i % 5) * 0.1, Math.sin(a) * r);
-  }))!;
-}
-
-/** 연막 겉면. inside(0~1): 카메라가 연막 안에 있으면 음영 없이 고른 회백색으로 칠한다(안에서 구 모양이 보이지 않게) */
-function smokeSkin(inside: { value: number } = { value: 0 }): THREE.MeshLambertMaterial {
-  const mat = new THREE.MeshLambertMaterial({ color: 0xb8bcc0, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, emissive: 0x4a4d50 });
-  mat.onBeforeCompile = (s) => {
-    s.uniforms.uInside = inside;
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uInside;')
-      .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vec3(0.53, 0.55, 0.56), gl_FrontFacing ? uInside : 1.0);\n#include <opaque_fragment>');
-  };
-  mat.customProgramCacheKey = () => 'smoke-skin';
-  return mat;
-}
-
-interface SmokeView {
-  group: THREE.Group;
-  depth: THREE.Mesh;
-  skin: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
-  inside: { value: number };
-}
-
 /** 충격파: 바깥 끝만 밝고 안쪽으로 흐려지는 고리 */
 function shockTexture(): THREE.CanvasTexture {
   const n = 256;
@@ -151,19 +114,13 @@ export class WorldEffects {
   private decals: THREE.InstancedMesh;
   private decalNext = 0;
   private projectiles = new Map<number, THREE.Mesh>();
-  private smokes = new Map<number, SmokeView>();
-  private smokeGeo = smokeGeometry();
   private trajectory: THREE.Line;
   private decalGeo = new THREE.CircleGeometry(0.045, 8);
   private flashGeo = new THREE.OctahedronGeometry(0.12, 0);
   /** 예광: 길이 1짜리 막대를 z로 늘린다 */
   private tracerGeo = new THREE.BoxGeometry(0.012, 0.012, 1);
   private sparkGeo = new THREE.SphereGeometry(0.04, 6, 4);
-  private ballGeo = new THREE.SphereGeometry(1, 16, 12);
   private decalMat = new THREE.MeshBasicMaterial({ color: 0x1b1b1b, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
-  private smokeMat = smokeSkin();
-  /** 연막의 가장 앞면 깊이만 먼저 적는다: 겹친 구를 모두 칠하지 않고 맨 앞 한 겹만 칠하게 */
-  private smokeDepthMat = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
   private tracers: InstancePool;
   private muzzles: InstancePool;
   private sparks: InstancePool;
@@ -175,12 +132,11 @@ export class WorldEffects {
   private puffGeo = new THREE.PlaneGeometry(1, 1);
   private ringGeo = new THREE.PlaneGeometry(2, 2);
   private emberGeo = new THREE.BoxGeometry(0.035, 0.035, 0.3);
-  private bursts: MeshPool;
   private blood: InstancePool;
   private drops: InstancePool;
   private blades: InstancePool;
   private bloodGeo = new THREE.TetrahedronGeometry(0.035, 0);
-  /** 셰이더를 미리 만들기 위한 숨은 견본(투척물·연막). 그려지지는 않는다 */
+  /** 셰이더를 미리 만들기 위한 숨은 견본(화염병·포탄). 그려지지는 않는다 */
   private samples = new THREE.Group();
 
   constructor() {
@@ -199,15 +155,13 @@ export class WorldEffects {
     const shock = shockTexture();
     this.rings = new MeshPool(this.group, POOL.ring, this.ringGeo, 0xffdfae, (c) => new THREE.MeshBasicMaterial({ map: shock, color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     this.embers = new InstancePool(this.group, POOL.ember, this.emberGeo, 0xffb347);
-    this.bursts = new MeshPool(this.group, POOL.burst, this.ballGeo, 0xffffff);
     this.blood = new InstancePool(this.group, POOL.blood, this.bloodGeo, 0xc01a1a, { blending: THREE.NormalBlending });
     this.drops = new InstancePool(this.group, 110, this.sparkGeo, 0xffffff, { blending: THREE.NormalBlending });
     // 던지는 쪽(+z)을 앞으로 돌린 칼날
     const blade = bladeGeometry().rotateY(Math.PI);
     blade.deleteAttribute('color');
     this.blades = new InstancePool(this.group, 24, blade, 0xdff8ff, { blending: THREE.NormalBlending });
-    for (const kind of ['grenade', 'smoke', 'flash', 'molotov', 'rocket'] as const) this.samples.add(buildThrowableMesh(kind, THROW.radius));
-    this.samples.add(new THREE.Mesh(this.sparkGeo, this.smokeMat), new THREE.Mesh(this.sparkGeo, this.smokeDepthMat));
+    for (const kind of ['molotov', 'rocket'] as const) this.samples.add(buildThrowableMesh(kind));
     this.decals = new THREE.InstancedMesh(this.decalGeo, this.decalMat, MAX_DECALS);
     this.decals.count = 0;
     this.decals.frustumCulled = false;
@@ -337,7 +291,7 @@ export class WorldEffects {
     ring.position.set(x, y + 0.08, z);
     ring.rotation.set(-Math.PI / 2, 0, 0);
     this.add(ring, BLAST.ring * slow, (k) => {
-      ring.scale.setScalar(0.5 + out(k) * 1.05 * (scale > 1 ? 3.4 * scale : GRENADE.radius));
+      ring.scale.setScalar(0.5 + out(k) * 1.05 * 3.4 * scale);
       ring.material.opacity = k * 0.7;
     });
     // 불티: 포물선으로 튀는 밝은 조각
@@ -462,14 +416,6 @@ export class WorldEffects {
     });
   }
 
-  addFlashBurst(pos: Vec3): void {
-    const ball = this.bursts.take();
-    const mat = ball.material;
-    ball.scale.setScalar(0.6);
-    ball.position.set(pos[0], pos[1], pos[2]);
-    this.add(ball, 0.25, (k) => (mat.opacity = k));
-  }
-
   /** 풀 메시를 다시 쓸 때는 앞선 수명 기록을 지운다(먼저 꺼져 버리지 않게) */
   private add(obj: THREE.Object3D, life: number, update?: (k: number) => void): void {
     const i = this.timed.findIndex((t) => t.obj === obj);
@@ -477,14 +423,14 @@ export class WorldEffects {
     this.timed.push({ obj, life, total: life, update });
   }
 
-  /** 날아가는 투척물·연막은 시뮬레이션 상태를 그대로 그린다 */
-  sync(projectiles: readonly Projectile[], smokes: readonly Smoke[], dt: number, camera: THREE.Camera): void {
+  /** 날아가는 화염병·포탄은 시뮬레이션 상태를 그대로 그린다 */
+  sync(projectiles: readonly Projectile[], dt: number, camera: THREE.Camera): void {
     const alive = new Set<number>();
     for (const p of projectiles) {
       alive.add(p.id);
       let m = this.projectiles.get(p.id);
       if (!m) {
-        m = buildThrowableMesh(p.kind, THROW.radius);
+        m = buildThrowableMesh(p.kind);
         this.projectiles.set(p.id, m);
         this.group.add(m);
       }
@@ -503,40 +449,6 @@ export class WorldEffects {
       }
     }
 
-    const liveSmoke = new Set<number>();
-    for (const s of smokes) {
-      liveSmoke.add(s.id);
-      let v = this.smokes.get(s.id);
-      if (!v) {
-        v = this.buildSmoke(s);
-        this.smokes.set(s.id, v);
-        this.group.add(v.group);
-      }
-      const age = SMOKE.duration - s.left;
-      const grow = Math.min(1, age / 1.0);
-      const fade = Math.min(1, s.left / 2);
-      v.group.scale.setScalar(s.radius * (0.3 + 0.7 * grow));
-      const c = v.group.position;
-      const size = v.group.scale.x;
-      const deep = 1 - tmpA.set(c.x, c.y + size * 0.5, c.z).distanceTo(camera.position) / size;
-      v.inside.value = Math.max(0, Math.min(1, deep * 5));
-      // 한 겹만 칠하므로, 여러 겹이 겹쳐 짙던 만큼 짙게. 다 피었을 때는 완전히 안 비친다
-      v.skin.material.opacity = 1 - (1 - fade) ** 5;
-    }
-    for (const [id, v] of this.smokes) {
-      if (!liveSmoke.has(id)) {
-        this.group.remove(v.group);
-        this.smokes.delete(id);
-        v.skin.material.dispose();
-      }
-    }
-    // 먼 연막부터 하나씩: 앞의 연막이 걷히는 중이어도 뒤의 연막이 제대로 비친다
-    const far = (v: SmokeView): number => v.group.position.distanceToSquared(camera.position);
-    [...this.smokes.values()].sort((p, q) => far(q) - far(p)).forEach((v, i) => {
-      v.depth.renderOrder = SMOKE_ORDER + i * 0.02;
-      v.skin.renderOrder = SMOKE_ORDER + i * 0.02 + 0.01;
-    });
-
     let w = 0;
     for (const t of this.timed) {
       t.life -= dt;
@@ -551,16 +463,6 @@ export class WorldEffects {
       p.flush();
     }
     for (const p of [this.tracers, this.muzzles, this.sparks, this.embers, this.blood, this.drops, this.blades]) p.flush();
-  }
-
-  private buildSmoke(s: Smoke): SmokeView {
-    const group = new THREE.Group();
-    group.position.set(s.x, s.y, s.z);
-    const depth = new THREE.Mesh(this.smokeGeo, this.smokeDepthMat);
-    const inside = { value: 0 };
-    const skin = new THREE.Mesh(this.smokeGeo, smokeSkin(inside));
-    group.add(depth, skin);
-    return { group, depth, skin, inside };
   }
 
   showTrajectory(points: readonly [number, number, number][] | null): void {

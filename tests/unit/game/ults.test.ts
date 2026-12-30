@@ -51,7 +51,7 @@ const ofType = <T extends MatchEvent['type']>(evs: MatchEvent[], t: T) => evs.fi
 
 describe('이동 사격 퍼짐', () => {
   it('실제 속도로 정한다: 달리면 크게, 멈추면(브레이킹) 바로 정확하다', () => {
-    const l = createLoadout('viper', 'spark', false);
+    const l = createLoadout('viper', 'spark');
     const s = setup('h');
     const p = s.a.p;
     const run = { ...emptyInput(), moveY: 1, yaw: p.yaw };
@@ -78,7 +78,7 @@ describe('이동 사격 퍼짐', () => {
   it('기관단총은 소총보다 덜 퍼지고, 궁극기 칼날은 움직여도 안 퍼진다', () => {
     const { a } = setup('h');
     a.p.vx = 5.5;
-    const add = (id: 'lancer' | 'buzz' | 'blades'): number => currentSpread(id === 'blades' ? (() => { const l = createLoadout('lancer', 'spark', false); giveWeapon(l, 'blades'); return l; })() : createLoadout(id, 'spark', false), a.p) - WEAPONS[id].spread * 2;
+    const add = (id: 'lancer' | 'buzz' | 'blades'): number => currentSpread(id === 'blades' ? (() => { const l = createLoadout('lancer', 'spark'); giveWeapon(l, 'blades'); return l; })() : createLoadout(id, 'spark'), a.p) - WEAPONS[id].spread * 2;
     expect(add('buzz')).toBeLessThan(add('lancer'));
     expect(add('blades')).toBeLessThanOrEqual(0);
   });

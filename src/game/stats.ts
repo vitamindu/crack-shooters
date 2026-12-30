@@ -28,7 +28,7 @@ export interface WeaponTally {
 
 export interface StatsBook {
   byId: Record<number, FighterStats>;
-  /** 선수 id → 무기(또는 'grenade') → 킬·피해. 경기 중에는 보내지 않고 전적에만 쓴다 */
+  /** 선수 id → 무기(또는 'fire') → 킬·피해. 경기 중에는 보내지 않고 전적에만 쓴다 */
   weapons: Record<number, Record<string, WeaponTally>>;
   /** 피해자 id → (때린 사람 id → 이번 목숨에 준 피해). 어시스트 계산용 */
   life: Record<number, Record<number, number>>;

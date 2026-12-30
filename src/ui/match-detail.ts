@@ -3,7 +3,7 @@
  * 전적 창(online.ts)이 최근 경기 줄을 누르면 카드 안을 이걸로 채운다.
  */
 import { MAP_INFO, type MatchMapId } from '../data/maps/index';
-import { GRENADE, MOLOTOV } from '../data/throwables';
+import { MOLOTOV } from '../data/throwables';
 import { WEAPONS, type WeaponId } from '../data/weapons';
 import type { MatchDetail, MatchRecord } from '../net/protocol';
 import { rankChangeLine } from './rank-badge';
@@ -12,9 +12,9 @@ import { mvpLine, renderScoreTable, type AvatarFor } from './score-table';
 const RESULT = { win: '승리', loss: '패배', draw: '무승부' } as const;
 const MODE_NAME = { bomb: '폭파', tdm: '팀 데스매치' } as const;
 
-/** 무기 id(또는 'grenade') → 보이는 이름 */
+/** 무기 id → 보이는 이름. 수류탄은 1.10.0에서 없앴지만 예전 전적에 남아 있다 */
 export function tallyName(id: string): string {
-  if (id === 'grenade') return GRENADE.name;
+  if (id === 'grenade') return '수류탄';
   if (id === 'fire') return MOLOTOV.name;
   return WEAPONS[id as WeaponId]?.name ?? id;
 }

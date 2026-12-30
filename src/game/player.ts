@@ -109,7 +109,7 @@ export type PlayerEvent =
   | { type: 'death'; cause: DeathCause };
 
 /** left: 온라인 경기에서 나감(탈주) */
-export type DeathCause = 'fall' | 'grenade' | 'bomb' | 'shot' | 'left' | 'fire' | 'rift';
+export type DeathCause = 'fall' | 'blast' | 'bomb' | 'shot' | 'left' | 'fire' | 'rift';
 
 export function emptyInput(): PlayerInput {
   return { moveX: 0, moveY: 0, yaw: 0, pitch: 0, jump: false, crouch: false };
@@ -136,7 +136,7 @@ export function playerHeight(s: PlayerState): number {
   return s.crouched ? PLAYER_SHAPE.crouchHeight : PLAYER_SHAPE.standHeight;
 }
 
-/** 지금 눈높이(발 기준). 카메라·총알·투척이 모두 이 값을 쓴다 */
+/** 지금 눈높이(발 기준). 카메라·총알·화염병이 모두 이 값을 쓴다 */
 export function eyeHeight(s: PlayerState): number {
   return (s.crouched ? PLAYER_SHAPE.crouchEyeHeight : PLAYER_SHAPE.standEyeHeight) + s.eyeCrouch + s.eyeStep;
 }
@@ -181,7 +181,7 @@ function approach(vx: number, vz: number, tx: number, tz: number, maxDelta: numb
   return [vx + dx * k, vz + dz * k];
 }
 
-/** 플레이어에게 피해를 준다(낙하 외: 수류탄 등). 죽으면 death 이벤트 */
+/** 플레이어에게 피해를 준다(낙하 외). 죽으면 death 이벤트 */
 export function damagePlayer(s: PlayerState, damage: number, cause: DeathCause): PlayerEvent[] {
   if (!s.alive || damage <= 0 || s.invulnerable > 0) return [];
   s.unhurt = 0;

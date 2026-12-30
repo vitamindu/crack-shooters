@@ -202,7 +202,7 @@ export class BotsView {
   }
 
   /**
-   * poses는 보간한 위치. coverOf(b)는 아군이 벽·연막에 가려졌나(가려졌을 때만 실루엣을 그린다).
+   * poses는 보간한 위치. coverOf(b)는 아군이 벽에 가려졌나(가려졌을 때만 실루엣을 그린다).
    * hidden(b)면 몸을 숨긴다(1인칭으로 관전 중인 봇, 다른 차원에 있는 사람). 모델은 지우지 않는다.
    */
   update(bots: readonly Bot[], poses: ReadonlyMap<number, BotPose>, dt: number, coverOf: (b: Bot) => Cover, hidden: (b: Bot) => boolean): void {

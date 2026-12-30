@@ -25,14 +25,14 @@ import type { Aabb, BombSite, MapData, MapBox, MatchLayout, Side, SiteId, Spawn,
 import { buildNav, nearestNode, nodeIndex, type Nav } from './nav';
 import { createPlayer, damagePlayer, eyeHeight, regenPlayer, skillKill, startDash, stepPlayer, type DeathCause, type PlayerState } from './player';
 import {
-  meleeTrace, resolveFire, stepThrown, type GameEvent, type Pellet, type PracticeInput, type PracticeState,
+  meleeTrace, resolveFire, type GameEvent, type Pellet, type PracticeInput, type PracticeState,
 } from './practice';
 import { bodyAt, recordFrame, rewindTime, type LagFrame } from './lag';
 import type { Body } from './dummies';
 import { dirFromAngles } from './ray';
 import { createRng, type Rng } from './rng';
 import { matchWinner, otherSide, sideFor, type Score, type Team } from './score';
-import { explosionDamage, flashDuration, grenadeDamage, launch } from './throwables';
+import { explosionDamage, stepThrown } from './throwables';
 import { createLoadout, dropUlt, moveSpeedOf, stepWeapons, takeWeapon, type Loadout, type WeaponAction, type WeaponState } from './weapons';
 import { botBuy, buy, createWallet, earn, lossReward, sell, teamPlan, type Wallet } from './economy';
 import { addDrop, aheadPos, floorBelow, stepDrops, type Drop, type DropEvent } from './drops';
@@ -255,18 +255,13 @@ function emptyBomb(): BombState {
   };
 }
 
-/** 투척물 없음 */
-const NO_THROWABLES = { grenade: 0, smoke: 0, flash: 0 } as const;
-
-/** 기본 무기(스파크 + 칼). 투척물은 0개: 폭파는 사야 하고(§E-2 E2-7), 데스매치는 못 쓴다(v0.10.2) */
-function defaultLoadout(_mode: MatchMode = 'tdm'): Loadout {
-  const l = createLoadout(null, 'spark', false);
-  l.throwables = { ...NO_THROWABLES };
-  return l;
+/** 기본 무기(스파크 + 칼) */
+function defaultLoadout(): Loadout {
+  return createLoadout(null, 'spark');
 }
 
-/** 라운드 사이·부활: 탄을 가득 채운다. 데스매치는 투척물을 없앤다(v0.10.2, 폭파는 산 것을 가진다) */
-function refill(l: Loadout, mode: MatchMode = 'tdm'): void {
+/** 라운드 사이·부활: 탄을 가득 채운다. */
+function refill(l: Loadout): void {
   for (const w of [l.primary, l.secondary, l.melee]) {
     if (!w) continue;
     const def = WEAPONS[w.id];
@@ -280,12 +275,8 @@ function refill(l: Loadout, mode: MatchMode = 'tdm'): void {
     w.kickPitch = 0;
     w.kickYaw = 0;
   }
-  if (mode === 'tdm') l.throwables = { ...NO_THROWABLES };
   // 물감포는 시간으로만 가지는 것이라 라운드를 넘기지 않는다
   if (l.ult && l.ultLeft >= 0) dropUlt(l);
-  l.throwArmed = false;
-  l.throwReady = false;
-  l.throwCooldown = 0;
   l.scopeLevel = 0;
   l.equipLeft = 0;
 }
@@ -398,7 +389,6 @@ function placeBot(st: MatchState, bot: Bot, spawn: Spawn, keepWeapon: boolean): 
   bot.p = createPlayer(spawn);
   bot.p.armor = armor;
   bot.killedBy = null;
-  bot.flashLeft = 0;
   bot.respawnLeft = 0;
   bot.seenAlive = true;
   if (bot.gone) {
@@ -409,11 +399,11 @@ function placeBot(st: MatchState, bot: Bot, spawn: Spawn, keepWeapon: boolean): 
     return;
   }
   if (!keep) {
-    bot.loadout = defaultLoadout(st.mode);
+    bot.loadout = defaultLoadout();
     // 데스매치 봇은 주무기를 고른다(폭파 봇은 돈으로 산다, §E-2 E2-13)
-    if (st.mode === 'tdm' && !bot.remote) bot.loadout = createLoadout(pickWeapon(st.rng), 'spark', false);
+    if (st.mode === 'tdm' && !bot.remote) bot.loadout = createLoadout(pickWeapon(st.rng), 'spark');
   }
-  refill(bot.loadout, st.mode);
+  refill(bot.loadout);
   resetBrain(bot.brain, spawn.yaw);
   if (st.mode === 'tdm') tdmSpawn(bot.p, keepWeapon);
 }
@@ -424,11 +414,11 @@ function createBots(st: MatchState): void {
   const make = (team: Team, name: string): Bot => ({
     agent: agentOf(st, id), id: id++, name, team,
     p: createPlayer({ pos: [0, 0, 0], yaw: 0 }),
-    loadout: defaultLoadout(st.mode),
+    loadout: defaultLoadout(),
     killedBy: null,
     wallet: createWallet(),
     brain: createBrain(st.opts.difficulty, 0),
-    flashLeft: 0, respawnLeft: 0, seenAlive: true,
+    respawnLeft: 0, seenAlive: true,
   });
   st.bots = [];
   if (st.opts.online) {
@@ -446,14 +436,11 @@ export function createMatch(map: MapData, mode: MatchMode, startSide: Side, seed
   const st: MatchState = {
     time: 0,
     player: createPlayer(mode === 'tdm' ? faceEnemyBase(layout, startSide, spawn) : spawn),
-    loadout: defaultLoadout(mode),
+    loadout: defaultLoadout(),
     dummies: [],
     projectiles: [],
-    smokes: [],
     nextId: 1,
     rng: createRng(seed),
-    flashLeft: 0,
-    flashTotal: 0,
     mode,
     opts: { ...DEFAULT_OPTIONS, ...opts },
     startSide,
@@ -536,8 +523,8 @@ export function startRound(map: MapData, st: MatchState, round: number): MatchEv
     st.lossStreak = { us: 0, them: 0 };
   }
   if (round > BOMB_MODE.regulationRounds) for (const f of all) f.wallet.money = ECONOMY.overtimeMoney;
-  if (!keep) st.loadout = defaultLoadout(st.mode);
-  refill(st.loadout, st.mode);
+  if (!keep) st.loadout = defaultLoadout();
+  refill(st.loadout);
   const spawn = layout.spawns[st.side][0];
   if (!spawn) throw new Error('스폰이 없다');
   const armor = keep ? st.player.armor : 0;
@@ -552,15 +539,12 @@ export function startRound(map: MapData, st: MatchState, round: number): MatchEv
   st.drops = [];
   st.dummies = [];
   st.projectiles = [];
-  st.smokes = [];
   st.fires = [];
   st.corpses = [];
   st.waves = [];
   st.duels = [];
   st.fields = [];
   st.scans = [];
-  st.flashLeft = 0;
-  st.flashTotal = 0;
   st.bomb = emptyBomb();
   clearLives(st.stats);
 
@@ -709,7 +693,7 @@ function finishMatch(st: MatchState, winner: Team | 'draw', out: MatchEvent[]): 
  * 봇은 맞으면 쏜 쪽을 들은 것으로 친다.
  */
 function hurt(
-  victim: Fighter, damage: number, cause: 'grenade' | 'shot' | 'fire', attacker: Fighter | null, weapon: WeaponId | DeathCause, head: boolean,
+  victim: Fighter, damage: number, cause: 'blast' | 'shot' | 'fire', attacker: Fighter | null, weapon: WeaponId | DeathCause, head: boolean,
   out: MatchEvent[],
   book?: StatsBook,
   pen = false,
@@ -778,7 +762,6 @@ function comeBack(st: MatchState, f: Fighter, out: MatchEvent[], entry?: KillEnt
   const mark: Vec3 = [p.undying.x, p.undying.y, p.undying.z];
   rebirth(p, PLAYER_STATS.maxHealth);
   f.killedBy = null;
-  f.loadout.throwArmed = false;
   f.loadout.scopeLevel = 0;
   delete st.stats.life[f.id];
   out.push({ type: 'undying', id: f.id, act: entry ? 'down' : 'back', pos, mark, ...(entry ? { entry } : {}) });
@@ -804,13 +787,13 @@ function plantBomb(st: MatchState, site: BombSite, pos: Vec3, by: number, out: M
 /** 설치·해체 중에는 움직이거나 쏠 수 없다 */
 function frozenInput(input: MatchInput): MatchInput {
   return {
-    ...input, ...NO_ITEM_INPUT, moveX: 0, moveY: 0, jump: false, fire: false, throwHeld: false, switchWeapon: false,
-    selectSlot: null, selectThrow: null, reload: false, scope: false,
+    ...input, ...NO_ITEM_INPUT, moveX: 0, moveY: 0, jump: false, fire: false, switchWeapon: false,
+    selectSlot: null, reload: false, scope: false,
   };
 }
 
 /**
- * 대쉬(§P): 버튼을 눌렀으면 시작하고, 대쉬 중이면 시점 말고 모든 입력을 막는다. 시작할 때 재장전·조준·투척 준비도 끊는다.
+ * 대쉬(§P): 버튼을 눌렀으면 시작하고, 대쉬 중이면 시점 말고 모든 입력을 막는다. 시작할 때 재장전·조준도 끊는다.
  * 서버와 화면 예측이 같이 쓴다. allowed: 폭파 구매 단계에는 못 쓴다
  */
 export function dashInput<T extends MatchInput>(p: PlayerState, l: Loadout, dash: Dash | null, inp: T, allowed: boolean): { inp: T; started: boolean } {
@@ -824,14 +807,13 @@ export function dashInput<T extends MatchInput>(p: PlayerState, l: Loadout, dash
     }
   }
   if (p.dashLeft <= 0) return { inp, started };
-  l.throwArmed = false;
   return { inp: { ...inp, ...frozenInput(inp), bombHeld: false, crouch: p.crouched }, started };
 }
 
 function idleInput(p: PlayerState): MatchInput {
   return {
     moveX: 0, moveY: 0, yaw: p.yaw, pitch: p.pitch, jump: false, crouch: p.crouched,
-    fire: false, reload: false, switchWeapon: false, selectSlot: null, scope: false, throwHeld: false, selectThrow: null, bombHeld: false,
+    fire: false, reload: false, switchWeapon: false, selectSlot: null, scope: false, bombHeld: false,
     ...NO_ITEM_INPUT,
   };
 }
@@ -839,7 +821,7 @@ function idleInput(p: PlayerState): MatchInput {
 function botContext(map: MapData, worlds: MatchWorlds, st: MatchState, team: Team, all: Fighter[]): BotContext {
   return {
     world: worlds.world, nav: worlds.nav, layout: layoutOf(map), plantNode: worlds.plantNode,
-    mode: st.mode, phase: st.phase, side: sideOfTeam(st, team), fighters: all, smokes: st.smokes,
+    mode: st.mode, phase: st.phase, side: sideOfTeam(st, team), fighters: all,
     bomb: st.bomb, drops: st.drops, targetSite: st.targetSite, time: st.time, rng: st.rng,
   };
 }
@@ -872,7 +854,7 @@ export function stepMatch(
   const all: Fighter[] = local ? [me, ...st.bots] : [...st.bots];
   const byId = new Map<number, Fighter>(all.map((f) => [f.id, f]));
 
-  // ── 1. 입력: 나는 터치, 봇은 두뇌. 구매 단계엔 사격·투척 불가, 설치·해체 중엔 멈춘다
+  // ── 1. 입력: 나는 터치, 봇은 두뇌. 구매 단계엔 사격 불가, 설치·해체 중엔 멈춘다
   const ctxs: Partial<Record<Team, BotContext>> = {};
   const inputs = new Map<Fighter, MatchInput>();
   let planter: { f: Fighter; site: BombSite } | null = null;
@@ -908,11 +890,9 @@ export function stepMatch(
     const defusing = !planting && inp.bombHeld && defuser === null && defusableBy(st, f)
       && (st.bomb.defuser === null || st.bomb.defuser === f.id);
     if (st.phase === 'buy') {
-      f.loadout.throwArmed = false;
-      inp = { ...inp, fire: false, throwHeld: false };
+      inp = { ...inp, fire: false };
     }
     if (planting || defusing) {
-      f.loadout.throwArmed = false;
       inp = frozenInput(inp);
     }
     if (f.p.duel && !st.duels.some((x) => x.slot === f.p.duel!.slot && x.over === null)) inp = { ...inp, fire: false };
@@ -969,7 +949,7 @@ export function stepMatch(
   };
 
   const tdm = st.mode === 'tdm';
-  // ── 3. 사격·칼·투척 판정(같은 팀은 맞지 않는다)
+  // ── 3. 사격·칼 판정(같은 팀은 맞지 않는다)
   for (const { f, actions } of acted) {
     const [ex, ey, ez] = eye(f.p);
     /** 이 기기의 사람(화면용 이벤트) / 사람(맞힌 표시를 받는다) */
@@ -1023,63 +1003,19 @@ export function stepMatch(
         st.projectiles.push(launchRocket(st.nextId++, f.id, f.p, a.yaw, a.pitch));
         if (human) out.push({ type: 'shot', weapon: a.weapon, origin: [ex, ey, ez], pellets: [], tracer: false });
         else out.push({ type: 'botShot', id: f.id, weapon: a.weapon, origin: botMuzzle(f.p), pellets: [], tracer: false });
-      } else if (a.type === 'throwRelease') {
-        const id = st.nextId++;
-        const pr = launch(id, a.kind, ex, ey, ez, f.p.yaw, f.p.pitch, f.p.vx, f.p.vz);
-        pr.owner = f.id;
-        st.projectiles.push(pr);
-        if (human) out.push({ type: 'throw', id, kind: a.kind });
       } else if (human) {
         out.push(a);
       }
     }
   }
 
-  // ── 4. 투척물(수류탄은 상대와 던진 사람 자신만 다친다, 섬광은 모두)
-  const thrownEvents: GameEvent[] = [];
-  stepThrown(worlds.world, st, dt, thrownEvents, {
-    grenade: (pr) => {
-      const owner = byId.get(pr.owner) ?? null;
-      if (owner) hitDevices(owner, ({ min, max }) => grenadeDamage(worlds.world.boxes, pr.x, pr.y, pr.z, (min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2));
-      for (const f of all) {
-        if (!f.p.alive) continue;
-        if (owner && f !== owner && f.team === owner.team) continue;
-        const cy = f.p.y + HITBOX.body.min[1];
-        const dmg = grenadeDamage(worlds.world.boxes, pr.x, pr.y, pr.z, f.p.x, cy, f.p.z);
-        if (dmg <= 0) continue;
-        const immune = guarded(f.p);
-        hurt(f, dmg, 'grenade', owner && owner !== f ? owner : null, 'grenade', false, out, st.stats, false, tdm);
-        if (owner && owner !== f && (owner.id === PLAYER_ID || (owner as Bot).remote)) {
-          out.push({ type: 'hit', targetId: f.id, zone: 'body', damage: immune ? 0 : dmg, killed: slain(f), penetrated: false, point: [f.p.x, cy, f.p.z], source: 'grenade', by: owner.id });
-        }
-      }
-    },
-    molotov: (pr) => {
-      const def = AGENTS[byId.get(pr.owner)?.agent ?? 'woo'].molotov ?? AGENTS.woo.molotov!;
-      const fire = ignite(worlds.world, st.nextId++, pr, def);
-      st.fires.push(fire);
-      out.push({ type: 'ignite', id: fire.id, pos: fire.pos });
-    },
-    flash: (pr) => {
-      let mine = 0;
-      for (const f of all) {
-        if (!f.p.alive) continue;
-        const [ex, ey, ez] = eye(f.p);
-        const [vx, vy, vz] = dirFromAngles(f.p.yaw, f.p.pitch);
-        const dur = flashDuration(worlds.world.boxes, pr.x, pr.y, pr.z, ex, ey, ez, vx, vy, vz);
-        if (f.id === PLAYER_ID) mine = dur;
-        else (f as Bot).flashLeft = Math.max((f as Bot).flashLeft, dur);
-      }
-      if (mine > st.flashLeft) {
-        st.flashLeft = mine;
-        st.flashTotal = mine;
-      }
-      thrownEvents.push({ type: 'flash', id: pr.id, pos: [pr.x, pr.y, pr.z], duration: mine });
-    },
+  // ── 4. 화염병
+  stepThrown(worlds.world.boxes, st.projectiles, dt, (pr) => {
+    const def = AGENTS[byId.get(pr.owner)?.agent ?? 'woo'].molotov ?? AGENTS.woo.molotov!;
+    const fire = ignite(worlds.world, st.nextId++, pr, def);
+    st.fires.push(fire);
+    out.push({ type: 'ignite', id: fire.id, pos: fire.pos });
   });
-  out.push(...thrownEvents);
-  st.flashLeft = Math.max(0, st.flashLeft - dt);
-  for (const b of st.bots) b.flashLeft = Math.max(0, b.flashLeft - dt);
 
   stepFires(worlds.world, st, all, byId, dt, out);
   stepUlts(worlds.world, st, all, byId, dt, out, hitDevices);
@@ -1254,7 +1190,7 @@ function items(world: World, st: MatchState, f: Fighter, inp: MatchInput, out: M
       if (r.replaced) addDrop(st, r.replaced, [f.p.x, floorBelow(world, f.p.x, f.p.y, f.p.z), f.p.z], f.id, dropLife(st));
     }
   }
-  if (inp.drop && st.mode === 'bomb' && !f.loadout.throwReady && (f.loadout.current === 'primary' || f.loadout.current === 'secondary')) {
+  if (inp.drop && st.mode === 'bomb' && (f.loadout.current === 'primary' || f.loadout.current === 'secondary')) {
     const w = takeWeapon(f.loadout, f.loadout.current);
     if (w) {
       addDrop(st, w, aheadPos(world, f.p), f.id, dropLife(st));
@@ -1457,7 +1393,7 @@ function stepUlts(
       const dmg = f === owner ? Math.round(full * ULT.rocket.self) : full;
       if (dmg <= 0) continue;
       const immune = guarded(f.p);
-      hurt(f, dmg, 'grenade', f === owner ? null : owner, 'rocket', false, out, st.stats, false, st.mode === 'tdm');
+      hurt(f, dmg, 'blast', f === owner ? null : owner, 'rocket', false, out, st.stats, false, st.mode === 'tdm');
       if (f !== owner && (owner.id === PLAYER_ID || (owner as Bot).remote)) {
         out.push({ type: 'hit', targetId: f.id, zone: 'body', damage: immune ? 0 : dmg, killed: slain(f), penetrated: false, point: [f.p.x, f.p.y + 1, f.p.z], source: 'rocket', by: owner.id });
       }
@@ -1496,8 +1432,6 @@ function startDuel(st: MatchState, host: Fighter, foe: Fighter, out: MatchEvent[
     enterDuel(f.p, f.loadout, slot, isHost, other.id, PLAYER_STATS.maxHealth, f.p.armorMax);
     freshAmmo(f.loadout);
     f.loadout.scopeLevel = 0;
-    f.loadout.throwArmed = false;
-    f.loadout.throwReady = false;
     if ('brain' in f) resetBrain((f as Bot).brain, f.p.yaw);
   }
   host.p.shieldLeft = AGENTS.pig.shield!.time;
@@ -1551,8 +1485,7 @@ function stepTdm(layout: MatchLayout, st: MatchState, all: Fighter[], dt: number
         tdmSpawn(st.player, true);
         st.seenAlive = true;
         st.playerKilledBy = null;
-        refill(st.loadout, 'tdm');
-        st.flashLeft = 0;
+        refill(st.loadout);
         out.push({ type: 'respawn' });
       }
     }

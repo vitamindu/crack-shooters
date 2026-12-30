@@ -107,7 +107,7 @@ test('힐팩이 많이 깔려도 그리기 호출이 거의 늘지 않는다', a
   expect(r.calls).toBeLessThanOrEqual(25);
 });
 
-test('폭발과 연막도 몇 번에 묶어 그리고 새 셰이더를 만들지 않는다', async ({ page }) => {
+test('폭발도 몇 번에 묶어 그리고 새 셰이더를 만들지 않는다', async ({ page }) => {
   await page.goto('/');
   await enter(page);
   await play(page, 'practice');
@@ -116,19 +116,14 @@ test('폭발과 연막도 몇 번에 묶어 그리고 새 셰이더를 만들지
     const raf = () => new Promise((res) => requestAnimationFrame(res));
     const p = cs.player();
     const before = cs.gpu();
-    cs.emit({ type: 'explode', pos: [p.x, p.y + 0.1, p.z - 8] } as never);
+    cs.emit({ type: 'bombExplode', pos: [p.x, p.y + 0.1, p.z - 8] } as never);
     await raf();
     await raf();
     const blast = cs.gpu();
-    cs.state().smokes.push({ id: 9100, x: p.x, y: p.y, z: p.z - 8, radius: 3, left: 9 } as never);
-    await raf();
-    await raf();
-    const smoke = cs.gpu();
-    return { blast: blast.calls - before.calls, smoke: smoke.calls - blast.calls, programs: smoke.programs - before.programs };
+    return { blast: blast.calls - before.calls, programs: blast.programs - before.programs };
   });
   expect(r.programs).toBe(0);
   expect(r.blast).toBeLessThanOrEqual(8);
-  expect(r.smoke).toBeLessThanOrEqual(2);
 });
 
 test('캐릭터는 몸 한 번, 적 테두리 한 번에 그리고, 가려진 아군 실루엣도 새 셰이더를 만들지 않는다', async ({ page }) => {

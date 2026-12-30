@@ -27,7 +27,7 @@ const FEED_LIFE = 5.5;
 const FEED_MAX = 5;
 const ACE_DURATION = 4.2;
 
-const CAUSE_NAME: Record<DeathCause, string> = { fall: '낙하', grenade: '수류탄', bomb: '폭탄', shot: '총격', left: '탈주', fire: '화염병', rift: '결투장' };
+const CAUSE_NAME: Record<DeathCause, string> = { fall: '낙하', blast: '폭발', bomb: '폭탄', shot: '총격', left: '탈주', fire: '화염병', rift: '결투장' };
 
 /** 헤드샷 스코프(조준경) 미니 표식 SVG */
 const HEADSHOT_SCOPE_SVG = `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="헤드샷">
@@ -50,10 +50,10 @@ const PENETRATION_SVG = `<svg viewBox="0 0 28 26" fill="currentColor" xmlns="htt
   <path d="M5 24.8L13.8 21.6L13 26L20.2 21.4L24.6 26L27.4 15.6C18.6 16.6 10.4 19.6 5 24.8Z"/>
 </svg>`;
 
-/** 폭탄·수류탄·낙하 등 비무기 킬 아이콘 SVG */
+/** 폭탄·폭발·낙하 등 비무기 킬 아이콘 SVG */
 const CAUSE_ICON_SVG: Record<DeathCause, string> = {
   bomb: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="11" cy="14" r="6.5" fill="currentColor"/><path d="M15 8L18 5M19 3L21 5M16 4L18 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
-  grenade: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="7" y="8" width="10" height="12" rx="4" fill="currentColor"/><path d="M9 8V5H15V8M15 6H18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
+  blast: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="7" y="8" width="10" height="12" rx="4" fill="currentColor"/><path d="M9 8V5H15V8M15 6H18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
   fall: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 4V18M7 13L12 19L17 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   shot: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="6" stroke="currentColor" stroke-width="2"/></svg>`,
   fire: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12.5 1.5C13 6 18.5 8.5 18.5 14.5A6.5 7 0 0 1 5.5 14.5C5.5 11.5 7 9.8 8 8C8.7 9.6 9.3 10.3 10 10.6C9.7 7 10.5 4 12.5 1.5Z" fill="currentColor"/></svg>`,

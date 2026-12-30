@@ -8,7 +8,7 @@ import { noteDamage, noteDeath } from '../../../src/game/stats';
 function idle(over: Partial<NetInput> = {}): NetInput {
   return {
     moveX: 0, moveY: 0, yaw: 0, pitch: 0, jump: false, crouch: false, fire: false, reload: false, switchWeapon: false,
-    selectSlot: null, scope: false, throwHeld: false, selectThrow: null, bombHeld: false, pick: null,
+    selectSlot: null, scope: false, bombHeld: false, pick: null,
     buy: null, sell: null, drop: false, dropBomb: false, pickup: false, ...over,
   };
 }
@@ -192,7 +192,7 @@ describe('서버 경기 방(§J-3)', () => {
     const them = r.st.bots.find((b) => b.team === 'them')!;
     const us = r.st.bots.find((b) => b.team === 'us')!;
     noteDamage(r.st.stats, them.id, us.id, 100.4, 'lancer');
-    noteDamage(r.st.stats, them.id, us.id, 30, 'grenade');
+    noteDamage(r.st.stats, them.id, us.id, 30, 'fire');
     noteDeath(r.st.stats, us.id, them.id, true, false, 'lancer');
     r.st.score = { us: 2, them: 5 };
     r.leave('a0');
@@ -203,7 +203,7 @@ describe('서버 경기 방(§J-3)', () => {
     expect(loser.mvp).toBeNull();
     const win = results.find((x) => x.key === 'b0')!.r.detail!;
     expect(win.score).toMatchObject({ us: r.st.score.them, them: r.st.score.us });
-    expect(win.weapons).toEqual([{ id: 'lancer', kills: 1, damage: 100 }, { id: 'grenade', kills: 0, damage: 30 }]);
+    expect(win.weapons).toEqual([{ id: 'lancer', kills: 1, damage: 100 }, { id: 'fire', kills: 0, damage: 30 }]);
     expect(win.players.find((p) => p.id === win.me)).toMatchObject({ team: 'us', kills: 1, headKills: 1, damage: 130 });
     expect(win.mvp).toBe(win.me);
   });

@@ -1,10 +1,9 @@
 /**
  * 버튼·무기 칸 아이콘(직접 그린 SVG, 색은 currentColor).
- * 총은 오른쪽을 향한 옆모습, viewBox 120×48. 투척물·버튼은 48×48.
+ * 총은 오른쪽을 향한 옆모습, viewBox 120×48. 버튼은 48×48.
  */
 import type { WeaponId } from '../data/weapons';
 import type { UltId } from '../data/ults';
-import type { ThrowableId } from '../data/throwables';
 
 const svg = (vb: string, body: string): string =>
   `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg" fill="currentColor" aria-hidden="true">${body}</svg>`;
@@ -42,15 +41,6 @@ const GUN: Record<WeaponId, string> = {
   knife: '<path d="M8 20h30v8H8z"/><path d="M38 17h4v14h-4z"/><path d="M42 20h50l20 4-22 4H42z"/>',
 };
 
-const THROW: Record<ThrowableId, string> = {
-  // 수류탄: 둥근 몸통, 레버, 고리
-  grenade: '<ellipse cx="24" cy="30" rx="12" ry="14"/><path d="M19 12h10v6H19z"/><path d="M28 13l9 3v3l-9-2z"/><circle cx="14" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2.5"/>',
-  // 연막: 원통, 위 마개, 연기 구멍
-  smoke: '<path d="M14 14h20v30H14z"/><path d="M17 9h14v5H17z"/><path d="M14 20h20v2H14zM14 36h20v2H14z" opacity=".55"/><circle cx="12" cy="7" r="3" opacity=".7"/><circle cx="36" cy="6" r="2.5" opacity=".6"/>',
-  // 섬광: 원통 + 번개
-  flash: '<path d="M15 14h18v30H15z"/><path d="M18 9h12v5H18z"/><path d="M26 18l-7 12h5l-3 10 9-14h-5l3-8z" fill="#111" opacity=".7"/>',
-};
-
 /** 발사 버튼: 비스듬히 선 총알 */
 const BULLET = svg('0 0 48 48',
   '<g transform="rotate(35 24 24)"><path d="M18 18q0-12 6-15 6 3 6 15z"/><path d="M17 20h14v20H17z"/><path d="M15 40h18v4H15z"/><path d="M17 20h14v2H17z" opacity=".5"/></g>');
@@ -65,10 +55,6 @@ const SWAP = svg('0 0 48 48',
 
 export function weaponIcon(id: WeaponId): string {
   return svg('0 0 120 48', GUN[id]);
-}
-
-export function throwIcon(id: ThrowableId): string {
-  return svg('0 0 48 48', THROW[id]);
 }
 
 /** 조끼(방어구): 가벼운 것은 얇게, 무거운 것은 판을 덧댄다 */

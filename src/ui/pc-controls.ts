@@ -31,10 +31,15 @@ export function moveFrom(down: ReadonlySet<string>): { x: number; y: number } {
 
 export interface PcHooks {
   slot(slot: WeaponSlot): void;
-  throwable(index: number): void;
   drop(): void;
   dropBomb(): void;
-  pickup(): void;
+  /** 줍기. 주울 것이 없으면 false */
+  pickup(): boolean;
+  /** 내가 폭탄을 가지고 있나 */
+  carrying(): boolean;
+  canDefuse(): boolean;
+  /** 앵커·화염병·트랩을 손에 들고 있나 */
+  holding(): boolean;
   /** 구매 창 / 무기 선택 창 여닫기 */
   shop(): void;
   map(): void;
@@ -59,6 +64,12 @@ const keyboardLock = (): KeyboardLock | undefined => (navigator as Navigator & {
 
 export class PcControls {
   active = false;
+  /** 폭탄을 손에 들고 있다(화면과 입력만: 엔진은 설치 입력만 안다) */
+  bombOut = false;
+  /** 폭탄을 든 뒤 왼쪽 버튼을 누르고 있다 */
+  private plantClick = false;
+  /** 전체화면으로 하던 중이었다: Esc로 풀렸다면 계속하기 때 다시 켠다 */
+  private wasFull = false;
   /** 마우스 1칸당 도 */
   sens = 0.07;
   private readonly down = new Set<string>();
@@ -95,7 +106,10 @@ export class PcControls {
     };
     btn('pc-resume', '계속하기', () => this.resume());
     btn('pc-settings', '설정', () => hooks.settings());
-    btn('pc-full', '전체화면', () => hooks.fullscreen());
+    btn('pc-full', '전체화면', () => {
+      this.wasFull = false;
+      hooks.fullscreen();
+    });
     this.exitBtn = btn('pc-exit', '나가기', (el) => hooks.exit(el));
     const keys = div(box, 'pc-keys');
     for (const [key, what] of PC_KEY_HELP) {
@@ -110,17 +124,23 @@ export class PcControls {
     document.addEventListener('mousemove', this.onMouseMove);
     document.addEventListener('mousedown', this.onMouseDown);
     document.addEventListener('mouseup', this.onMouseUp);
+    // 앉은 채(Ctrl) 휠을 굴려도 화면이 확대되지 않게
+    window.addEventListener('wheel', (e) => {
+      if (this.active && this.locked && e.ctrlKey) e.preventDefault();
+    }, { passive: false });
     document.addEventListener('pointerlockchange', () => {
       this.pendingUntil = 0;
       if (this.locked) {
-        // 전체화면이면 Ctrl+W 같은 브라우저 단축키에 창이 닫히지 않게 키를 받아 온다
-        if (document.fullscreenElement) void keyboardLock()?.lock?.(Object.values(PC_KEYS)).catch(() => undefined);
+        this.holdKeys();
       } else {
         keyboardLock()?.unlock?.();
         this.release();
       }
     });
-    // 경기 중에 실수로 탭을 닫지 않게 한 번 묻는다
+    document.addEventListener('fullscreenchange', () => {
+      if (this.locked) this.holdKeys();
+    });
+    // 경기 중에 실수로 탭을 닫지 않게 한 번 묻는다(전체화면이 아니면 앉아서 앞으로 가는 Ctrl+W가 탭 닫기다)
     window.addEventListener('beforeunload', (e) => {
       if (this.active && this.playing) e.preventDefault();
     });
@@ -141,6 +161,7 @@ export class PcControls {
     this.controls.touch = !on;
     if (!on) {
       this.panel.classList.add('hidden');
+      this.bombOut = false;
       this.release();
       if (this.locked) document.exitPointerLock();
     }
@@ -165,14 +186,32 @@ export class PcControls {
     const stop = want && !this.locked && performance.now() > this.pendingUntil;
     if (stop && !this.stopped) this.exitBtn.textContent = '나가기';
     this.panel.classList.toggle('hidden', !stop);
+    if (this.bombOut && !this.hooks.carrying()) this.stow();
     if (stop) this.note.textContent = online ? '온라인 경기는 멈추지 않는다. 계속하기를 누르면 돌아간다' : '계속하기를 누르면 경기로 돌아간다';
     if (!this.locked) return;
     const m = moveFrom(this.down);
+    if (this.bombOut) {
+      // 지점에 들어서기 전부터 누르고 있어도 되게 매번 본다(지점 밖이면 버튼이 없어 안 눌린다)
+      const plant = this.plantClick || this.down.has(PC_KEYS.bomb);
+      if (plant !== this.controls.isHeld('bomb')) this.controls.key('bomb', plant);
+    }
     this.controls.moveX = m.x;
     this.controls.moveY = m.y;
-    // Ctrl은 브라우저 단축키(Ctrl+W 탭 닫기)와 겹쳐서 키를 받아 온 전체화면에서만 쓴다
-    this.controls.crouch = this.down.has(PC_KEYS.crouch)
-      || (this.down.has(PC_KEYS.crouchAlt) && !!document.fullscreenElement && !!keyboardLock()?.lock);
+    this.controls.crouch = this.down.has(PC_KEYS.crouch);
+  }
+
+  /** 전체화면이면 Ctrl+W 같은 브라우저 단축키에 창이 닫히지 않게 키를 받아 온다 */
+  private holdKeys(): void {
+    if (!document.fullscreenElement) return;
+    this.wasFull = true;
+    void keyboardLock()?.lock?.(Object.values(PC_KEYS)).catch(() => undefined);
+  }
+
+  /** 폭탄을 도로 넣고 총을 든다 */
+  private stow(): void {
+    this.bombOut = false;
+    this.plantClick = false;
+    this.controls.key('bomb', false);
   }
 
   private resume(): void {
@@ -184,6 +223,7 @@ export class PcControls {
         if (this.active && this.playing && !this.cursor && !this.locked) void this.lock();
       }, 1300);
     });
+    if (this.wasFull && !document.fullscreenElement) this.hooks.fullscreen();
   }
 
   private async lock(): Promise<boolean> {
@@ -210,6 +250,7 @@ export class PcControls {
   private release(): void {
     if (this.down.size > 0) this.hooks.scores(false);
     this.down.clear();
+    this.plantClick = false;
     if (!this.active) return;
     this.controls.releaseKeys();
   }
@@ -224,7 +265,11 @@ export class PcControls {
       return;
     }
     const code = e.code;
-    if (!(Object.values(PC_KEYS) as string[]).includes(code)) return;
+    if (!(Object.values(PC_KEYS) as string[]).includes(code)) {
+      // 앉은 채(Ctrl) 다른 키를 눌러 인쇄·저장 창이 뜨지 않게
+      if (e.ctrlKey) e.preventDefault();
+      return;
+    }
     e.preventDefault();
     if (e.repeat) return;
     this.down.add(code);
@@ -232,19 +277,35 @@ export class PcControls {
     const h = this.hooks;
     switch (code) {
       case PC_KEYS.jump: c.key('jump', true); break;
-      case PC_KEYS.reload: c.key('reload', true); break;
-      case PC_KEYS.skill: c.key('skill', true); break;
-      case PC_KEYS.recall: c.key('recall', true); break;
-      case PC_KEYS.ult: c.key('ult', true); break;
-      case PC_KEYS.use: if (!c.key('bomb', true)) h.pickup(); break;
-      case PC_KEYS.primary: h.slot('primary'); break;
-      case PC_KEYS.secondary: h.slot('secondary'); break;
-      case PC_KEYS.knife: h.slot('melee'); break;
-      case PC_KEYS.throw1: h.throwable(0); break;
-      case PC_KEYS.throw2: h.throwable(1); break;
-      case PC_KEYS.throw3: h.throwable(2); break;
-      case PC_KEYS.drop: h.drop(); break;
-      case PC_KEYS.dropBomb: h.dropBomb(); break;
+      case PC_KEYS.reload: if (!this.bombOut) c.key('reload', true); break;
+      case PC_KEYS.skill:
+        this.stow();
+        // 이미 들고 있으면 도로 넣는다(설치·던지기는 왼쪽 클릭)
+        c.key(h.holding() ? 'recall' : 'skill', true);
+        break;
+      case PC_KEYS.ult:
+        this.stow();
+        c.key('ult', true);
+        break;
+      case PC_KEYS.use:
+        if (h.canDefuse()) c.key('bomb', true);
+        else if (h.holding() || !h.pickup()) c.key('recall', true);
+        break;
+      case PC_KEYS.primary: this.stow(); h.slot('primary'); break;
+      case PC_KEYS.secondary: this.stow(); h.slot('secondary'); break;
+      case PC_KEYS.knife: this.stow(); h.slot('melee'); break;
+      case PC_KEYS.bomb:
+        if (!h.carrying()) break;
+        if (h.holding()) c.key('recall', true);
+        c.key('fire', false);
+        this.bombOut = true;
+        break;
+      case PC_KEYS.drop:
+        if (this.bombOut) {
+          h.dropBomb();
+          this.stow();
+        } else h.drop();
+        break;
       case PC_KEYS.shop: h.shop(); break;
       case PC_KEYS.map: h.map(); break;
       case PC_KEYS.scores: h.scores(true); break;
@@ -258,10 +319,16 @@ export class PcControls {
     switch (e.code) {
       case PC_KEYS.jump: c.key('jump', false); break;
       case PC_KEYS.reload: c.key('reload', false); break;
-      case PC_KEYS.skill: c.key('skill', false); break;
-      case PC_KEYS.recall: c.key('recall', false); break;
+      case PC_KEYS.skill:
+        c.key('skill', false);
+        c.key('recall', false);
+        break;
       case PC_KEYS.ult: c.key('ult', false); break;
-      case PC_KEYS.use: c.key('bomb', false); break;
+      case PC_KEYS.use:
+        c.key('bomb', false);
+        c.key('recall', false);
+        break;
+      case PC_KEYS.bomb: c.key('recall', false); break;
       case PC_KEYS.scores: this.hooks.scores(false); break;
       default: break;
     }
@@ -275,14 +342,20 @@ export class PcControls {
     if (!this.active || !this.locked) return;
     e.preventDefault();
     if (e.button === 0) {
-      this.controls.key('fire', true);
+      if (this.bombOut) this.plantClick = true;
+      // 앵커·화염병·트랩을 들고 있으면 왼쪽 클릭이 설치·던지기
+      else this.controls.key(this.hooks.holding() ? 'skill' : 'fire', true);
       this.hooks.click();
-    } else if (e.button === 2) this.controls.key('scope', true);
+    } else if (e.button === 2 && !this.bombOut) this.controls.key('scope', true);
   };
 
   private onMouseUp = (e: MouseEvent): void => {
     if (!this.active) return;
-    if (e.button === 0) this.controls.key('fire', false);
+    if (e.button === 0) {
+      this.plantClick = false;
+      this.controls.key('fire', false);
+      this.controls.key('skill', false);
+    }
     else if (e.button === 2) this.controls.key('scope', false);
   };
 }

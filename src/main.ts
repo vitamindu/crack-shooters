@@ -22,10 +22,9 @@ import { PLAYER_STATS, SIM } from './data/movement';
 import { PRACTICE } from './data/practice';
 import { WEAPONS } from './data/weapons';
 import { AllyCover, type Cover } from './render/ally-cover';
-import { throughSmoke, type Bot } from './game/bots';
+import type { Bot } from './game/bots';
 import { EnemySpotter, type Watcher } from './game/spotting';
 import { BOT_NAMES, BOT, BOT_SKILL } from './data/bots';
-import { GRENADE } from './data/throwables';
 import { anchorDistance, anchorSpot } from './game/anchor';
 import { worldFromMap, type MapData, type Vec3, type World } from './game/map';
 import {
@@ -34,7 +33,7 @@ import {
 } from './game/match';
 import { clampPitch, eyeHeight } from './game/player';
 import { createPractice, respawnPlayer, stepPractice, type PracticeInput, type PracticeState } from './game/practice';
-import { launch, previewPath } from './game/throwables';
+import { previewPath } from './game/throwables';
 import { currentSpread, currentWeapon, giveWeapon, scopeZoom } from './game/weapons';
 import { BombCues } from './audio/bomb-cues';
 import { BombView } from './render/bomb-view';
@@ -80,8 +79,7 @@ import { agentFace } from './ui/agent-face';
 import { bindAvatar } from './ui/avatars';
 import { canBuy, sellableItems } from './game/economy';
 import { swapCandidate } from './game/drops';
-import { isThrowable } from './data/economy';
-import { ICON, throwIcon, ultIcon } from './ui/icons';
+import { ICON, ultIcon } from './ui/icons';
 import { OnlineScreen } from './ui/online';
 import { NetClient } from './net/client';
 import { NetMatch } from './net/online-match';
@@ -92,7 +90,7 @@ import type { AgentSelectInfo, MatchStartInfo } from './net/protocol';
 import { setText } from './ui/dom';
 import { SettingsStore } from './ui/settings-store';
 import { SettingsScreen } from './ui/settings-screen';
-import { HealFx, ShieldFx, TrapFx, WarpFx, flashOrigin } from './ui/screen-fx';
+import { HealFx, ShieldFx, TrapFx, WarpFx } from './ui/screen-fx';
 import { ButtonEditor } from './ui/button-editor';
 import { Gyro } from './ui/gyro';
 import { PcControls, isPc, wantsPc } from './ui/pc-controls';
@@ -253,13 +251,23 @@ fullscreenBtn.addEventListener('pointerup', (e) => {
   toggleFullscreen();
 });
 hudRoot.appendChild(fullscreenBtn);
+/** 내가 폭탄을 가지고 있나 */
+function carryingBomb(): boolean {
+  const m = match();
+  return m !== null && m.mode === 'bomb' && m.player.alive && m.bomb.status === 'carried' && m.bomb.carrier === PLAYER_ID;
+}
 /** 컴퓨터 조작(§F-3) */
 const pc = new PcControls(input, hudRoot, controls, {
   slot: (s) => slotBar.select(s),
-  throwable: (n) => slotBar.selectThrow(n),
-  drop: () => itemButtons.press('drop'),
-  dropBomb: () => itemButtons.press('dropBomb'),
+  drop: () => void itemButtons.press('drop'),
+  dropBomb: () => void itemButtons.press('dropBomb'),
   pickup: () => itemButtons.press('pickup'),
+  carrying: () => carryingBomb(),
+  canDefuse: () => {
+    const m = match();
+    return m !== null && canDefuse(m);
+  },
+  holding: () => st.player.alive && (st.player.anchorHeld || st.player.molotovHeld || st.player.trapHeld),
   shop: () => (mode === 'bomb' ? shop.toggle() : hud.toggleWeaponPanel()),
   map: () => mapOverlay.toggle(),
   scores: (open) => {
@@ -1210,8 +1218,6 @@ function tick(dt: number): void {
     switchWeapon: false,
     selectSlot: slotBar.takeSlot(st.loadout, controls.takePressed('knife')),
     scope: controls.takePressed('scope'),
-    throwHeld: false,
-    selectThrow: slotBar.takeThrow(),
   };
   const m = match();
   if (m && inp.ult) explainUlt(m);
@@ -1460,7 +1466,7 @@ function handle(e: MatchEvent): void {
       if (m) botsView.flashHit(e.targetId);
       else dummiesView.flashHit(e.targetId);
       // 피격 입자·움찔(§H1-1): 내 눈에서 맞은 자리 쪽으로(무적이라 피해 0이면 피도 없다)
-      if (e.source !== 'grenade' && e.source !== 'fire' && e.damage > 0) {
+      if (e.source !== 'fire' && e.damage > 0) {
         const dx = e.point[0] - view.camera.position.x;
         const dz = e.point[2] - view.camera.position.z;
         const len = Math.hypot(dx, dz) || 1;
@@ -1495,37 +1501,11 @@ function handle(e: MatchEvent): void {
       sound.cancelFoley();
       sound.click();
       break;
-    case 'throwSelect':
-      sound.click();
-      break;
     case 'scope':
       sound.click(2400, 0.15);
       break;
     case 'throw':
       sound.throwWhoosh();
-      break;
-    case 'bounce':
-      sound.bounce(e.pos);
-      break;
-    case 'explode':
-      effects.addExplosion(e.pos);
-      shakeFrom(e.pos, GRENADE.radius * 2);
-      sound.explode(e.pos);
-      break;
-    case 'smokeStart':
-      sound.smoke(e.pos);
-      break;
-    case 'flash':
-      effects.addFlashBurst(e.pos);
-      if (e.duration > 0) {
-        tmpV.set(e.pos[0], e.pos[1], e.pos[2]).applyMatrix4(view.camera.matrixWorldInverse);
-        const behind = tmpV.z > -0.05;
-        tmpV.applyMatrix4(view.camera.projectionMatrix);
-        const o = flashOrigin(tmpV.x, tmpV.y, behind);
-        hud.flashBurst(o.x, o.y);
-      }
-      sound.flashbang(e.pos);
-      sound.ring(e.duration);
       break;
     case 'playerHurt':
       hurt(e.damage);
@@ -1785,9 +1765,7 @@ function frame(now: number): void {
   // 에임 어시스트(F2-6): 조준선이 보이는 상대 몸 위면 드래그 감도를 낮춘다(화면 전용)
   controls.assist = 1;
   if (settings.value.aimAssist && !pc.active && m && worlds && p.alive) {
-    // 연막 너머 적은 뺀다: 감도가 느려지는 것으로 위치가 드러나지 않게
-    const eye: Vec3 = [p.x, p.y + eyeHeight(p), p.z];
-    const foes = m.bots.filter((b) => b.team === 'them' && sameRealm(p, b.p) && !throughSmoke(st.smokes, eye, [b.p.x, b.p.y + 1.1, b.p.z])).map((b) => b.p);
+    const foes = m.bots.filter((b) => b.team === 'them' && sameRealm(p, b.p)).map((b) => b.p);
     if (aimOnTarget(worldOf(worlds.world, p), p.x, p.y + eyeHeight(p), p.z, controls.yaw, controls.pitch, foes, AIM_ASSIST.inflate, AIM_ASSIST.maxRange)) controls.assist = AIM_ASSIST.slow;
   }
   // 봇 위치 보간
@@ -1874,7 +1852,7 @@ function frame(now: number): void {
   if (m) {
     const coverOf = (b: Bot): Cover => {
       const ps = poses.get(b.id) ?? b.p;
-      return allyCover.get(b.id, now / 1000, world.boxes, st.smokes, [cam.x, cam.y, cam.z], ps.x, ps.y, ps.z);
+      return allyCover.get(b.id, now / 1000, world.boxes, [cam.x, cam.y, cam.z], ps.x, ps.y, ps.z);
     };
     // 다른 차원(결투장)에 있는 사람은 안 보인다
     const viewer = ally ? ally.p : p;
@@ -1884,11 +1862,8 @@ function frame(now: number): void {
   }
   updateSkillView(m, poses, simElapsed);
   updateUltView(m, poses, ally ? ally.p : p, ally ? ally.id : null, simElapsed);
-  effects.sync(st.projectiles, st.smokes, simElapsed, view.camera);
-  if (l.throwArmed && p.alive) {
-    const start = launch(0, l.throwType, p.x, p.y + eyeHeight(p), p.z, controls.yaw, controls.pitch, p.vx, p.vz);
-    effects.showTrajectory(previewPath(world.boxes, start, STEP));
-  } else if (p.molotovHeld && p.alive) {
+  effects.sync(st.projectiles, simElapsed, view.camera);
+  if (p.molotovHeld && p.alive) {
     effects.showTrajectory(previewPath(world.boxes, launchMolotov(0, p, controls.yaw, controls.pitch), STEP));
   } else {
     effects.showTrajectory(null);
@@ -1916,6 +1891,7 @@ function frame(now: number): void {
     weapon: vmPose.weapon, reloading: p.alive && vmPose.reloading, progress: vmPose.reloadProgress ?? 0,
     empty: vmPose.reloadEmpty ?? false, perShell: vmPose.reloadPerShell ?? false, tap: vmPose.skin === 'prime',
   })) sound.foley(cue, vmPose.weapon, 0, vmPose.skin === 'prime' ? 'prime' : 'default');
+  vmPose.bombOut = pc.bombOut && p.alive;
   viewModel.update(vmPose, view.camera, view.camera.aspect, simElapsed);
   // 로딩 화면이 가리고 있으면 그리지 않는다(준비가 더 빨리 끝난다)
   if (needWarm && !loading) {
@@ -1926,28 +1902,22 @@ function frame(now: number): void {
 
   // 관전 중이면 탄 수도 보고 있는 아군 총의 것(온라인은 남의 탄 수를 받지 않아 '-')
   const hw = ally ? currentWeapon(ally.loadout) : w;
-  hud.setWeapon(hw.id, ally && net ? null : hw.mag, hw.reserve, hw.reloading);
-  hud.setSpread(currentSpread(l, p), fov, p.alive && !scoped && def.cls !== 'knife');
+  hud.setWeapon(hw.id, (ally && net) || pc.bombOut ? null : hw.mag, hw.reserve, hw.reloading);
+  hud.setSpread(currentSpread(l, p), fov, p.alive && !scoped && !pc.bombOut && def.cls !== 'knife');
   hud.setScope(zoom ? def.scopeStyle : null, def.scopeSize, equippedSkinFor(equippedSkins, w.id).adsReticle, w.id === 'opus' ? { rounds: w.mag, level: l.scopeLevel } : null);
-  hud.setFlash(Math.min(1, st.flashLeft / 0.7));
   hud.update(elapsed);
   killBanner.update(elapsed);
-  controls.setButtonVisible('scope', def.scopeZoom.length > 0 && !l.throwReady);
+  controls.setButtonVisible('scope', def.scopeZoom.length > 0);
   updateSkillButtons(m, p);
   updateUltButton(m, p, elapsed);
   ultHud.scan(m?.scans.find((x) => x.team === 'us')?.t ?? null, m !== null && m.scans.some((x) => x.team === 'them'));
-  // 투척물을 들면 발사 버튼이 그 투척물 그림으로 바뀐다(누르는 동안 조준, 떼면 던지기)
-  const fireIcon = l.throwReady ? throwIcon(l.throwType) : p.riftHeld ? ultIcon('rift') : ICON.bullet;
+  const fireIcon = p.riftHeld ? ultIcon('rift') : ICON.bullet;
   controls.setIcon('fire', fireIcon);
   controls.setIcon('fire2', fireIcon);
-  controls.buttons.fire.classList.toggle('throw-mode', l.throwReady);
-  controls.buttons.fire2.classList.toggle('throw-mode', l.throwReady);
   slotBar.setVisible(p.alive);
-  // 데스매치는 투척물을 못 쓴다(v0.10.2)
-  slotBar.setThrowsShown(mode !== 'tdm');
-  slotBar.update(l);
+  slotBar.update(l, pc.active && carryingBomb(), pc.bombOut);
   controls.buttons.scope.classList.toggle('on', scoped);
-  controls.buttons.knife.classList.toggle('on', l.current === 'melee' && !l.throwReady);
+  controls.buttons.knife.classList.toggle('on', l.current === 'melee');
 
   // 경기: 점수판, 설치·해체 버튼과 진행, 무기 선택 창
   if (m) {
@@ -1958,6 +1928,7 @@ function frame(now: number): void {
     const defusable = canDefuse(m);
     controls.setButtonVisible('bomb', site !== null || defusable);
     controls.setLabel('bomb', defusable ? '해체' : '설치');
+    controls.buttons.bomb.classList.toggle('defuse', defusable);
     const held = controls.isHeld('bomb');
     if (site && held) matchHud.setProgress(`${site.id} 지점에 설치 중`, m.bomb.plantProgress / BOMB_MODE.plantTime);
     else if (defusable && held) matchHud.setProgress('해체 중', m.bomb.defuseProgress / BOMB_MODE.defuseTime);
@@ -1969,12 +1940,11 @@ function frame(now: number): void {
       allowed: true, money: m.wallet.money, timeLeft: m.phaseLeft,
       check: (item) => canBuy(me, item),
       sellable: net ? net.sellable : sellableItems(me),
-      count: (item) => (isThrowable(item) ? l.throwables[item] : null),
     } : null, m.mode === 'bomb' ? m.wallet.money : null);
     const cand = swapCandidate(m, me);
     itemButtons.update(
-      p.alive && m.mode === 'bomb' && !l.throwReady && (l.current === 'primary' || l.current === 'secondary'),
-      p.alive && m.mode === 'bomb' && m.bomb.status === 'carried' && m.bomb.carrier === PLAYER_ID,
+      p.alive && m.mode === 'bomb' && (l.current === 'primary' || l.current === 'secondary'),
+      carryingBomb(),
       cand ? cand.weapon.id : null,
     );
     dropsView.update(m.drops, elapsed);
@@ -2016,9 +1986,9 @@ function frame(now: number): void {
     spotter.reset();
     spotRound = m ? m.round : -1;
   }
-  const enemies = m ? spotter.update(now / 1000, world, st.smokes, [
-    { p, yaw: controls.yaw, fovDeg: 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * view.camera.aspect) * (180 / Math.PI), blind: st.flashLeft > 0.7 },
-    ...m.bots.filter((b) => b.team === 'us').map((b): Watcher => ({ p: b.p, yaw: b.p.yaw, fovDeg: BOT.fovDeg, blind: b.flashLeft > 0 })),
+  const enemies = m ? spotter.update(now / 1000, world, [
+    { p, yaw: controls.yaw, fovDeg: 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * view.camera.aspect) * (180 / Math.PI) },
+    ...m.bots.filter((b) => b.team === 'us').map((b): Watcher => ({ p: b.p, yaw: b.p.yaw, fovDeg: BOT.fovDeg })),
   ], m.bots.filter((b) => b.team === 'them' && !b.p.duel)) : [];
   revealLeft = Math.max(0, revealLeft - elapsed);
   const onMap = revealLeft > 0 ? [...enemies.filter((x) => !revealed.some((r) => r.id === x.id)), ...revealed] : enemies;

@@ -293,7 +293,7 @@ describe('LEE: 앵커', () => {
     expect(st.player.health).toBe(100);
   });
 
-  it('상대는 총과 칼과 수류탄 한 방으로 부술 수 있고, 부서지면 20초 동안 다시 설치하지 못한다', () => {
+  it('상대는 총과 칼 한 방으로 부술 수 있고, 부서지면 20초 동안 다시 설치하지 못한다', () => {
     const broke = (m: ReturnType<typeof facing>, evs: { type: string }[]) => {
       expect(evs.filter((e) => e.type === 'anchorHit')).toEqual([expect.objectContaining({ id: m.owner.id, by: 0, broken: true })]);
       expect(m.owner.p.anchor).toBeNull();
@@ -308,10 +308,6 @@ describe('LEE: 앵커', () => {
     knife.go({ selectSlot: 'melee' });
     broke(knife, knife.go({ fire: true }, 90));
 
-    const nade = facing(3);
-    const [x, y, z] = nade.owner.p.anchor!.pos;
-    nade.st.projectiles.push({ ...launch(99, 'grenade', x + 0.5, y + 0.5, z, 0, 0, 0, 0), vx: 0, vy: 0, vz: 0, fuse: 0.01, owner: 0 });
-    broke(nade, nade.go({}, 2));
   });
 
   it('아군과 주인은 부수지 못하고, 벽 뒤 앵커는 맞지 않는다', () => {
@@ -456,7 +452,6 @@ describe('MR. PIG·DR. WOO: 라운드마다 한 번 쓰는 능력', () => {
       expect([p.molotovHeld, p.skillUsed]).toEqual([false, true]);
       const evs = go({}, 60);
       expect(evs.filter((e) => e.type === 'ignite')).toHaveLength(1);
-      expect(evs.some((e) => e.type === 'bounce')).toBe(false);
       expect(st.fires).toHaveLength(1);
       expect(st.fires[0]!.pos[1]).toBeCloseTo(p.y, 1);
       // 불 한가운데 선 상대: 0.25초마다 5
@@ -677,7 +672,7 @@ describe('MUSEONG: 와이어 트랩 (§P P-11)', () => {
     expect(p.crouched).toBe(true);
     // 묶여 있으면 대쉬를 시작하지도 못한다(쓴 것으로 치지 않는다)
     p.dashReady = true;
-    expect(dashInput(p, createLoadout('viper', 'spark', false), AGENTS.gangdu.dash, { ...emptyInput(), ...emptyCombatInput(), ...NO_ITEM_INPUT, bombHeld: false, skill: true }, true).started).toBe(false);
+    expect(dashInput(p, createLoadout('viper', 'spark'), AGENTS.gangdu.dash, { ...emptyInput(), ...emptyCombatInput(), ...NO_ITEM_INPUT, bombHeld: false, skill: true }, true).started).toBe(false);
     expect(p.dashReady).toBe(true);
     const q = man(0, 10);
     q.concuss = 3;
@@ -687,7 +682,7 @@ describe('MUSEONG: 와이어 트랩 (§P P-11)', () => {
 
   it('뇌진탕이면 연사가 0.2배', () => {
     const shots = (concuss: number): number => {
-      const l = createLoadout('viper', 'spark', false);
+      const l = createLoadout('viper', 'spark');
       const p = man(0, 0);
       p.concuss = concuss;
       let n = 0;
@@ -701,7 +696,7 @@ describe('MUSEONG: 와이어 트랩 (§P P-11)', () => {
 
   it('버튼 두 번으로 치고, 두 개를 다 쓰면 더 못 든다. 킬로 돌아오지 않는다', () => {
     const p = man(1, 0, -Math.PI / 2, 0);
-    const l = createLoadout('viper', 'spark', false);
+    const l = createLoadout('viper', 'spark');
     const press = (skill: boolean, recall = false) => useTrap(hall, hall, p, l, def, { ...emptyInput(), ...emptyCombatInput(), bombHeld: false, yaw: p.yaw, pitch: p.pitch, skill, recall }, DT);
     expect(press(true)).toBeNull();
     expect(p.trapHeld).toBe(true);

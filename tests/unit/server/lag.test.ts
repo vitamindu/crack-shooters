@@ -6,7 +6,7 @@ import { encodeInput, type NetInput, type ServerMsg, type Snapshot } from '../..
 function idle(over: Partial<NetInput> = {}): NetInput {
   return {
     moveX: 0, moveY: 0, yaw: 0, pitch: 0, jump: false, crouch: false, fire: false, reload: false, switchWeapon: false,
-    selectSlot: null, scope: false, throwHeld: false, selectThrow: null, bombHeld: false, pick: null,
+    selectSlot: null, scope: false, bombHeld: false, pick: null,
     buy: null, sell: null, drop: false, dropBomb: false, pickup: false, ...over,
   };
 }

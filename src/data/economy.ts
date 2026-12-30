@@ -1,5 +1,4 @@
 /** 6단계 경제·구매 수치(docs/00-spec.md §E-2). 바꾸면 문서도 같이 고친다. 폭파 모드에만 쓴다. */
-import type { ThrowableId } from './throwables';
 import type { UltWeaponId, WeaponId } from './weapons';
 
 export const ECONOMY = {
@@ -19,7 +18,7 @@ export const ECONOMY = {
 
 export type BuyableWeapon = Exclude<WeaponId, 'knife' | UltWeaponId>;
 export type ArmorId = 'light' | 'heavy';
-export type ShopItem = BuyableWeapon | ArmorId | ThrowableId;
+export type ShopItem = BuyableWeapon | ArmorId;
 
 export const WEAPON_PRICE: Record<BuyableWeapon, number> = {
   spark: 0,
@@ -40,26 +39,18 @@ export const ARMOR: Record<ArmorId, { name: string; price: number; value: number
   heavy: { name: '무거운 조끼', price: 1000, value: 50 },
 };
 
-export const THROW_PRICE: Record<ThrowableId, number> = { grenade: 300, smoke: 200, flash: 200 };
-export const THROW_MAX: Record<ThrowableId, number> = { grenade: 1, smoke: 1, flash: 2 };
-
 /** 상점 순서(네트워크 번호로도 쓴다: 바꾸면 PROTOCOL_VERSION을 올린다) */
 export const SHOP_ITEMS: readonly ShopItem[] = [
   'spark', 'scatter', 'hornet', 'hammer', 'buzz', 'blitz', 'breacher', 'falcon', 'lancer', 'viper', 'longshot',
-  'light', 'heavy', 'grenade', 'smoke', 'flash',
+  'light', 'heavy',
 ];
 
 export function isArmor(item: ShopItem): item is ArmorId {
   return item === 'light' || item === 'heavy';
 }
 
-export function isThrowable(item: ShopItem): item is ThrowableId {
-  return item === 'grenade' || item === 'smoke' || item === 'flash';
-}
-
 export function priceOf(item: ShopItem): number {
   if (isArmor(item)) return ARMOR[item].price;
-  if (isThrowable(item)) return THROW_PRICE[item];
   return WEAPON_PRICE[item];
 }
 

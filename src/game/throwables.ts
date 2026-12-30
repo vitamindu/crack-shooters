@@ -1,5 +1,5 @@
-/** 투척물: 날아가기·튕기기·터지기(수류탄 피해, 연막, 섬광) */
-import { FLASH, GRENADE, MOLOTOV, SMOKE, THROW, type ProjectileId } from '../data/throwables';
+/** 날아가는 것(화염병·포탄)과 폭발 피해 */
+import { MOLOTOV, THROW, type ProjectileId } from '../data/throwables';
 import type { Aabb } from './map';
 import { dirFromAngles, firstBlock } from './ray';
 
@@ -17,19 +17,8 @@ export interface Projectile {
   owner: number;
 }
 
-export interface Smoke {
-  id: number;
-  x: number;
-  y: number;
-  z: number;
-  radius: number;
-  left: number;
-}
-
 export function fuseOf(kind: ProjectileId): number {
-  if (kind === 'molotov') return MOLOTOV.fuse;
-  if (kind === 'rocket') return Infinity;
-  return kind === 'grenade' ? GRENADE.fuse : kind === 'smoke' ? SMOKE.fuse : FLASH.fuse;
+  return kind === 'molotov' ? MOLOTOV.fuse : Infinity;
 }
 
 /** 던지기: 눈 위치와 시점에서 출발 */
@@ -55,7 +44,7 @@ function overlaps(boxes: readonly Aabb[], x: number, y: number, z: number, r: nu
   return false;
 }
 
-/** 한 틱 이동. 세게 튕기면 true(소리용) */
+/** 한 틱 이동. 세게 부딪히면 true */
 export function moveProjectile(boxes: readonly Aabb[], p: Projectile, dt: number): boolean {
   const r = THROW.radius;
   let bounced = false;
@@ -115,27 +104,14 @@ export function explosionDamage(
   return Math.round(maxDamage * (1 - dist / radius));
 }
 
-export function grenadeDamage(boxes: readonly Aabb[], gx: number, gy: number, gz: number, tx: number, ty: number, tz: number): number {
-  return explosionDamage(boxes, gx, gy, gz, tx, ty, tz, GRENADE.maxDamage, GRENADE.radius);
-}
-
-/** 섬광에 눈이 먼 시간(초). 시야 방향(단위 벡터)과 섬광의 각도·거리·가림을 본다 */
-export function flashDuration(
-  boxes: readonly Aabb[], fx: number, fy: number, fz: number,
-  ex: number, ey: number, ez: number, viewX: number, viewY: number, viewZ: number,
-): number {
-  const dx = fx - ex;
-  const dy = fy - ey;
-  const dz = fz - ez;
-  const dist = Math.hypot(dx, dy, dz);
-  if (dist >= FLASH.range) return 0;
-  if (dist > 1e-6 && firstBlock(boxes, ex, ey, ez, dx / dist, dy / dist, dz / dist, dist, false) < dist - 0.05) return 0;
-  const cos = dist > 1e-6 ? (dx * viewX + dy * viewY + dz * viewZ) / dist : 1;
-  const angle = cos >= 0.5 ? FLASH.front : cos >= 0 ? FLASH.side : FLASH.back;
-  const near = 1 - (dist / FLASH.range) * 0.5;
-  return FLASH.maxDuration * angle * near;
-}
-
-export function createSmoke(id: number, x: number, y: number, z: number): Smoke {
-  return { id, x, y, z, radius: SMOKE.radius, left: SMOKE.duration };
+/** 던진 화염병을 한 틱 움직인다. 세게 닿거나 시간이 다 되면 깨진다(물감포 포탄은 ults.ts가 움직인다) */
+export function stepThrown(boxes: readonly Aabb[], projectiles: Projectile[], dt: number, shatter: (pr: Projectile) => void): void {
+  for (const pr of [...projectiles]) {
+    if (pr.kind === 'rocket') continue;
+    if (moveProjectile(boxes, pr, dt)) pr.fuse = 0;
+    pr.fuse -= dt;
+    if (pr.fuse > 0) continue;
+    projectiles.splice(projectiles.indexOf(pr), 1);
+    shatter(pr);
+  }
 }

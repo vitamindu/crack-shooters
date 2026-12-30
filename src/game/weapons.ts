@@ -2,7 +2,6 @@
 import { AGENTS } from '../data/agents';
 import { ULT } from '../data/ults';
 import { GAIT_SPREAD, MOVE_SPEED, MOVE_SPREAD, SPREAD_SPEED, SHOOTING, WEAPONS, recoilOffset, type SpreadGait, type WeaponDef, type UltWeaponId, type WeaponId, type WeaponSlot } from '../data/weapons';
-import { THROW, THROWABLE_COUNT, type ThrowableId } from '../data/throwables';
 import type { PlayerState } from './player';
 
 const DEG = Math.PI / 180;
@@ -38,14 +37,6 @@ export interface Loadout {
   current: WeaponSlot;
   equipLeft: number;
   scopeLevel: number;
-  throwables: Record<ThrowableId, number>;
-  throwType: ThrowableId;
-  throwCooldown: number;
-  throwArmed: boolean;
-  /** 투척물을 손에 든 상태: 발사 버튼이 누르는 동안 조준, 떼면 던지기가 된다 */
-  throwReady: boolean;
-  /** 연습 모드: 투척물이 줄지 않는다 */
-  infiniteThrowables: boolean;
 }
 
 export interface CombatInput {
@@ -55,13 +46,10 @@ export interface CombatInput {
   /** 아래 칸에서 무기를 바로 고른다 */
   selectSlot: WeaponSlot | null;
   scope: boolean;
-  throwHeld: boolean;
-  /** 아래 칸에서 투척물을 손에 든다(같은 것을 다시 고르면 내려놓는다) */
-  selectThrow: ThrowableId | null;
 }
 
 export function emptyCombatInput(): CombatInput {
-  return { fire: false, reload: false, switchWeapon: false, selectSlot: null, scope: false, throwHeld: false, selectThrow: null };
+  return { fire: false, reload: false, switchWeapon: false, selectSlot: null, scope: false };
 }
 
 export function createWeapon(id: WeaponId): WeaponState {
@@ -72,7 +60,7 @@ export function createWeapon(id: WeaponId): WeaponState {
   };
 }
 
-export function createLoadout(primary: WeaponId | null, secondary: WeaponId, infiniteThrowables: boolean): Loadout {
+export function createLoadout(primary: WeaponId | null, secondary: WeaponId): Loadout {
   return {
     primary: primary ? createWeapon(primary) : null,
     secondary: createWeapon(secondary),
@@ -82,12 +70,6 @@ export function createLoadout(primary: WeaponId | null, secondary: WeaponId, inf
     current: primary ? 'primary' : 'secondary',
     equipLeft: 0,
     scopeLevel: 0,
-    throwables: { ...THROWABLE_COUNT },
-    throwType: 'grenade',
-    throwCooldown: 0,
-    throwArmed: false,
-    throwReady: false,
-    infiniteThrowables,
   };
 }
 
@@ -122,8 +104,6 @@ export function slotWeapon(l: Loadout, slot: WeaponSlot): WeaponState | null {
 
 /** 궁극기 무기를 꺼낸다. time초 뒤 사라진다(-1이면 제한 없음) */
 export function giveUlt(l: Loadout, id: UltWeaponId, time = -1): void {
-  l.throwReady = false;
-  l.throwArmed = false;
   l.ultLeft = time;
   giveWeapon(l, id);
 }
@@ -152,8 +132,6 @@ export function putWeapon(l: Loadout, w: WeaponState): WeaponState | null {
   else l.secondary = w;
   w.reloading = false;
   w.reloadLeft = 0;
-  l.throwReady = false;
-  l.throwArmed = false;
   equip(l, slot);
   return old;
 }
@@ -232,9 +210,7 @@ export type WeaponAction =
   | { type: 'reloadEnd'; weapon: WeaponId }
   | { type: 'shellIn'; weapon: WeaponId }
   | { type: 'switch'; weapon: WeaponId }
-  | { type: 'scope'; level: number }
-  | { type: 'throwRelease'; kind: ThrowableId }
-  | { type: 'throwSelect'; kind: ThrowableId | null };
+  | { type: 'scope'; level: number };
 
 function startReload(l: Loadout, w: WeaponState, def: WeaponDef, out: WeaponAction[]): void {
   if (w.reloading || w.mag >= def.magSize || w.reserve <= 0 || def.cls === 'knife') return;
@@ -251,7 +227,6 @@ function startReload(l: Loadout, w: WeaponState, def: WeaponDef, out: WeaponActi
 export function stepWeapons(l: Loadout, p: PlayerState, input: CombatInput, dt: number): WeaponAction[] {
   const out: WeaponAction[] = [];
   l.equipLeft = Math.max(0, l.equipLeft - dt);
-  l.throwCooldown = Math.max(0, l.throwCooldown - dt);
 
   if (l.ult) {
     if (l.ultLeft >= 0) l.ultLeft = Math.max(0, l.ultLeft - dt);
@@ -266,33 +241,11 @@ export function stepWeapons(l: Loadout, p: PlayerState, input: CombatInput, dt: 
   if (input.switchWeapon || input.selectSlot) {
     const s = input.selectSlot ?? nextSlot(l);
     const has = slotWeapon(l, s) !== null;
-    if (has && l.throwReady) {
-      l.throwReady = false;
-      l.throwArmed = false;
-      if (s === l.current) out.push({ type: 'throwSelect', kind: null });
-    }
     if (has && s !== l.current) {
       equip(l, s);
       out.push({ type: 'switch', weapon: currentWeapon(l).id });
     }
   }
-  if (input.selectThrow) {
-    const t = input.selectThrow;
-    if (l.throwReady && l.throwType === t) {
-      l.throwReady = false;
-      l.throwArmed = false;
-      out.push({ type: 'throwSelect', kind: null });
-    } else if (l.infiniteThrowables || l.throwables[t] > 0) {
-      l.throwType = t;
-      l.throwReady = true;
-      l.scopeLevel = 0;
-      out.push({ type: 'throwSelect', kind: t });
-    }
-  }
-  // 투척물을 들고 있으면 발사 버튼이 던지기가 된다
-  const throwHeld = input.throwHeld || (l.throwReady && input.fire);
-  const fireInput = input.fire && !l.throwReady;
-
   const w = currentWeapon(l);
   const def = WEAPONS[w.id];
   // 쿨다운은 음수로 남겨 다음 발로 넘긴다(60Hz에서도 분당 발수가 정확하도록)
@@ -334,13 +287,13 @@ export function stepWeapons(l: Loadout, p: PlayerState, input: CombatInput, dt: 
 
   if (input.reload) startReload(l, w, def, out);
 
-  if (input.scope && def.scopeZoom.length > 0 && !w.reloading && !l.throwReady) {
+  if (input.scope && def.scopeZoom.length > 0 && !w.reloading) {
     l.scopeLevel = (l.scopeLevel + 1) % (def.scopeZoom.length + 1);
     out.push({ type: 'scope', level: l.scopeLevel });
   }
 
   // 발사
-  const wants = def.mode === 'auto' || def.mode === 'melee' ? fireInput : fireInput && w.triggerReleased;
+  const wants = def.mode === 'auto' || def.mode === 'melee' ? input.fire : input.fire && w.triggerReleased;
   if (!input.fire) w.triggerReleased = true;
   if (!wants && w.cooldown < 0) w.cooldown = 0;
   if (def.mode === 'blades') {
@@ -350,7 +303,7 @@ export function stepWeapons(l: Loadout, p: PlayerState, input: CombatInput, dt: 
     if (wants && ready) {
       w.held += dt;
       if (w.held >= ULT.blades.hold) n = w.mag;
-    } else if (!fireInput) {
+    } else if (!input.fire) {
       if (w.held > 0 && ready) n = 1;
       w.held = 0;
     }
@@ -402,29 +355,6 @@ export function stepWeapons(l: Loadout, p: PlayerState, input: CombatInput, dt: 
         }
       }
     }
-  }
-
-  // 투척물: 누르는 동안 조준, 떼면 던진다
-  if (throwHeld) {
-    l.throwArmed = true;
-  } else if (l.throwArmed) {
-    l.throwArmed = false;
-    const t = l.throwType;
-    if (l.throwCooldown === 0 && (l.infiniteThrowables || l.throwables[t] > 0)) {
-      if (!l.infiniteThrowables) l.throwables[t] -= 1;
-      l.throwCooldown = l.infiniteThrowables ? THROW.practiceCooldown : THROW.cooldown;
-      out.push({ type: 'throwRelease', kind: t });
-      if (l.throwReady) {
-        // 던지면 총으로 돌아간다(누르고 있던 발사가 바로 총을 쏘지 않게)
-        l.throwReady = false;
-        w.triggerReleased = false;
-        out.push({ type: 'throwSelect', kind: null });
-      }
-    }
-  }
-  if (l.throwReady && !l.infiniteThrowables && l.throwables[l.throwType] <= 0) {
-    l.throwReady = false;
-    out.push({ type: 'throwSelect', kind: null });
   }
 
   return out;

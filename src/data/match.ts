@@ -33,7 +33,7 @@ export const TDM = {
   killTarget: 50,
   timeLimit: 480,
   respawnDelay: 3,
-  /** 태어난 뒤 무적(초). 내가 먼저 쏘거나 칼질·투척을 하면 바로 풀린다(스폰킬 방지) */
+  /** 태어난 뒤 무적(초). 내가 먼저 쏘거나 칼질을 하면 바로 풀린다(스폰킬 방지) */
   invulnerable: 3,
   /** 태어날 때 자동으로 입는 방어구 */
   armor: 50,

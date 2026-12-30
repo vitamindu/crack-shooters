@@ -143,7 +143,7 @@ describe('서버 통합(WebSocket)', () => {
     const wires = [];
     for (let s = 1; s <= 10; s++) wires.push(encodeInput(s, {
       moveX: 0, moveY: 1, yaw: 0, pitch: 0, jump: false, crouch: false, fire: false, reload: false, switchWeapon: false,
-      selectSlot: null, scope: false, throwHeld: false, selectThrow: null, bombHeld: false, pick: null,
+      selectSlot: null, scope: false, bombHeld: false, pick: null,
       buy: null, sell: null, drop: false, dropBomb: false, pickup: false,
     }));
     a.send({ t: 'in', i: wires });

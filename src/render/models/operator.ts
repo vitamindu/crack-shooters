@@ -645,7 +645,7 @@ export function setOutline(rig: OperatorRig, color: OutlineColor | null): void {
   if (color) ((hull.material as THREE.ShaderMaterial).uniforms.uColor!.value as THREE.Color).setHex(OUTLINE_HEX[color]);
 }
 
-// ── 아군 실루엣(1.0.0): 벽·연막에 가려진 부분만 파랗게 ──────────
+// ── 아군 실루엣(1.0.0): 벽에 가려진 부분만 파랗게 ──────────
 
 const ALLY_BLUE = 0x3f9bff;
 
@@ -685,29 +685,22 @@ export function setThermal(rig: OperatorRig, on: boolean): void {
   h.visible = on;
 }
 
-type SilhouetteMode = 'off' | 'wall' | 'smoke';
+type SilhouetteMode = 'off' | 'wall';
 
-/** 가려진 방식에 맞춘다(깊이·스텐실 상태만 바뀌어 셰이더를 다시 만들지 않는다) */
-function silhouetteState(m: THREE.Material, smoke: boolean): void {
-  // 벽: 앞에 무언가 있는 픽셀만. 연막: 몸 전체를 그린다
-  m.depthFunc = smoke ? THREE.AlwaysDepth : THREE.GreaterDepth;
-  // 한 픽셀에 한 번만 칠한다(팔다리가 겹친 곳이 진해지지 않게)
-  m.stencilRef = smoke ? 2 : 0;
-  m.stencilFunc = smoke ? THREE.NotEqualStencilFunc : THREE.EqualStencilFunc;
-  m.stencilZPass = smoke ? THREE.ReplaceStencilOp : THREE.IncrementStencilOp;
-}
-
-/** 아군 실루엣: off = 숨김, wall = 벽 뒤 부분만, smoke = 연막에 가려져 몸 전체. 처음 부를 때 만들어 둔다(교전 중에 셰이더를 만들지 않게) */
+/** 아군 실루엣: off = 숨김, wall = 벽 뒤 부분만. 처음 부를 때 만들어 둔다(교전 중에 셰이더를 만들지 않게) */
 export function setSilhouette(rig: OperatorRig, mode: SilhouetteMode): void {
   let h = rig.root.userData.silhouette as THREE.Mesh | undefined;
   if (!h) {
     const mat = new THREE.MeshBasicMaterial({
-      color: ALLY_BLUE, transparent: true, opacity: 0.5, depthWrite: false, fog: false, toneMapped: false, stencilWrite: true,
+      color: ALLY_BLUE, transparent: true, opacity: 0.5, depthWrite: false, fog: false, toneMapped: false,
+      // 앞에 무언가 있는 픽셀만
+      depthFunc: THREE.GreaterDepth,
+      // 한 픽셀에 한 번만 칠한다(팔다리가 겹친 곳이 진해지지 않게)
+      stencilWrite: true, stencilRef: 0, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.IncrementStencilOp,
     });
     poseByJoint(mat, rig.pose);
     h = posedMesh(rig, bodyGeometry(rig.agent), mat, rig.pose);
     h.userData.outline = 'silhouette';
-    // 연막(5)보다 나중에
     h.renderOrder = 6;
     rig.root.add(h);
     rig.root.userData.silhouette = h;
@@ -715,5 +708,4 @@ export function setSilhouette(rig: OperatorRig, mode: SilhouetteMode): void {
   if (rig.root.userData.silhouetteMode === mode) return;
   rig.root.userData.silhouetteMode = mode;
   h.visible = mode !== 'off';
-  if (mode !== 'off') silhouetteState(h.material as THREE.Material, mode === 'smoke');
 }

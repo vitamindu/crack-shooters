@@ -196,7 +196,6 @@ export interface ViewModelPose {
   scoped: boolean;
   /** 소총 ADS: 총기를 중앙으로 끌어올려 조준 */
   ads?: boolean;
-  throwArmed: boolean;
   visible: boolean;
   /** LEE(§P P-8): 앵커를 든 중 / 튕겨 이동하기까지 남은 시간(초) */
   anchorHeld?: boolean;
@@ -213,6 +212,8 @@ export interface ViewModelPose {
   rounds?: number;
   /** 폭탄 설치 진행률(0..1). 설치 중이 아니면 null */
   plantingProgress?: number | null;
+  /** 폭탄을 손에 들고 있다(컴퓨터 조작의 4, §F-3). 설치도 든 자세에서 이어진다 */
+  bombOut?: boolean;
   /** 재장전 진행(0..1, 한 발씩 넣는 총은 한 발마다 0→1) */
   reloadProgress?: number;
   /** 탄창이 빈 채로 재장전(끝에 노리쇠를 당긴다) */
@@ -227,6 +228,8 @@ export class ViewModel {
   private holder = new THREE.Group();
   private bombHolder = new THREE.Group();
   private bombModel: THREE.Group | null = null;
+  /** 폭탄을 들어 올린 정도(0 아래, 1 다 듦. 설치 전에는 앞이 보이게 조금 낮게) */
+  private bombLift = 0;
   private models = new Map<string, THREE.Group>();
   private currentKey: string | null = null;
   /** 지금 손에 보이는 무기(교체 중 내리는 동안은 이전 무기) */
@@ -472,9 +475,10 @@ export class ViewModel {
       if (this.swing >= 1) this.swing = 0;
     }
     const sw = swingPose(this.swing, this.swingSide);
-    const planting = pose.plantingProgress !== undefined && pose.plantingProgress !== null && pose.visible;
+    const bombOut = pose.visible && (pose.bombOut ?? false);
+    const planting = bombOut || (pose.plantingProgress !== undefined && pose.plantingProgress !== null && pose.visible);
     this.reloadBlend += ((pose.reloading ? 1 : 0) - this.reloadBlend) * k(0.08);
-    this.lowerBlend += ((pose.throwArmed || planting || handsOff ? 1 : 0) - this.lowerBlend) * k(0.06);
+    this.lowerBlend += ((planting || handsOff ? 1 : 0) - this.lowerBlend) * k(0.06);
     this.adsBlend += ((pose.ads && !pose.reloading && !planting ? 1 : 0) - this.adsBlend) * k(0.055);
     if (pose.grounded) this.bobPhase += dt * pose.speed * 2.2;
     const bob = (pose.grounded ? Math.min(1, pose.speed / 5.5) : 0) * (1 - this.adsBlend * 0.65);
@@ -506,9 +510,11 @@ export class ViewModel {
 
     if (planting) {
       const bm = this.ensureBomb();
-      const pp = plantPose(pose.plantingProgress!);
+      // 이미 들고 있으면 들어 올리는 앞부분(0.14)은 건너뛴다
+      const pp = plantPose(bombOut ? Math.max(0.14, pose.plantingProgress ?? 0) : pose.plantingProgress!);
+      this.bombLift = bombOut ? this.bombLift + ((pose.plantingProgress == null ? 0.72 : 1) - this.bombLift) * k(0.07) : 1;
       this.bombHolder.visible = true;
-      this.bombHolder.position.set(BOMB_BASE.x + pp.x, BOMB_BASE.y + pp.y, BOMB_BASE.z + pp.z);
+      this.bombHolder.position.set(BOMB_BASE.x + pp.x, BOMB_BASE.y + pp.y - 0.28 * (1 - this.bombLift) - Math.abs(Math.cos(this.bobPhase)) * 0.008 * bob, BOMB_BASE.z + pp.z);
       this.bombHolder.rotation.set(pp.rx, 0, pp.rz);
       const rh = bm.getObjectByName('bombRightHand');
       if (rh) {
@@ -522,6 +528,7 @@ export class ViewModel {
       }
     } else {
       this.bombHolder.visible = false;
+      this.bombLift = 0;
     }
 
     this.anchorHands.update(!pose.visible ? null : pose.anchorHeld ? 'anchor' : pose.trapHeld ? 'trap' : pose.riftHeld ? 'rift' : null, pose.visible ? (pose.anchorSnap ?? 0) : 0, Math.sin(this.bobPhase) * 0.01 * bob, dt);
@@ -856,7 +863,6 @@ export function resolveViewModelPose(
     grounded: target.p.grounded,
     scoped: scoped && !ads,
     ads,
-    throwArmed: target.loadout.throwArmed,
     visible: src !== null,
     anchorHeld: isSelf && (self.p.anchorHeld ?? false),
     anchorSnap: isSelf ? (self.p.anchorSnap ?? 0) : 0,

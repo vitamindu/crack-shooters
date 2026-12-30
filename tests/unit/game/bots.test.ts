@@ -6,7 +6,6 @@ import { canSee } from '../../../src/game/bots';
 import { worldFromMap } from '../../../src/game/map';
 import { createPlayer, emptyInput } from '../../../src/game/player';
 import { NO_ITEM_INPUT, createMatch, matchWorlds, stepMatch, type MatchEvent, type MatchOptions, type MatchState } from '../../../src/game/match';
-import { createSmoke } from '../../../src/game/throwables';
 import { emptyCombatInput } from '../../../src/game/weapons';
 import { DT } from './helpers';
 
@@ -40,18 +39,12 @@ describe('봇 시야 (K-1)', () => {
   const eye = [0, 1.62, 15] as const;
   it('앞에 열린 곳의 적은 보이고, 등 뒤나 벽 뒤는 안 보인다', () => {
     const t = createPlayer({ pos: [0, 0, 5], yaw: 0 });
-    expect(canSee(WORLD, [], eye, 0, t, true)).toBe(true);
-    expect(canSee(WORLD, [], eye, Math.PI, t, true)).toBe(false);
-    expect(canSee(WORLD, [], eye, Math.PI, t, false)).toBe(true);
+    expect(canSee(WORLD, eye, 0, t, true)).toBe(true);
+    expect(canSee(WORLD, eye, Math.PI, t, true)).toBe(false);
+    expect(canSee(WORLD, eye, Math.PI, t, false)).toBe(true);
     // 서쪽 건물(x -16~-8) 너머
     const behind = createPlayer({ pos: [-20, 0, 6], yaw: 0 });
-    expect(canSee(WORLD, [], [0, 1.62, 6], Math.PI / 2, behind, true)).toBe(false);
-  });
-
-  it('연막 너머는 안 보인다', () => {
-    const t = createPlayer({ pos: [0, 0, 5], yaw: 0 });
-    const smoke = createSmoke(1, 0, 1, 10);
-    expect(canSee(WORLD, [smoke], eye, 0, t, true)).toBe(false);
+    expect(canSee(WORLD, [0, 1.62, 6], Math.PI / 2, behind, true)).toBe(false);
   });
 });
 
