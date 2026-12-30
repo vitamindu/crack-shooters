@@ -11,6 +11,8 @@ import { ICON } from './icons';
 import type { DesignFit } from './layout';
 
 const DEG = Math.PI / 180;
+/** 컴퓨터 화면에서만 보이는 키 이름(body.pc) */
+const KEY_CAP: Partial<Record<ButtonId, string>> = { skill: '<i class="keycap">E</i>', ult: '<i class="keycap">X</i>' };
 const BUTTON_IDS = Object.keys(BUTTONS) as ButtonId[];
 
 export class TouchControls {
@@ -27,8 +29,13 @@ export class TouchControls {
   /** 에임 어시스트 감속(F2-6): 적 위면 1보다 작다 */
   assist = 1;
 
+  /** 터치 입력을 받는가(컴퓨터 조작이면 끈다, §F-3) */
+  touch = true;
+
   private pressedSinceTick = new Set<ButtonId>();
   private held = new Map<number, ButtonId>();
+  /** 키보드·마우스로 누르고 있는 버튼 */
+  private keys = new Set<ButtonId>();
   private hidden = new Set<ButtonId>();
 
   private joyId: number | null = null;
@@ -61,7 +68,37 @@ export class TouchControls {
   /** 버튼이 지금 눌려 있는가 */
   isHeld(id: ButtonId): boolean {
     for (const b of this.held.values()) if (b === id) return true;
-    return false;
+    return this.keys.has(id);
+  }
+
+  /** 키보드·마우스로 버튼을 누르고 뗀다. 화면에 없는(지금 못 쓰는) 버튼이면 false */
+  key(id: ButtonId, down: boolean): boolean {
+    if (!down) {
+      if (this.keys.delete(id)) this.refreshButtons();
+      return true;
+    }
+    if (this.hidden.has(id)) return false;
+    this.keys.add(id);
+    this.pressedSinceTick.add(id);
+    this.refreshButtons();
+    return true;
+  }
+
+  releaseKeys(): void {
+    if (this.keys.size > 0) {
+      this.keys.clear();
+      this.refreshButtons();
+    }
+    this.moveX = 0;
+    this.moveY = 0;
+    this.crouch = false;
+  }
+
+  /** 시점을 오른쪽·아래로 이만큼(도) 돌린다. 줌 감도가 붙는다 */
+  turn(right: number, down: number): void {
+    const k = DEG * this.lookScale;
+    this.yaw -= right * k;
+    this.pitch = clampPitch(this.pitch - down * k);
   }
 
   /** 지난 틱 이후 눌린 적이 있는가(한 번 읽으면 지워진다) */
@@ -98,7 +135,7 @@ export class TouchControls {
     const el = this.buttons[id];
     if (el.dataset.icon !== html) {
       el.dataset.icon = html;
-      el.innerHTML = html;
+      el.innerHTML = html + (KEY_CAP[id] ?? '');
     }
   }
 
@@ -108,6 +145,7 @@ export class TouchControls {
     this.lookId = null;
     this.crouch = false;
     this.held.clear();
+    this.keys.clear();
     this.pressedSinceTick.clear();
     this.refreshButtons();
   }
@@ -119,7 +157,7 @@ export class TouchControls {
     if ('icon' in b) {
       el.classList.add('icon');
       el.dataset.icon = ICON[b.icon];
-      el.innerHTML = ICON[b.icon];
+      el.innerHTML = ICON[b.icon] + (KEY_CAP[id] ?? '');
     } else el.textContent = b.label;
     el.style.width = el.style.height = `${b.r * 2}px`;
     return el;
@@ -161,6 +199,7 @@ export class TouchControls {
   }
 
   private onDown = (e: PointerEvent): void => {
+    if (!this.touch) return;
     e.preventDefault();
     const p = this.toDesign(e);
     const btn = this.hitButton(p);

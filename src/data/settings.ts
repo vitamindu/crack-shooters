@@ -3,6 +3,9 @@ import { LOOK, type ButtonId } from './controls';
 
 export type GraphicsQuality = 'auto' | 'high' | 'low';
 
+/** 조작 방식(§F-3): 자동이면 기기를 보고 정한다 */
+export type InputMode = 'auto' | 'touch' | 'pc';
+
 /** 조준선 색(F2-7) */
 export const CROSSHAIR_COLORS = [
   { id: 'white', name: '흰색', hex: '#ffffff' },
@@ -44,6 +47,9 @@ export interface ButtonPlace {
 }
 
 export interface Settings {
+  input: InputMode;
+  /** 마우스 1칸당 회전(도) */
+  mouseSens: number;
   sensX: number;
   sensY: number;
   /** 줌 중 감도 배율(줌 배율로 낮춘 값에 곱한다) */
@@ -63,6 +69,7 @@ export interface Settings {
 /** 슬라이더 범위·한 칸 */
 export const RANGE = {
   sens: { min: 0.05, max: 0.6, step: 0.01 },
+  mouseSens: { min: 0.01, max: 0.3, step: 0.005 },
   scopeSens: { min: 0.3, max: 1.5, step: 0.05 },
   gyroSens: { min: 0.2, max: 3, step: 0.1 },
   /** 0이면 선을 안 그린다(가운데 점만, v0.10.5 사용자 요청) */
@@ -79,6 +86,8 @@ export const DEFAULT_CROSSHAIR: CrosshairSettings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
+  input: 'auto',
+  mouseSens: 0.07,
   sensX: LOOK.sensitivityX,
   sensY: LOOK.sensitivityY,
   scopeSens: 1,

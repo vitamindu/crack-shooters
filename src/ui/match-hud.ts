@@ -1,4 +1,5 @@
 /** 경기 HUD(3·4단계): 점수판, 발로란트 스타일 킬로그(무기 이미지·헤드샷 스코프·팀별 색 반전), 에이스 배너, 라운드 배너, 설치·해체 진행, 경기 결과 화면. */
+import { isPc } from './pc-controls';
 import { TDM } from '../data/match';
 import { WEAPONS, type WeaponId } from '../data/weapons';
 import { aliveCount, teamCount, type KillEntry, type MatchState } from '../game/match';
@@ -261,7 +262,7 @@ export class MatchHud {
     });
 
     this.tablePanel = div(hud, 'score-panel hidden');
-    div(this.tablePanel, 'sp-title', '점수판 · 눌러서 닫기');
+    this.tableTitle = div(this.tablePanel, 'sp-title');
     this.tableBody = div(this.tablePanel, 'score-table');
     this.tablePanel.addEventListener('pointerup', (e) => {
       e.stopPropagation();
@@ -269,7 +270,13 @@ export class MatchHud {
     });
   }
 
+  private readonly tableTitle: HTMLDivElement;
   private avatarFor: AvatarFor | null = null;
+
+  /** 결과 창이 떠 있는가 */
+  get resultOpen(): boolean {
+    return !this.result.classList.contains('hidden');
+  }
 
   /** 점수판(경기 중·결과) 이름 앞의 요원 초상화 */
   setFaces(fn: AvatarFor | null): void {
@@ -287,6 +294,7 @@ export class MatchHud {
 
   toggleTable(open = !this.tableOpen): void {
     this.tablePanel.classList.toggle('hidden', !open);
+    this.tableTitle.textContent = isPc() ? '점수판' : '점수판 · 눌러서 닫기';
     if (open) this.refreshTable();
   }
 

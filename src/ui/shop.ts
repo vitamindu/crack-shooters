@@ -123,6 +123,11 @@ export class Shop {
     return !this.panel.classList.contains('hidden');
   }
 
+  /** 키보드로 여닫기(구매할 수 있을 때만) */
+  toggle(open = !this.open): void {
+    this.panel.classList.toggle('hidden', !open || this.btn.classList.contains('hidden'));
+  }
+
   take(): { buy: ShopItem | null; sell: ShopItem | null } {
     const t = this.pending;
     this.pending = { buy: null, sell: null };

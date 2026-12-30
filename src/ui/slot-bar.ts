@@ -40,6 +40,8 @@ export class SlotBar {
   /** 칼을 꺼내기 전에 들던 총 */
   private lastGun: GunSlot = 'primary';
   private pendingThrow: ThrowableId | null = null;
+  /** 숫자 키로 고른 칸(누를 때마다 바뀌지 않고 그 무기로만 간다) */
+  private pendingDirect: WeaponSlot | null = null;
   private throwsShown = true;
 
   constructor(hud: HTMLElement) {
@@ -87,8 +89,22 @@ export class SlotBar {
   takeSlot(l: Loadout, knife: boolean): WeaponSlot | null {
     const s = this.pendingSlot;
     this.pendingSlot = null;
+    const direct = this.pendingDirect;
+    this.pendingDirect = null;
+    if (direct) return direct;
     if (knife) return toggleTarget(l, 'melee', this.lastGun);
     return s === 'secondary' ? toggleTarget(l, 'secondary', this.lastGun) : s;
+  }
+
+  /** 숫자 키: 그 무기를 바로 든다 */
+  select(slot: WeaponSlot): void {
+    this.pendingDirect = slot;
+  }
+
+  /** 숫자 키: n번째 투척물(칸이 보이고 남아 있을 때) */
+  selectThrow(n: number): void {
+    const t = THROWABLE_ORDER[n];
+    if (t && this.throwsShown && !this.throws[t].el.classList.contains('empty')) this.pendingThrow = t;
   }
 
   takeThrow(): ThrowableId | null {
@@ -112,6 +128,7 @@ export class SlotBar {
     this.root.classList.toggle('hidden', !visible);
     if (!visible) {
       this.pendingSlot = null;
+      this.pendingDirect = null;
       this.pendingThrow = null;
     }
   }

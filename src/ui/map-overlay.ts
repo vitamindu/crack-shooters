@@ -3,6 +3,7 @@
  * 맵 데이터로 그리고(렌더는 데이터를 읽는다), 내 위치·바라보는 방향, 살아 있는 아군, 폭파 지점, 떨어진·설치된 폭탄을 표시한다.
  * 적은 우리 팀이 보고 있으면 빨간 점, 놓치면 마지막으로 본 자리에 '?'(game/spotting.ts).
  */
+import { isPc } from './pc-controls';
 import type { MapData, Vec3 } from '../game/map';
 import type { Spot } from '../game/spotting';
 
@@ -265,6 +266,7 @@ export class MapOverlay {
   private panel: HTMLDivElement;
   private base: HTMLCanvasElement;
   private marks: HTMLCanvasElement;
+  private readonly hint = document.createElement('div');
   private mapId = '';
   private bigVp: Viewport | null = null;
   private miniVp: Viewport | null = null;
@@ -296,9 +298,8 @@ export class MapOverlay {
       c.height = BIG.h;
       this.panel.appendChild(c);
     }
-    const hint = document.createElement('div');
+    const hint = this.hint;
     hint.className = 'map-hint';
-    hint.textContent = '위가 북쪽 · 눌러서 닫기';
     this.panel.appendChild(hint);
     this.panel.addEventListener('pointerup', (e) => {
       e.stopPropagation();
@@ -312,6 +313,7 @@ export class MapOverlay {
   }
 
   toggle(): void {
+    this.hint.textContent = isPc() ? '위가 북쪽 · M으로 닫기' : '위가 북쪽 · 눌러서 닫기';
     this.panel.classList.toggle('hidden');
   }
 

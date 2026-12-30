@@ -95,6 +95,7 @@ import { SettingsScreen } from './ui/settings-screen';
 import { HealFx, ShieldFx, TrapFx, WarpFx, flashOrigin } from './ui/screen-fx';
 import { ButtonEditor } from './ui/button-editor';
 import { Gyro } from './ui/gyro';
+import { PcControls, isPc, wantsPc } from './ui/pc-controls';
 import { aimOnTarget } from './game/aim-assist';
 import { AIM_ASSIST, GRAPHICS } from './data/settings';
 import { mvpOf, type FighterStats } from './game/stats';
@@ -252,6 +253,28 @@ fullscreenBtn.addEventListener('pointerup', (e) => {
   toggleFullscreen();
 });
 hudRoot.appendChild(fullscreenBtn);
+/** 컴퓨터 조작(§F-3) */
+const pc = new PcControls(input, hudRoot, controls, {
+  slot: (s) => slotBar.select(s),
+  throwable: (n) => slotBar.selectThrow(n),
+  drop: () => itemButtons.press('drop'),
+  dropBomb: () => itemButtons.press('dropBomb'),
+  pickup: () => itemButtons.press('pickup'),
+  shop: () => (mode === 'bomb' ? shop.toggle() : hud.toggleWeaponPanel()),
+  map: () => mapOverlay.toggle(),
+  scores: (open) => {
+    if (!open || match()) matchHud.toggleTable(open);
+  },
+  closePanel: () => {
+    if (settingsOpen) settingsScreen.close();
+    shop.toggle(false);
+    hud.closeWeaponPanel();
+  },
+  click: () => hud.tapSpectate(),
+  settings: () => settingsScreen.open(),
+  fullscreen: () => toggleFullscreen(),
+  exit: (el) => pressExit(el),
+});
 const buttonEditor = new ButtonEditor(settings, controls, () => fit, () => sound.click());
 /** 자동 그래픽(F2-8): 끊겨서 해상도를 몇 단계 낮췄는가(0 그대로, 1 중간, 2 낮음) */
 const autoQuality = new AutoQuality();
@@ -417,6 +440,10 @@ exitBtn.textContent = '나가기';
 let exitConfirm = 0;
 exitBtn.addEventListener('pointerup', (e) => {
   e.stopPropagation();
+  pressExit(exitBtn);
+});
+
+function pressExit(exitBtn: HTMLElement): void {
   if (!net) {
     openMenu();
     return;
@@ -430,7 +457,7 @@ exitBtn.addEventListener('pointerup', (e) => {
       exitBtn.textContent = '나가기';
     }, 3000);
   }
-});
+}
 hudRoot.appendChild(exitBtn);
 
 /** 직전 틱의 눈 위치(화면 보간용) */
@@ -556,8 +583,8 @@ function updateUltButton(m: MatchState | null, p: PracticeState['player'], elaps
   ultHud.bar('undying', p.alive && p.undying ? p.undying.left : null, ULT.undying.time);
   ultHud.bar('rocket', w?.id === 'rocket' && w.mag > 0 ? m.loadout.ultLeft : null, ULT.rocket.time);
   ultHud.bar('duel', p.alive && p.duel ? (left ?? 0) : null, ULT.rift.time);
-  const tip = p.riftHeld ? '발사 버튼으로 파동을 날려 · 궁극기 버튼은 취소'
-    : def.id === 'scan' && p.alive && ultReady(m.wallet) && m.phase !== 'buy' && corpseAimed() !== null ? '궁극기 버튼으로 업로드' : null;
+  const tip = p.riftHeld ? (isPc() ? '왼쪽 클릭으로 파동을 날려 · X는 취소' : '발사 버튼으로 파동을 날려 · 궁극기 버튼은 취소')
+    : def.id === 'scan' && p.alive && ultReady(m.wallet) && m.phase !== 'buy' && corpseAimed() !== null ? (isPc() ? 'X로 업로드' : '궁극기 버튼으로 업로드') : null;
   ultHud.update(tip, elapsed);
 }
 
@@ -1656,7 +1683,10 @@ settings.subscribe((s) => {
   controls.sensX = s.sensX;
   controls.sensY = s.sensY;
   controls.applyLayout(s.buttons);
-  gyro.setEnabled(s.gyro);
+  const usePc = wantsPc(s.input);
+  if (pc.active !== usePc) pc.setActive(usePc);
+  pc.sens = s.mouseSens;
+  gyro.setEnabled(s.gyro && !usePc);
   hud.setCrosshairStyle(s.crosshair);
   botsView.setEnemyOutline(s.enemyOutline);
   sound.setVolume(s.volume / 100);
@@ -1679,6 +1709,7 @@ function frame(now: number): void {
     }
   }
   last = now;
+  pc.update(!paused && !loading, settingsOpen || buttonEditor.isOpen || shop.open || hud.weaponPanelOpen || gameChat.isOpen || ending !== null || matchHud.resultOpen, net !== null);
   if (paused) {
     acc = 0;
     hudRoot.classList.add('hidden');
@@ -1698,7 +1729,7 @@ function frame(now: number): void {
   botsView.group.visible = true;
   // 자이로(F2-5): 쌓인 회전을 시점에 더한다(줌 중에는 줌 감도도)
   const gy = gyro.take();
-  if (settings.value.gyro && !settingsOpen && !buttonEditor.isOpen) {
+  if (settings.value.gyro && !pc.active && !settingsOpen && !buttonEditor.isOpen) {
     const k = settings.value.gyroSens * controls.lookScale;
     controls.yaw += gy.yaw * k;
     controls.pitch = clampPitch(controls.pitch + gy.pitch * k);
@@ -1722,7 +1753,7 @@ function frame(now: number): void {
   const simElapsed = elapsed * slowScale;
 
   // 설정·버튼 편집 중: 연습·봇 경기는 멈춘다(온라인은 계속, 입력만 없음)
-  const frozen = (settingsOpen || buttonEditor.isOpen || loading) && !net;
+  const frozen = (settingsOpen || buttonEditor.isOpen || loading || pc.stopped) && !net;
   acc = frozen ? 0 : acc + simElapsed;
   let steps = 0;
   while (acc >= STEP && steps < 8) {
@@ -1753,7 +1784,7 @@ function frame(now: number): void {
   controls.lookScale = zoom ? settings.value.scopeSens / zoom : 1;
   // 에임 어시스트(F2-6): 조준선이 보이는 상대 몸 위면 드래그 감도를 낮춘다(화면 전용)
   controls.assist = 1;
-  if (settings.value.aimAssist && m && worlds && p.alive) {
+  if (settings.value.aimAssist && !pc.active && m && worlds && p.alive) {
     // 연막 너머 적은 뺀다: 감도가 느려지는 것으로 위치가 드러나지 않게
     const eye: Vec3 = [p.x, p.y + eyeHeight(p), p.z];
     const foes = m.bots.filter((b) => b.team === 'them' && sameRealm(p, b.p) && !throughSmoke(st.smokes, eye, [b.p.x, b.p.y + 1.1, b.p.z])).map((b) => b.p);
@@ -1824,7 +1855,7 @@ function frame(now: number): void {
     cam.roll = (cam.roll ?? 0) + kick.roll;
   }
   headHitAge += simElapsed;
-  hud.setSpectate(ally ? `관전 중: ${ally.name} · 눌러서 다른 아군` : null);
+  hud.setSpectate(ally ? `관전 중: ${ally.name} · ${isPc() ? '클릭하면' : '눌러서'} 다른 아군` : null);
   if (ally) deathLabel.classList.add('hidden');
   // 뇌진탕: 화면이 천천히 기울며 울렁거린다(조준점은 그대로)
   const dizzy = p.alive ? Math.min(1, p.concuss / 0.6) : 0;
@@ -2034,6 +2065,7 @@ function frame(now: number): void {
 }
 requestAnimationFrame(frame);
 
+if (isPc()) boot.querySelector('.boot-hint')!.textContent = '클릭해서 시작';
 void waitForFirstTouch(boot).then((r) => {
   if (r.audio) sound.attach(r.audio);
   openGate();

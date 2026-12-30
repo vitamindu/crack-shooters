@@ -2,9 +2,11 @@
  * 설정 화면(§F-2): 조작 · 조준선 · 그래픽 · 소리 · 버튼 배치 탭. 바꾸면 바로 저장·적용된다.
  * 메뉴와 경기 중(톱니 버튼) 모두에서 연다. 설계 좌표 1280×800 루트 위에 그린다.
  */
-import { CROSSHAIR_COLORS, DEFAULT_CROSSHAIR, ENEMY_OUTLINE_COLORS, DEFAULT_SETTINGS, RANGE, type GraphicsQuality, type Settings } from '../data/settings';
+import { CROSSHAIR_COLORS, DEFAULT_CROSSHAIR, ENEMY_OUTLINE_COLORS, DEFAULT_SETTINGS, RANGE, type GraphicsQuality, type InputMode, type Settings } from '../data/settings';
+import { PC_KEY_HELP } from '../data/controls';
 import { Crosshair } from './crosshair';
 import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } from './fullscreen';
+import { wantsPc } from './pc-controls';
 import type { SettingsStore } from './settings-store';
 
 type Tab = 'control' | 'crosshair' | 'graphics' | 'sound' | 'buttons';
@@ -182,6 +184,15 @@ export class SettingsScreen {
   private buildControl(): void {
     const st = this.store;
     const col = div(this.body, 'set-col');
+    const modes: { id: InputMode; name: string }[] = [{ id: 'auto', name: '자동' }, { id: 'touch', name: '터치' }, { id: 'pc', name: '컴퓨터' }];
+    this.choices(col, 'input', '조작 방식', modes, (s) => s.input, (v) => {
+      st.set({ input: v });
+      this.show('control');
+    });
+    if (wantsPc(st.value.input)) {
+      this.buildPcControl(col);
+      return;
+    }
     this.slider(col, 'sensX', '가로 감도', RANGE.sens, (s) => s.sensX, (v) => st.set({ sensX: v }), (v) => v.toFixed(2));
     this.slider(col, 'sensY', '세로 감도', RANGE.sens, (s) => s.sensY, (v) => st.set({ sensY: v }), (v) => v.toFixed(2));
     this.slider(col, 'scopeSens', '조준(줌) 중 감도', RANGE.scopeSens, (s) => s.scopeSens, (v) => st.set({ scopeSens: v }), (v) => `×${v.toFixed(2)}`);
@@ -190,6 +201,20 @@ export class SettingsScreen {
     this.slider(col, 'gyroSens', '자이로 감도', RANGE.gyroSens, (s) => s.gyroSens, (v) => st.set({ gyroSens: v }), (v) => `×${v.toFixed(1)}`);
     const d = DEFAULT_SETTINGS;
     this.resetButton(col, '이 탭 기본값으로', () => st.set({ sensX: d.sensX, sensY: d.sensY, scopeSens: d.scopeSens, aimAssist: d.aimAssist, gyro: d.gyro, gyroSens: d.gyroSens }));
+  }
+
+  private buildPcControl(col: HTMLElement): void {
+    const st = this.store;
+    const d = DEFAULT_SETTINGS;
+    this.slider(col, 'mouseSens', '마우스 감도', RANGE.mouseSens, (s) => s.mouseSens, (v) => st.set({ mouseSens: v }), (v) => v.toFixed(3));
+    this.slider(col, 'scopeSens', '조준(줌) 중 감도', RANGE.scopeSens, (s) => s.scopeSens, (v) => st.set({ scopeSens: v }), (v) => `×${v.toFixed(2)}`);
+    const keys = div(col, 'pc-keys');
+    for (const [key, what] of PC_KEY_HELP) {
+      const k = div(keys, 'pc-key');
+      div(k, 'pc-cap', key);
+      div(k, 'pc-what', what);
+    }
+    this.resetButton(col, '이 탭 기본값으로', () => st.set({ mouseSens: d.mouseSens, scopeSens: d.scopeSens }));
   }
 
   private buildCrosshair(): void {

@@ -2304,3 +2304,47 @@ html, body {
 .kf-undying { display: inline-flex; width: 26px; height: 26px; color: #fff; }
 .kf-undying svg { width: 100%; height: 100%; }
 .ag-skill-head.ult { color: #c5a3ff; margin-top: 14px; }
+
+/* ---- 컴퓨터 조작(§F-3): 터치 버튼을 숨기고, 정보만 키 이름과 함께 남긴다 ---- */
+.keycap { display: none; }
+body.pc .touch-btn, body.pc .joy-base, body.pc .exit-btn, body.pc .settings-btn, body.pc .fullscreen-btn, body.pc .score-btn,
+body.pc .game-chat-btn, body.pc .item-drop, body.pc .item-dropBomb, body.pc .slot-swap-mark, body.pc .set-tab[data-tab='buttons'] { display: none; }
+body.pc .touch-btn.btn-skill, body.pc .touch-btn.btn-ult { display: flex; top: 716px !important; transform: scale(0.8) !important; }
+body.pc .touch-btn.btn-skill { left: 846px !important; }
+body.pc .touch-btn.btn-ult { left: 930px !important; }
+body.pc .touch-btn.btn-recall { display: flex; left: 862px !important; top: 640px !important; transform: none !important; }
+body.pc .touch-btn.btn-bomb { display: flex; left: 580px !important; top: 560px !important; width: 120px !important; height: 44px !important; border-radius: 8px; gap: 10px; transform: none !important; }
+/* 설치·해체 중에는 진행 막대만 */
+body.pc .touch-btn.btn-bomb.pressed { visibility: hidden; }
+body.pc .keycap,
+body.pc .slot-primary::before, body.pc .slot-secondary::before, body.pc .slot-smoke::before, body.pc .slot-flash::before, body.pc .slot-grenade::before,
+body.pc .btn-recall::before, body.pc .btn-bomb::before, body.pc .item-pickup::before, body.pc .shop-btn::before, body.pc .weapon-menu-btn::before, .pc-cap {
+  display: inline-block; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 4px; background: rgb(240 244 250 / 92%); color: #10151d;
+  font: 900 15px/22px 'Noto Sans KR', sans-serif; text-align: center; box-sizing: border-box; white-space: nowrap;
+}
+body.pc .keycap { position: absolute; top: -20px; left: 50%; transform: translateX(-50%) scale(1.15); }
+body.pc .slot::before { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); }
+body.pc .slot-primary::before { content: '1'; }
+body.pc .slot-secondary::before { content: '2'; }
+body.pc .slot-grenade::before { content: '4'; }
+body.pc .slot-smoke::before { content: '5'; }
+body.pc .slot-flash::before { content: '6'; }
+body.pc .slot-secondary { border-radius: 10px; }
+body.pc .btn-recall::before { content: 'Q'; position: absolute; top: -14px; }
+body.pc .btn-bomb::before { content: 'F'; }
+body.pc .item-pickup::before { content: 'F'; position: absolute; top: -12px; }
+body.pc .shop-btn, body.pc .weapon-menu-btn { left: 24px; }
+body.pc .shop-btn::before, body.pc .weapon-menu-btn::before { content: 'B'; margin-right: 8px; }
+body.pc .minimap { pointer-events: none; }
+
+.pc-pause { position: absolute; inset: 0; z-index: 45; display: flex; align-items: center; justify-content: center; pointer-events: auto; font-family: 'Noto Sans KR', sans-serif; }
+.pc-pause::before { content: ''; position: absolute; inset: -100vh -100vw; background: rgb(6 9 14 / 62%); }
+.pc-box { position: relative; width: 860px; box-sizing: border-box; padding: 26px 32px 28px; border-radius: 12px; background: rgb(14 17 22 / 95%); border: 2px solid rgb(255 255 255 / 22%); }
+.pc-title { font-size: 30px; font-weight: 900; }
+.pc-note { margin: 4px 0 18px; font-size: 16px; opacity: 0.8; }
+.pc-btns { display: flex; gap: 12px; margin-bottom: 22px; }
+.pc-btn { flex: 1; padding: 14px 0; border-radius: 8px; border: 2px solid rgb(255 255 255 / 32%); background: rgb(255 255 255 / 9%); text-align: center; font-size: 19px; cursor: pointer; }
+.pc-btn:hover { background: rgb(255 255 255 / 18%); }
+.pc-btn.pc-resume { background: rgb(59 130 246 / 60%); border-color: #bcd7ff; }
+.pc-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px 14px; font-family: 'Noto Sans KR', sans-serif; }
+.pc-key { display: flex; align-items: center; gap: 8px; font-size: 15px; }

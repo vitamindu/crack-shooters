@@ -2,6 +2,7 @@
  * 경기 전 로딩 화면(F2-13): 뒤에는 게임 캔버스에 그린 맵 항공 사진, 양쪽에 두 팀 선수(요원 초상화·이름·랭크), 가운데 맵 이름, 아래 진행 막대.
  * 무엇을 준비하는지는 모른다. 준비 순서는 main.ts의 prepareMatch가 정한다.
  */
+import { isPc } from './pc-controls';
 import type { AgentId } from '../data/agents';
 import { agentFace } from './agent-face';
 import { setText } from './dom';
@@ -87,6 +88,8 @@ export class LoadingScreen {
     this.fill(this.us, info.teams?.us ?? null, 'us');
     this.fill(this.them, info.teams?.them ?? null, 'them');
     this.tipIndex = (this.tipIndex + 1) % LOADING_TIPS.length;
+    // 터치 버튼 이야기는 컴퓨터에서 건너뛴다
+    if (isPc() && LOADING_TIPS[this.tipIndex]!.includes('버튼')) this.tipIndex = (this.tipIndex + 1) % LOADING_TIPS.length;
     setText(this.tip, LOADING_TIPS[this.tipIndex]!);
     this.progress(0, '맵을 준비하는 중');
     this.root.classList.remove('hidden');

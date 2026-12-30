@@ -168,6 +168,20 @@ export class Hud {
     this.panelTitle.textContent = title;
   }
 
+  get weaponPanelOpen(): boolean {
+    return !this.panel.classList.contains('hidden');
+  }
+
+  /** 키보드로 여닫기(고를 수 있을 때만) */
+  toggleWeaponPanel(): void {
+    this.panel.classList.toggle('hidden', this.weaponPanelOpen || this.menuBtn.classList.contains('hidden'));
+  }
+
+  /** 관전 문구를 누른 것과 같다 */
+  tapSpectate(): void {
+    if (!this.spectateLabel.classList.contains('hidden')) this.spectateTapped = true;
+  }
+
   closeWeaponPanel(): void {
     this.panel.classList.add('hidden');
   }

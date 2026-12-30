@@ -67,3 +67,30 @@ export const ITEM_BUTTONS = {
   dropBomb: { left: 276, top: 742, w: 52, h: 40, label: '폭탄' },
   pickup: { left: 276, top: 668, w: 150, h: 48, label: '줍기' }, // 버리기 버튼 위(총알 수와 안 겹치게)
 } as const;
+
+/** 컴퓨터 조작 키(§F-3). 값은 KeyboardEvent.code라서 한글 입력 상태에서도 된다. 능력·궁극기·무기 숫자는 사용자 지정 */
+export const PC_KEYS = {
+  forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD',
+  jump: 'Space', walk: 'ShiftLeft', crouch: 'KeyC', crouchAlt: 'ControlLeft',
+  reload: 'KeyR', skill: 'KeyE', ult: 'KeyX', recall: 'KeyQ',
+  /** 폭탄 설치·해체(누르고 있기), 할 수 없으면 줍기 */
+  use: 'KeyF',
+  primary: 'Digit1', secondary: 'Digit2', knife: 'Digit3',
+  throw1: 'Digit4', throw2: 'Digit5', throw3: 'Digit6',
+  drop: 'KeyG', dropBomb: 'KeyH', shop: 'KeyB', map: 'KeyM', scores: 'Tab',
+} as const;
+
+export const PC_MOVE = {
+  /** 걷기 키를 누를 때 조이스틱 세기(걷기·달리기 경계 45% 아래) */
+  walk: 0.4,
+} as const;
+
+/** 멈춤 창과 설정의 조작키 안내 */
+export const PC_KEY_HELP: readonly (readonly [string, string])[] = [
+  ['W A S D', '이동'], ['마우스', '시점'], ['왼쪽 클릭', '발사'], ['오른쪽 클릭', '조준'],
+  ['Space', '점프'], ['C', '앉기'], ['Shift', '걷기'], ['R', '장전'],
+  ['E', '능력'], ['Q', '회수·취소'], ['X', '궁극기'], ['1', '주무기'],
+  ['2', '권총'], ['3', '칼'], ['4 5 6', '투척물'], ['F', '설치·해체·줍기'],
+  ['G', '총 버리기'], ['H', '폭탄 버리기'], ['B', '구매·무기 선택'], ['M', '지도'],
+  ['Tab', '점수판'], ['Enter', '채팅'], ['Esc', '멈춤·설정'],
+];

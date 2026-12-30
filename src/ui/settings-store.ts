@@ -58,6 +58,8 @@ export function sanitize(raw: unknown): Settings {
   const d = DEFAULT_SETTINGS;
   const graphics: GraphicsQuality = v.graphics === 'high' || v.graphics === 'low' || v.graphics === 'auto' ? v.graphics : d.graphics;
   return {
+    input: v.input === 'touch' || v.input === 'pc' ? v.input : d.input,
+    mouseSens: num(v.mouseSens, RANGE.mouseSens, d.mouseSens),
     sensX: num(v.sensX, RANGE.sens, d.sensX),
     sensY: num(v.sensY, RANGE.sens, d.sensY),
     scopeSens: num(v.scopeSens, RANGE.scopeSens, d.scopeSens),

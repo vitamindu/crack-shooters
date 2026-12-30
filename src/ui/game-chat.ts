@@ -2,6 +2,7 @@
  * 경기 채팅(§J-6, 온라인 경기만): 왼쪽 위 "채팅" 버튼 → 팀/전체를 골라 입력하는 창.
  * 받은 줄은 버튼 아래에 잠깐 보였다가 흐려진다. PC에서는 Enter로 열고 Esc로 닫는다.
  */
+import { isPc } from './pc-controls';
 import type { ChatChannel, ChatMsg, ErrorCode } from '../net/protocol';
 import { ChatBook, chatPrefix } from '../net/chat-book';
 import { ChatBox, chatLineEl, type ChatLineStyle } from './chat-box';
@@ -68,9 +69,10 @@ export class GameChat {
     div(head, 'gc-hint', '팀: 우리 팀만 · 전체: 양 팀 모두');
     const close = div(head, 'gc-close', '×');
     close.addEventListener('pointerup', () => this.close());
-    this.box = new ChatBox(this.panel, 'gc-box', '팀에게 보낼 말', (text) => this.send(this.channel, text), '아직 채팅이 없습니다.');
+    this.box = new ChatBox(this.panel, 'gc-box', '팀에게 보낼 말', (text) => this.sendLine(text), '아직 채팅이 없습니다.');
     this.box.input.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') this.close();
+      if (e.key === 'Enter' && !e.isComposing && isPc() && !this.box.input.value.trim()) this.close();
       if (e.key === 'Tab') {
         e.preventDefault();
         this.setChannel(this.channel === 'team' ? 'all' : 'team');
@@ -84,6 +86,13 @@ export class GameChat {
       e.preventDefault();
       this.open();
     });
+  }
+
+  /** 컴퓨터에서는 보내고 나면 닫아서 바로 경기로 돌아간다 */
+  private async sendLine(text: string): Promise<ErrorCode | null> {
+    const err = await this.send(this.channel, text);
+    if (!err && isPc()) this.close();
+    return err;
   }
 
   get isOpen(): boolean {
