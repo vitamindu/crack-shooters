@@ -24,5 +24,15 @@ export function applyDesignFit(el: HTMLElement, viewWidth: number, viewHeight: n
   el.style.width = `${DESIGN_WIDTH}px`;
   el.style.height = `${DESIGN_HEIGHT}px`;
   el.style.transform = `translate(${fit.offsetX}px, ${fit.offsetY}px) scale(${fit.scale})`;
+  // 화면 비율이 16:10이 아니면 설계 영역 밖이 남는다. 화면을 덮는 것(사망·결과 화면 등)은 이만큼 바깥으로 넓힌다(§F-3 F3-10)
+  el.style.setProperty('--bleed-x', `${bleed(fit.offsetX, fit.scale)}px`);
+  el.style.setProperty('--bleed-y', `${bleed(fit.offsetY, fit.scale)}px`);
+  // 설계 영역 밖(body)에 붙는 효과의 굵기·크기 단위
+  document.documentElement.style.setProperty('--u', `${fit.scale}px`);
   return fit;
+}
+
+/** 설계 좌표로 바깥에 남은 폭(음수 inset). 소수점 때문에 가장자리에 실금이 보이지 않게 올림한다 */
+export function bleed(offset: number, scale: number): number {
+  return offset <= 0 || scale <= 0 ? 0 : -Math.ceil(offset / scale);
 }

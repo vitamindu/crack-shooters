@@ -209,3 +209,21 @@ test('컴퓨터 조작: 앵커는 E 다음 왼쪽 클릭·회수 F, 폭탄은 4�
   await expect(bomb).toBeHidden();
   expect(await mag()).toBe(full);
 });
+
+test('화면 비율이 16:9·21:9·4:3이어도 화면을 덮는 효과가 끝까지 닿는다 (§F-3 F3-10)', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.boot-hint')).toBeVisible();
+  for (const [width, height] of [[1920, 1080], [2560, 1080], [1024, 768], [1280, 800]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => page.evaluate(() => ['.death-fx', '.score-panel', '.match-result', '.match-ending'].filter((s) => {
+      const el = document.querySelector<HTMLElement>(s)!;
+      // 경기 밖이라 부모까지 숨어 있다. 재는 동안만 보이게 한다
+      const hidden: Element[] = [];
+      for (let e: Element | null = el; e; e = e.parentElement) if (e.classList.contains('hidden')) hidden.push(e);
+      for (const e of hidden) e.classList.remove('hidden');
+      const r = el.getBoundingClientRect();
+      for (const e of hidden) e.classList.add('hidden');
+      return r.left > 0.01 || r.top > 0.01 || r.right < innerWidth - 0.01 || r.bottom < innerHeight - 0.01;
+    }))).toEqual([]);
+  }
+});

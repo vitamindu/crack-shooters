@@ -22,7 +22,7 @@ export class HealFx {
       // 가운데 조준을 가리지 않게 양옆에서만 떠오른다
       const side = i % 2 === 0 ? 3 + ((i * 7) % 24) : 73 + ((i * 11) % 24);
       s.style.left = `${side}%`;
-      s.style.setProperty('--size', `${16 + ((i * 5) % 18)}px`);
+      s.style.setProperty('--size', `calc(${16 + ((i * 5) % 18)} * var(--u, 1px))`);
       s.style.animationDelay = `${((i * 37) % 30) / 100}s`;
     }
   }
